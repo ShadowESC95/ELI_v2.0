@@ -32,8 +32,8 @@ def test_needs_ram_for_the_experts_and_a_gpu(monkeypatch):
     assert moe_offload.plan("m", 20.0, free_vram_mb=0, available_ram_gb=32) is None
 
 
-def test_on_forces_even_when_it_would_fit(monkeypatch):
-    monkeypatch.setattr(moe_offload, "mode", lambda: "on")
+def test_all_forces_even_when_it_would_fit(monkeypatch):
+    monkeypatch.setattr(moe_offload, "mode", lambda: "all")
     monkeypatch.setattr(moe_offload, "profile", lambda p: _prof())
     assert moe_offload.plan("m", 4.0, free_vram_mb=24000, available_ram_gb=32)
 
@@ -41,5 +41,11 @@ def test_on_forces_even_when_it_would_fit(monkeypatch):
 def test_env_switch_beats_settings(monkeypatch):
     monkeypatch.setenv("ELI_MOE_EXPERT_OFFLOAD", "off")
     assert moe_offload.mode() == "off"
+    monkeypatch.setenv("ELI_MOE_EXPERT_OFFLOAD", "all")
+    assert moe_offload.mode() == "all"
     monkeypatch.setenv("ELI_MOE_EXPERT_OFFLOAD", "nonsense")
+    assert moe_offload.mode() == "auto"
+    # "on" was the start-up window's name for every layer's experts in RAM, offered as "all layers on
+    # the GPU": what it said is auto
+    monkeypatch.setenv("ELI_MOE_EXPERT_OFFLOAD", "on")
     assert moe_offload.mode() == "auto"

@@ -175,12 +175,12 @@ because llama-cpp-python does not expose it).
 - When (the loader's plan, `core/load_plan.py`): in `auto`, a file whose tensor table holds expert
   tensors and whose layers do not all fit as asked keeps the experts of as few leading layers in RAM
   as the GPUs need, with every layer's attention and shared weights on the GPUs; when even that does
-  not fit, layers are shed with every layer's experts in RAM. `on` keeps every layer's experts in
+  not fit, layers are shed with every layer's experts in RAM. `all` keeps every layer's experts in
   RAM; `off` is the ordinary layer split. The estimate used where llama.cpp cannot simulate
   (`moe_offload.plan`, called by `hardware_profile.recommend()`) keeps the older rule: the model is
   MoE (`GGUFModelProfile.is_moe`), it would not fit in free VRAM, and available RAM covers about three
   quarters of the expert weights.
-- Switch: the "Expert offload (MoE)" choice in the startup dialog, the setting `moe_expert_offload` or env `ELI_MOE_EXPERT_OFFLOAD` = `auto` (default), `on`, `off`.
+- Switch: the "Expert offload (MoE)" choice in the startup dialog, the setting `moe_expert_offload` or env `ELI_MOE_EXPERT_OFFLOAD` = `auto` (default: every layer on the GPU, the experts of only as many layers in RAM as the GPU's free memory requires), `all` (every layer's experts in RAM: frees GPU memory for context, replies are slower), `off`. A saved `on`, the window's old name for `all` offered as "all layers on the GPU", is read as `auto`.
   `ELI_MOE_EXPERT_FRACTION` sets the assumed expert share of the file (default 0.90) for that
   estimate, and only when the file's tensor table cannot be read; otherwise the file's own expert
   tensor sizes are used.

@@ -666,12 +666,17 @@ class StartupModelSelectionDialog(QDialog):
         form.addRow("Compute mode", self.compute_mode_combo)
 
         self.moe_offload_combo = QComboBox()
-        self.moe_offload_combo.addItem("Auto — only when a mixture-of-experts model does not fit the GPU", "auto")
-        self.moe_offload_combo.addItem("On — experts in RAM, all layers on the GPU", "on")
+        self.moe_offload_combo.addItem(
+            "Auto — every layer on the GPU, experts in RAM only as far as the GPU memory requires", "auto")
+        self.moe_offload_combo.addItem(
+            "All experts in RAM — frees GPU memory for context; replies are slower", "all")
         self.moe_offload_combo.addItem("Off — split by layers", "off")
         self.moe_offload_combo.setToolTip(
-            "Mixture-of-experts models only. Keeps the expert weights in system memory and the rest on the GPU, "
-            "which is usually much faster on a small card. Needs RAM for the experts."
+            "Mixture-of-experts models only. Auto puts every layer on the GPU and keeps in system memory the "
+            "experts of only as many layers as the GPU's free memory requires, none when the whole model fits; "
+            "on a small card this is much faster than splitting by layers. All experts in RAM keeps every "
+            "layer's experts in system memory whatever the GPU has free: replies are slower and it needs RAM "
+            "for all of them, but it leaves the most GPU memory for context. Off splits the model by layers."
         )
         try:
             from eli.core.runtime_settings import load_settings as _ls_moe

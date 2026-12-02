@@ -182,6 +182,21 @@ def test_experts_go_to_ram_only_as_far_as_they_must(machine):
     _within_reserve(p, machine)
 
 
+def test_all_experts_in_ram_only_when_chosen_by_that_name(machine, monkeypatch):
+    """The start-up window's "On — experts in RAM, all layers on the GPU" kept every layer's experts
+    in RAM whatever the cards had free. Every layer's experts go to RAM only under "all", and the
+    plan says so; a saved "on" is Auto."""
+    from eli.core import moe_offload
+    machine["weights"] = _weights(experts_mb=300.0)
+    machine["free"] = [2400.0, 2400.0]                 # the whole model fits
+    monkeypatch.setenv("ELI_MOE_EXPERT_OFFLOAD", "on")
+    assert moe_offload.mode() == "auto"
+    assert load_plan.plan(_req()).experts_in_ram is None
+    monkeypatch.setenv("ELI_MOE_EXPERT_OFFLOAD", "all")
+    p = load_plan.plan(_req())
+    assert p.experts_in_ram == BLOCKS and any("as chosen" in n for n in p.notes)
+
+
 # ── a file llama.cpp cannot open ────────────────────────────────────────────
 
 def test_an_unopenable_file_is_handed_over_as_asked_after_one_try(machine):

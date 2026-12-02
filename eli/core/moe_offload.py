@@ -8,8 +8,14 @@ Measured on an RTX 2060 SUPER (8 GB) with Qwen3.6-35B-A3B Q4_K_M, 1,500-token pr
 and 8.3 tok/s generation; all layers with experts in RAM gave 125 tok/s and 21.8 tok/s, and loaded 13 times faster.
 
 llama-cpp-python does not expose llama.cpp's tensor buffer overrides, so the model parameters are patched while the model
-is constructed. Modes (setting `moe_expert_offload` or ELI_MOE_EXPERT_OFFLOAD): auto (default: only when the whole model
-would not fit in VRAM), on, off.
+is constructed. Modes (setting `moe_expert_offload` or ELI_MOE_EXPERT_OFFLOAD):
+- auto (default): every layer on the GPUs, with the experts of only as many layers in RAM as the memory free there
+  requires (eli/core/load_plan.py measures it), none when the whole model fits;
+- all: the experts of every layer in RAM whatever the GPUs have free. It frees VRAM for context and costs speed: the
+  experts then run on the processor. Chosen by name only ("All experts in RAM" in the start-up window);
+- off: split by layers.
+A saved "on" (the start-up window's old name, offered as "experts in RAM, all layers on the GPU") is read as auto,
+which is what that text described.
 """
 from __future__ import annotations
 
@@ -29,7 +35,11 @@ _DEFAULT_EXPERT_FRACTION = 0.90
 _patch_lock = threading.RLock()
 
 
+MODES = ("auto", "all", "off")
+
+
 def mode() -> str:
+    """auto, all or off (see the module's text); anything else, "on" included, is auto."""
     raw = (os.environ.get("ELI_MOE_EXPERT_OFFLOAD") or "").strip().lower()
     if not raw:
         try:
@@ -37,7 +47,7 @@ def mode() -> str:
             raw = str((load_settings() or {}).get("moe_expert_offload") or "").strip().lower()
         except Exception:
             raw = ""
-    return raw if raw in ("on", "off", "auto") else "auto"
+    return raw if raw in MODES else "auto"
 
 
 def expert_fraction() -> float:

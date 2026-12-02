@@ -19,7 +19,7 @@ SUPER: 28-82 MB after an 8,000-token prompt, where a fixed 700 MB used to be hel
 Flash attention is used wherever llama.cpp says this model and device support it.
 
 A mixture-of-experts model that doesn't fit keeps the experts of its first layers in RAM: as few of them
-as the GPUs need. On the processor alone, the context is the largest that fits the RAM budget by the
+as the GPUs need (moe_offload "auto"), or every layer's when the user chose "all". On the processor alone, the context is the largest that fits the RAM budget by the
 same simulation.
 
 An older llama.cpp has no simulation: the same search runs on the file's own tensor sizes and the KV size
@@ -807,8 +807,9 @@ def plan(req: Request) -> Optional[Plan]:
     floor = min(ceiling, int(math.ceil(s.units * 0.25)))
 
     def whole(c, b, kv):
-        """Every asked-for layer on the GPUs: as asked, else with experts kept in RAM."""
-        if moe_mode == "on":
+        """Every asked-for layer on the GPUs: as asked, else with experts kept in RAM (the fewest the
+        memory requires; every layer's only when the user chose "all")."""
+        if moe_mode == "all":
             return s.fits(c, b, ceiling, kv, s.blocks)
         got = s.fits(c, b, ceiling, kv, None)
         if got is None and moe_mode == "auto" and ceiling >= s.units:
@@ -866,6 +867,9 @@ def plan(req: Request) -> Optional[Plan]:
         if idle:
             p.notes.append(f"the manual split leaves room on {', '.join(idle)} while the experts of "
                            f"{p.experts_in_ram} layers stay in RAM; Auto split fills each card")
+    if p.experts_in_ram and moe_mode == "all":
+        p.notes.append("the experts of every layer are kept in RAM, as chosen (Expert offload: all experts in "
+                       "RAM); Auto keeps only as many as the GPUs' free memory requires")
     asked = (ctx, ceiling, batch, kv0[0])
     if (p.n_ctx, p.n_gpu_layers, p.n_batch, p.cache_type_k) == asked and p.experts_in_ram is None:
         p.notes.append("your settings fit as asked")
