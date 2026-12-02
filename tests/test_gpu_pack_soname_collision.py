@@ -78,3 +78,25 @@ def test_llama_and_mtmd_are_not_preloaded(tmp_path, monkeypatch):
             f"{n} must not be preloaded: llama_cpp loads it by absolute path "
             f"and the duplicate RTLD_GLOBAL load double-frees at exit. "
             f"Loaded: {names!r}")
+
+
+def _pack_of_copies(tmp_path):
+    """A pack as a wheel unpacks it: each library under its three names, a copy under each."""
+    lib = tmp_path / "llama_cpp" / "lib"
+    lib.mkdir(parents=True)
+    for base in ("libggml-base", "libggml-cpu", "libggml-cuda", "libggml"):
+        for name in (f"{base}.so", f"{base}.so.0", f"{base}.so.0.28.0"):
+            (lib / name).write_bytes(b"\x7fELF" + base.encode())
+    return tmp_path
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX SONAME semantics")
+def test_one_file_of_each_library_is_preloaded_when_the_pack_holds_copies(tmp_path, monkeypatch):
+    """A pack unpacked from its wheel holds libggml-cuda.so, .so.0 and .so.0.28.0 as copies where no
+    link was made, and every one was opened: three of each llama.cpp library in ELI's process. The one
+    named as its SONAME is the one every NEEDED entry asks for."""
+    loaded = []
+    monkeypatch.setattr(ctypes, "CDLL", lambda path, *a, **k: loaded.append(Path(path).name) or types.SimpleNamespace())
+    eli_gpu_pack.preload_native_libs(_pack_of_copies(tmp_path))
+    ggml = [n for n in loaded if n.startswith("libggml")]
+    assert sorted(ggml) == ["libggml-base.so.0", "libggml-cpu.so.0", "libggml-cuda.so.0", "libggml.so.0"], ggml

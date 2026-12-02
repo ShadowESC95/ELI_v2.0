@@ -548,6 +548,19 @@ def _assert_cuda_runtime_complete(libdir: Path) -> None:
         )
 
 
+# A library under its SONAME (libggml.so.0): the name every NEEDED entry asks for.
+_SONAME_FORM = re.compile(r"lib[\w+-]+\.so\.\d+")
+
+
+def _one_per_library(files: list) -> list:
+    """Of one library's names (one glob's matches, sorted), the file to open: the one named as its
+    SONAME, else the first. A pack whose other names are links opens one file whichever name is used;
+    one holding a copy under each name (a wheel keeps no links) had every copy opened: three of each
+    llama.cpp library in the process."""
+    named = [f for f in files if _SONAME_FORM.fullmatch(Path(f).name)]
+    return (named or list(files))[-1:]
+
+
 def _dedupe_wheel_native_trees(staging: Path) -> None:
     """Wheels ship identical natives under ``lib/`` and ``llama_cpp/lib/``.
 
@@ -1438,7 +1451,7 @@ def _verify(dest: Path, *, require_offload: bool = True) -> tuple[bool, str]:
     # AND older. That combination shipped, and reported
     # "llama.cpp GPU offload support: False" on a machine with a working GPU.
     probe = (
-        "import sys, os, ctypes, ctypes.util\n"
+        "import sys, os, re, ctypes, ctypes.util\n"
         "from pathlib import Path\n"
         f"dest = Path({str(dest)!r})\n"
         "sys.path.insert(0, str(dest))\n"
@@ -1475,7 +1488,9 @@ def _verify(dest: Path, *, require_offload: bool = True) -> tuple[bool, str]:
         "        for p in ('libggml-base.so*', 'libggml-cpu.so*',\n"
         "                  'libggml-vulkan.so*', 'libggml-cuda.so*',\n"
         "                  'libggml.so*'):\n"
-        "            for f in sorted(lib.glob(p)):\n"
+        "            fs = sorted(lib.glob(p))\n"
+        "            fs = ([f for f in fs if re.fullmatch(r'lib[\\w+-]+\\.so\\.\\d+', f.name)] or fs)[-1:]\n"
+        "            for f in fs:\n"
         "                try: ctypes.CDLL(str(f), mode=ctypes.RTLD_GLOBAL)\n"
         "                except Exception: pass\n"
         "import llama_cpp\n"
@@ -1625,7 +1640,7 @@ def preload_native_libs(pack_dir: str | Path) -> None:
         for pat in ("libggml-base.so*", "libggml-cpu.so*",
                     "libggml-vulkan.so*", "libggml-cuda.so*",
                     "libggml.so*"):
-            for f in sorted(lib.glob(pat)):
+            for f in _one_per_library(sorted(lib.glob(pat))):
                 try:
                     ctypes.CDLL(str(f), mode=getattr(ctypes, "RTLD_GLOBAL", 0))
                 except Exception:
