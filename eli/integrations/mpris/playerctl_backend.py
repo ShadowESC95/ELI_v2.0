@@ -535,6 +535,16 @@ def seek(seconds: float, player: Optional[str] = None) -> Dict[str, Any]:
 # Volume control
 # ──────────────────────────────────────────────────────────────
 
+def _windows_volume_message(msg: str) -> str:
+    """`msg` with why Windows' volume could not be reached, as found (platform.volume_problem)."""
+    problem = platform.volume_problem()
+    if problem["reason"]:
+        msg += f": {problem['reason']}"
+    if problem["install"]:
+        msg += f". Install them with: {problem['install']}"
+    return msg + "."
+
+
 def get_volume() -> Dict[str, Any]:
     """Return current system volume as integer 0–100."""
     portable = platform.get_volume()
@@ -562,7 +572,7 @@ def get_volume() -> Dict[str, Any]:
 
     msg = "No volume control available"
     if platform.WINDOWS:
-        msg += ". Install pycaw/comtypes for Windows endpoint volume support."
+        msg = _windows_volume_message(msg)
     elif platform.LINUX:
         msg += ". Install pactl: sudo apt install pulseaudio-utils."
     return _err(msg)
@@ -604,8 +614,8 @@ def set_volume(level: int, player: Optional[str] = None) -> Dict[str, Any]:
     msg = "Volume control unavailable"
     hint = None
     if platform.WINDOWS:
-        msg += ". Install pycaw/comtypes for Windows endpoint volume support."
-        hint = "pip install pycaw comtypes"
+        msg = _windows_volume_message(msg)
+        hint = platform.volume_problem()["install"]
     elif platform.LINUX:
         msg += ". Install pactl: sudo apt install pulseaudio-utils."
         hint = "sudo apt install pulseaudio-utils"
@@ -634,7 +644,7 @@ def mute(muted: bool = True) -> Dict[str, Any]:
 
     msg = "Mute control unavailable"
     if platform.WINDOWS:
-        msg += ". Install pycaw/comtypes for Windows endpoint mute support."
+        msg = _windows_volume_message(msg)
     elif platform.LINUX:
         msg += ". Install pactl: sudo apt install pulseaudio-utils."
     return _err(msg)

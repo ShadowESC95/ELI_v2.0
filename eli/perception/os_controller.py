@@ -333,9 +333,13 @@ def set_volume(level: Optional[int] = None, direction: Optional[str] = None, del
             return {"ok": True, "content": "Unmuted", "response": "Unmuted"}
 
     if not LINUX:
+        problem = platform.volume_problem()
+        why = problem["reason"] or "no volume control answered on this system"
+        if problem["install"]:
+            why += f"; install them with: {problem['install']}"
         return {
             "ok": False,
-            "error": "Volume control backend unavailable on this OS. On Windows install pycaw/comtypes for full control.",
+            "error": f"Volume control unavailable: {why}.",
             "content": "Volume control unavailable",
             "response": "Volume control unavailable",
         }

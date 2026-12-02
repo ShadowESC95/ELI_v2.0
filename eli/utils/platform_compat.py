@@ -18,6 +18,7 @@ import re
 import sys
 import shutil
 import subprocess
+import threading
 import logging
 from pathlib import Path
 
@@ -1265,7 +1266,7 @@ def adjust_volume(delta: int) -> bool:
             current = get_volume()
             if current is not None:
                 return set_volume(current + delta)
-            # no audio API (pycaw missing): the keyboard's volume keys, 2% a press
+            # Windows' audio API not reached (volume_problem says why): the keyboard's volume keys, 2% a press
             key = VK["volume_up"] if delta > 0 else VK["volume_down"]
             return windows_press_keys(key, times=max(1, abs(int(delta)) // 2))
     except Exception as e:
@@ -1273,21 +1274,70 @@ def adjust_volume(delta: int) -> bool:
     return False
 
 
+# Why Windows' volume could not be reached the last time ELI tried ("" since it could), and whether a
+# package is missing: a volume reply says this rather than "install pycaw" to someone who has it.
+_WINDOWS_AUDIO_PROBLEM = {"reason": "", "missing": False}
+_COM_THREADS = threading.local()
+
+
+def _windows_audio_failed(reason: str, *, missing: bool = False) -> None:
+    _WINDOWS_AUDIO_PROBLEM.update(reason=reason, missing=missing)
+    log.debug("Windows volume: %s", reason)
+
+
+def volume_problem() -> dict:
+    """{"reason", "install"}: why the system volume could not be reached, as last found ("" when it
+    could), and the command that installs what is missing (None when nothing is). Windows only."""
+    if not WINDOWS:
+        return {"reason": "", "install": None}
+    missing = bool(_WINDOWS_AUDIO_PROBLEM["missing"])
+    return {"reason": str(_WINDOWS_AUDIO_PROBLEM["reason"]),
+            "install": "pip install pycaw comtypes" if missing else None}
+
+
+def _windows_com_ready() -> None:
+    """COM, started once on the calling thread. comtypes starts it on the thread that imports it
+    only, and the wake-word listener lowers the output from a thread of its own."""
+    if getattr(_COM_THREADS, "ready", False):
+        return
+    import comtypes
+    try:
+        comtypes.CoInitialize()
+    except OSError:
+        # RPC_E_CHANGED_MODE: this thread is in COM's multithreaded apartment already, which serves as well
+        log.debug("COM was started on this thread in the other mode", exc_info=True)
+    _COM_THREADS.ready = True
+
+
 def _windows_volume_interface():
-    """Return a pycaw speaker endpoint volume object when pycaw is installed."""
+    """Windows' default output device's IAudioEndpointVolume through pycaw, or None with the reason
+    kept for volume_problem(). pycaw's GetSpeakers() hands back an AudioDevice, whose EndpointVolume
+    is the interface (the pinned release); older releases handed back the IMMDevice to activate."""
     if not WINDOWS:
         return None
     try:
-        from ctypes import POINTER, cast
-        from comtypes import CLSCTX_ALL
         from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-
-        devices = AudioUtilities.GetSpeakers()
-        interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-        return cast(interface, POINTER(IAudioEndpointVolume))
-    except Exception as e:
-        log.debug(f"Windows volume backend unavailable: {e}")
+    except ImportError as e:
+        _windows_audio_failed(f"the Windows audio packages pycaw and comtypes are not installed ({e})",
+                              missing=True)
         return None
+    try:
+        _windows_com_ready()
+        speakers = AudioUtilities.GetSpeakers()
+        if speakers is None:
+            _windows_audio_failed("Windows reports no default output device")
+            return None
+        if isinstance(getattr(type(speakers), "EndpointVolume", None), property):
+            volume = speakers.EndpointVolume
+        else:
+            from comtypes import CLSCTX_ALL
+            volume = speakers.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None).QueryInterface(
+                IAudioEndpointVolume)
+    except Exception as e:
+        _windows_audio_failed(f"Windows' default output device could not be opened ({type(e).__name__}: {e})")
+        return None
+    _WINDOWS_AUDIO_PROBLEM.update(reason="", missing=False)
+    return volume
 
 
 def _windows_get_volume() -> int | None:
@@ -1297,14 +1347,15 @@ def _windows_get_volume() -> int | None:
     try:
         return int(round(float(volume.GetMasterVolumeLevelScalar()) * 100))
     except Exception as e:
-        log.debug(f"Windows volume read failed: {e}")
+        _windows_audio_failed(f"Windows' output device did not give its level ({type(e).__name__}: {e})")
         return None
 
 
 def _windows_set_volume(level: int) -> bool:
     volume = _windows_volume_interface()
     if volume is None:
-        # no audio API (pycaw missing): all the way down with the volume keys, then up to the level
+        # Windows' audio API not reached (volume_problem says why): all the way down with the volume keys,
+        # then up to the level
         lvl = max(0, min(100, int(level)))
         return windows_press_keys(VK["volume_down"], times=50) and (
             lvl < 2 or windows_press_keys(VK["volume_up"], times=lvl // 2))
@@ -1312,7 +1363,7 @@ def _windows_set_volume(level: int) -> bool:
         volume.SetMasterVolumeLevelScalar(max(0, min(100, int(level))) / 100.0, None)
         return True
     except Exception as e:
-        log.debug(f"Windows volume set failed: {e}")
+        _windows_audio_failed(f"Windows' output device refused the level ({type(e).__name__}: {e})")
         return False
 
 
@@ -1332,7 +1383,11 @@ def set_muted(muted: bool) -> bool:
         elif WINDOWS:
             volume = _windows_volume_interface()
             if volume is not None:
-                volume.SetMute(1 if muted else 0, None)
+                try:
+                    volume.SetMute(1 if muted else 0, None)
+                except Exception as e:
+                    _windows_audio_failed(f"Windows' output device refused the mute ({type(e).__name__}: {e})")
+                    return False
                 return True
     except Exception as e:
         log.warning(f"Mute control failed: {e}")
