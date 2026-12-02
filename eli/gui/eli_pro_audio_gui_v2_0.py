@@ -1666,20 +1666,9 @@ from eli.gui.panels.settings import AdvancedSettingsDialog  # noqa: E402
 # ENGINE ADAPTER — feeds the AgentOrchestrator without a second model load
 # ============================================================
 def _eli_prompt_floor_tokens() -> int:
-    """Tokens ELI's own prompt takes before any memory: the persona, plus room for the answer
-    (the max_tokens setting when it is set). Measured from the persona in use, not assumed."""
-    try:
-        from eli.kernel.engine import _load_persona_text
-        from eli.cognition.context_budget import chars_per_token
-        persona = int(len(_load_persona_text() or "") / max(0.5, float(chars_per_token())))
-    except Exception:
-        return 0
-    try:
-        from eli.core.runtime_settings import load_settings
-        answer = max(0, int((load_settings() or {}).get("max_tokens") or 0))
-    except Exception:
-        answer = 0
-    return persona + answer
+    """Tokens ELI's own prompt takes before any memory (startup_hardware_optimizer.prompt_floor_tokens)."""
+    from eli.core.startup_hardware_optimizer import prompt_floor_tokens
+    return prompt_floor_tokens()
 
 
 def _backend_context(backend) -> int:

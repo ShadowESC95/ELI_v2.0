@@ -697,12 +697,12 @@ def explain_load_failure(exc: BaseException, log_lines, model_path,
         return _msg(_newer_than_runtime(f"does not know the '{arch}' architecture", ""))
     if any(k in low for k in ("out of memory", "cudamalloc", "failed to allocate",
                               "unable to allocate", "oom")):
-        where = "VRAM" if (gpu_layers or 0) > 0 else "RAM"
-        return _msg(
-            f"ran out of {where} while loading. Lower the GPU layers or the context "
-            f"size in Settings, close what else is using the {where}, or use a smaller "
-            "quantisation."
-        )
+        if (gpu_layers or 0) > 0:
+            return _msg("ran out of VRAM while loading. Lower the GPU layers or the context size in "
+                        "Settings, close what else is using the VRAM, or use a smaller quantisation.")
+        # on the processor alone there are no GPU layers to lower
+        return _msg("ran out of RAM while loading. Close what else is using the RAM, lower the context "
+                    "size in Settings, or use a smaller quantisation.")
     if any(k in low for k in ("invalid magic", "not a valid gguf", "wrong magic",
                               "unexpected eof", "file too small")):
         return _msg(

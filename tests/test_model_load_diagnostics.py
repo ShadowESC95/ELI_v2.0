@@ -249,6 +249,24 @@ def test_a_file_newer_than_the_runtime_is_tried_once_and_explained(monkeypatch, 
     assert "made by a newer llama.cpp" in str(err.value)
 
 
+def test_a_plan_that_failed_is_not_tried_again_as_it_was(monkeypatch):
+    """A large model planned on the processor with the cards listed ran out of RAM after four minutes;
+    planned again it was the same plan, and ran out of RAM three minutes later. Out of RAM on the
+    processor alone, it now says so once, without the advice to lower GPU layers it had none of."""
+    from eli.core import load_plan
+    from eli.core.load_plan import Device
+    gi, calls = _failing_load(monkeypatch, ["llama_model_load: error loading model: failed to allocate "
+                                            "CPU buffer of size 26000 MiB"])
+    cards = [Device(0, "CUDA0", "Card 0", 20.0, 8192.0, False)]
+    on_processor = _fake_plan(n_gpu_layers=0, tensor_split=None, devices=cards)
+    monkeypatch.setattr(load_plan, "plan", lambda req: _fake_plan(n_gpu_layers=0, tensor_split=None, devices=cards))
+    monkeypatch.setattr(load_plan, "on_processor", lambda req: on_processor)
+    with pytest.raises(mld.ModelLoadError) as err:
+        gi._build_with_plan(_fake_plan(n_gpu_layers=0, tensor_split=None, devices=cards), object(), "m.gguf")
+    assert len(calls) == 1 and err.value.retryable is True
+    assert "ran out of RAM" in str(err.value) and "GPU layers" not in str(err.value)
+
+
 def test_a_load_that_ran_out_of_memory_is_planned_again(monkeypatch):
     gi, calls = _failing_load(monkeypatch, ["ggml_backend_cuda_buffer_type_alloc_buffer: allocating 512 MiB on "
                                             "device 0: cudaMalloc failed: out of memory"])

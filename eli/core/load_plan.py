@@ -186,6 +186,7 @@ class Plan:
     cpu_only: bool = False
     notes: List[str] = field(default_factory=list)
     asked: Dict[str, int] = field(default_factory=dict)   # what the search started from
+    cannot_fit: bool = False             # no placement fits the memory free now: the last note says why
 
     @property
     def layers_on_gpu(self) -> int:
@@ -936,8 +937,23 @@ def plan(req: Request) -> Optional[Plan]:
     return p
 
 
+# Contexts are tried on this grain (llama.cpp rounds a context to a multiple of 256; a coarser grain keeps
+# the search short), and nothing smaller is planned.
+_CTX_GRAIN = 2048
+
+
+def _prompt_floor() -> int:
+    """The context ELI's own prompt needs (startup_hardware_optimizer.prompt_floor_tokens); 0 unread."""
+    try:
+        from eli.core.startup_hardware_optimizer import prompt_floor_tokens
+        return int(prompt_floor_tokens() or 0)
+    except Exception:
+        log.debug("load_plan: ELI's prompt size unavailable", exc_info=True)
+        return 0
+
+
 def _largest_ctx(try_ctx: Callable[[int, Tuple[str, str]], Optional[dict]], ctx: int,
-                 kvs: Sequence[Tuple[str, str]], grain: int = 2048) -> Optional[dict]:
+                 kvs: Sequence[Tuple[str, str]], grain: int = _CTX_GRAIN) -> Optional[dict]:
     """The largest context below `ctx`, on the grain, for which `try_ctx` finds a fit."""
     for kv in kvs:
         lo, hi, best = 1, max(1, (ctx - 1) // grain), None
@@ -963,6 +979,20 @@ def _auto_ctx(model_path: str, devs: List[Device], s: _Search) -> int:
                                available_ram_gb=float(hw.available_ram_gb), use_gpu=True))
 
 
+def _cpu_host_mb(req: Request, weights, kv0, devs, ctx: int, batch: int) -> Optional[float]:
+    """What a load on the processor alone takes in RAM at this context (weights, cache and buffers),
+    simulated by llama.cpp; None when it cannot be simulated."""
+    from eli.core.gguf_sizes import _GGML_TYPE_ID, effective_cache_type
+    tk, tv = effective_cache_type(kv0[0]), effective_cache_type(kv0[1] or kv0[0])
+    fp = simulate(req.model_path, n_ctx=ctx, n_batch=batch, n_gpu_layers=0, split_mode=_SPLIT_MODES["none"],
+                  main_gpu=0 if devs else -1, tensor_split=None,
+                  type_k=_GGML_TYPE_ID[tk] if tk != "f16" else None,
+                  type_v=_GGML_TYPE_ID[tv] if tv != "f16" else None,
+                  flash_attn=bool(kv0[0]), experts_in_ram=None, weights=weights,
+                  gpu_names=[d.name for d in devs])
+    return fp.host_mb if fp.ok else None
+
+
 def _measured_cpu_ctx(req: Request, weights, kv0, devs, target: int, batch: int,
                       ram_mb: float) -> Optional[int]:
     """The largest context up to `target` whose processor-side weights, cache and buffers fit `ram_mb`,
@@ -970,17 +1000,9 @@ def _measured_cpu_ctx(req: Request, weights, kv0, devs, target: int, batch: int,
     context), confirmed by one more. None when llama.cpp cannot simulate here or nothing fits."""
     if not simulation_supported() or target < 2:
         return None
-    from eli.core.gguf_sizes import _GGML_TYPE_ID, effective_cache_type
-    tk, tv = effective_cache_type(kv0[0]), effective_cache_type(kv0[1] or kv0[0])
 
     def host(ctx: int) -> Optional[float]:
-        fp = simulate(req.model_path, n_ctx=ctx, n_batch=batch, n_gpu_layers=0, split_mode=_SPLIT_MODES["none"],
-                      main_gpu=0 if devs else -1, tensor_split=None,
-                      type_k=_GGML_TYPE_ID[tk] if tk != "f16" else None,
-                      type_v=_GGML_TYPE_ID[tv] if tv != "f16" else None,
-                      flash_attn=bool(kv0[0]), experts_in_ram=None, weights=weights,
-                      gpu_names=[d.name for d in devs])
-        return fp.host_mb if fp.ok else None
+        return _cpu_host_mb(req, weights, kv0, devs, ctx, batch)
 
     half = target // 2
     hi, lo = host(target), host(half)
@@ -1026,6 +1048,22 @@ def _cpu_plan(req: Request, weights, kv0, threads, devs, notes=None) -> Plan:
                "n_batch": int(req.n_batch or 0) or _default_batch()}
     p.notes.append(f"on the processor: ctx={p.n_ctx} batch={p.n_batch} for "
                    f"{hw.available_ram_gb:.1f} GB of free RAM" + (" (measured by llama.cpp)" if measured else ""))
+    if not measured and simulation_supported():
+        # Nothing fitted the RAM ELI may use: if even the smallest context ELI's prompt needs takes more
+        # than the RAM free, the load can only run out of memory (a 26 GB model was tried twice for
+        # seven minutes with 10.9 GB free). It is said instead, with what it needs.
+        small = min(target, max(_CTX_GRAIN, _prompt_floor()))
+        need = _cpu_host_mb(req, weights, kv0, devs, small, batch)
+        free = float(hw.available_ram_gb) * 1024.0
+        if need is not None and need > free:
+            cards = sum(float(d.free_mb) for d in devs)
+            p.cannot_fit = True
+            p.notes.append(
+                f"{Path(req.model_path).name} does not fit in the memory free now: on the processor it needs "
+                f"{need / 1024:.1f} GB of RAM at a {small}-token context and {free / 1024:.1f} GB is free"
+                + (f", and no share of it fits the {cards / 1024:.1f} GB free on the cards with the rest in RAM"
+                   if devs else "")
+                + ". Closing programs that use RAM or a smaller quantisation of the model makes room.")
     return p
 
 

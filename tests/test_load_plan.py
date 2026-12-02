@@ -141,6 +141,22 @@ def test_no_room_on_any_card_runs_on_the_processor(machine, monkeypatch):
     assert p.n_gpu_layers == 0 and any("no GPU placement fits" in n for n in p.notes)
 
 
+def test_a_model_the_ram_free_cannot_hold_on_the_processor_is_refused_not_loaded(machine, monkeypatch):
+    """No GPU placement fit, so the plan fell back to the processor, which needs even more RAM: a 26 GB
+    model with 10.9 GB free was loaded there twice and ran out of memory each time, seven minutes in
+    all. The plan now says it cannot fit and what it needs, and the loader refuses it at once."""
+    machine["free"] = [20.0, 20.0]
+    monkeypatch.setattr(hp, "cpu_ram_budget_mb", lambda *a, **k: 300)
+    monkeypatch.setattr(hp, "detect_hardware", lambda *a, **k: hp.HardwareProfile(ram_gb=4.0, available_ram_gb=0.5))
+    p = load_plan.plan(_req(n_ctx=4096))
+    assert p.cannot_fit and p.n_gpu_layers == 0
+    assert "does not fit in the memory free now" in p.notes[-1] and "0.5 GB is free" in p.notes[-1]
+    assert "on the cards" in p.notes[-1]
+    # with the RAM to hold it, the same request runs on the processor as before
+    monkeypatch.setattr(hp, "detect_hardware", lambda *a, **k: hp.HardwareProfile(ram_gb=32.0, available_ram_gb=24.0))
+    assert not load_plan.plan(_req(n_ctx=4096)).cannot_fit
+
+
 # ── which cards, and how much on each ───────────────────────────────────────
 
 def test_one_card_chosen_is_the_only_card_used(machine):

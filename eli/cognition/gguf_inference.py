@@ -925,10 +925,21 @@ def _build_with_plan(plan, req, model_path):
                 e = ModelLoadError(msg)
                 e.retryable = True
                 raise e from err
+            def _same(a, b):
+                return (a.n_gpu_layers, a.n_ctx, a.n_batch, a.tensor_split, a.experts_in_ram) == (
+                    b.n_gpu_layers, b.n_ctx, b.n_batch, b.tensor_split, b.experts_in_ram)
             fresh = load_plan.plan(req)
-            if fresh is None or (fresh.n_gpu_layers, fresh.n_ctx, fresh.n_batch, fresh.tensor_split) == (
-                    plan.n_gpu_layers, plan.n_ctx, plan.n_batch, plan.tensor_split):
+            if fresh is None or _same(fresh, plan):
                 fresh = load_plan.on_processor(req)
+            if _same(fresh, plan) or getattr(fresh, "cannot_fit", False):
+                # the same plan again would only fail again: a load on the processor out of RAM was
+                # retried as it was, three minutes more
+                if getattr(fresh, "cannot_fit", False):
+                    msg = f"{msg}\n{fresh.notes[-1]}"
+                globals()["_last_load_error"] = msg
+                e = ModelLoadError(msg)
+                e.retryable = True
+                raise e from err
             log.warning("[LOAD_PLAN] the load did not fit (%s); planned again for the memory free now: %s",
                         msg.splitlines()[0][:200], fresh.describe())
             plan = fresh
@@ -1074,6 +1085,13 @@ def _load_model_now(request=None):
     for note in plan.notes:
         log.info("[LOAD_PLAN] %s", note)
     log.info("[LOAD_PLAN] %s: %s", model_path.name, plan.describe())
+    if getattr(plan, "cannot_fit", False):
+        # a load the plan knows cannot fit only runs out of memory, minutes later: said now instead
+        from eli.cognition.model_load_diagnostics import ModelLoadError
+        globals()["_last_load_error"] = plan.notes[-1]
+        _err = ModelLoadError(plan.notes[-1])
+        _err.retryable = False
+        raise _err
 
     _pre_load_rss = 0
     try:

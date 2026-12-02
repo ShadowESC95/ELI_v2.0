@@ -101,7 +101,10 @@ class _PlanPreviewThread(QThread):
             from eli.cognition.gguf_inference import load_request
             from eli.core import load_plan
             plan = load_plan.plan(load_request(self._model_path, **self._overrides))
-            text = plan.describe() + "".join(f"\n{note}" for note in plan.notes)
+            if getattr(plan, "cannot_fit", False):
+                text = "\n".join(plan.notes)
+            else:
+                text = plan.describe() + "".join(f"\n{note}" for note in plan.notes)
         except Exception as exc:
             log.debug("load plan preview failed", exc_info=True)
             text = f"No plan could be made: {exc}"

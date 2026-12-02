@@ -123,6 +123,26 @@ def train_ctx_for_model(model_path: str) -> int:
     return 8192
 
 
+def prompt_floor_tokens() -> int:
+    """Tokens ELI's own prompt takes before any memory: the persona, plus room for the answer (the
+    max_tokens setting when it is set). Measured from the persona in use, not assumed; 0 when the
+    persona cannot be read. The smallest context worth loading for ELI: the load planner measures
+    what a model needs there, and the window warns of a model trained on less."""
+    try:
+        from eli.kernel.engine import _load_persona_text
+        from eli.cognition.context_budget import chars_per_token
+        persona = int(len(_load_persona_text() or "") / max(0.5, float(chars_per_token())))
+    except Exception:
+        log.debug("ELI's persona size unavailable", exc_info=True)
+        return 0
+    try:
+        from eli.core.runtime_settings import load_settings
+        answer = max(0, int((load_settings() or {}).get("max_tokens") or 0))
+    except Exception:
+        answer = 0
+    return persona + answer
+
+
 def max_tokens_from_ctx(n_ctx: int) -> int:
     """Max generation tokens: half the context window. A ceiling only: each generation sizes its
     own budget from the prompt (it was clamped to 1024..8192 whatever the window)."""
