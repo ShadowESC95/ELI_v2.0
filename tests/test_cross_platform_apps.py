@@ -178,3 +178,46 @@ def test_known_aliases_still_resolve():
 def test_first_available_returns_none_when_nothing_exists(monkeypatch):
     monkeypatch.setattr(pc.shutil, "which", lambda n: None)
     assert pc.first_available("nope-a", "nope-b", platform_name="linux") is None
+
+
+# --------------------------------------------------------------------------
+# Windows: text other than ASCII through the clipboard and PowerShell
+# --------------------------------------------------------------------------
+
+_SAID = "Café déjà vu ☕"
+
+
+def _windows_pipe(argv, kwargs, text=_SAID):
+    """What Python reads from a PowerShell `argv`: the text itself when the command makes PowerShell
+    write UTF-8 and the caller decodes UTF-8; otherwise changed, as the two code pages change it."""
+    both = str(argv[-1]).startswith(getattr(pc, "POWERSHELL_UTF8", "\0")) and kwargs.get("encoding") == "utf-8"
+    return text if both else text.encode("utf-8").decode("cp1252", errors="replace")
+
+
+def test_windows_clipboard_keeps_accents_and_emoji(as_host, monkeypatch):
+    """clip.exe was sent cp1252 (accents changed, an emoji raised and nothing was copied), and
+    Get-Clipboard's output was read in a code page it was not written in."""
+    import codecs
+    as_host("windows")
+    monkeypatch.setattr(pc.shutil, "which", lambda name: "clip.exe" if name in ("clip", "clip.exe") else None)
+    sent = []
+    monkeypatch.setattr(pc.subprocess, "run", lambda argv, **k: sent.append(k["input"]))
+    monkeypatch.setattr(pc.subprocess, "check_output", lambda argv, **k: _windows_pipe(argv, k))
+    assert pc.copy_to_clipboard(_SAID) is True
+    assert sent == [codecs.BOM_UTF16_LE + _SAID.encode("utf-16-le")]
+    assert pc.get_clipboard() == _SAID
+
+
+def test_windows_track_titles_keep_their_accents(monkeypatch):
+    """The session's JSON came back through two different code pages: a title with an accent was
+    another word, and one in another script was question marks."""
+    import subprocess
+    from eli.integrations.media import system_session
+    monkeypatch.setattr(system_session.pc, "WINDOWS", True)
+    monkeypatch.setattr(system_session.pc, "MACOS", False)
+    monkeypatch.setattr(system_session.shutil, "which", lambda name: "powershell.exe")
+    said = '{"player":"Spotify.exe","status":"Playing","artist":"Zoë Ångström","title":"Café ☕"}'
+    monkeypatch.setattr(system_session.subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(
+        argv, 0, stdout=_windows_pipe(argv, k, said), stderr=""))
+    now = system_session.info()
+    assert now["title"] == "Café ☕" and now["artist"] == "Zoë Ångström"

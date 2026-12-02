@@ -37,10 +37,14 @@ def _system() -> str:
     return "linux"
 
 
-def _run(args: list[str], timeout: float = 8.0) -> subprocess.CompletedProcess:
+def _run(args: list[str], timeout: float = 8.0, *, encoding: Optional[str] = None) -> subprocess.CompletedProcess:
+    """Run a tool. `encoding`: what the tool writes, when it is not this system's own (a PowerShell
+    made to write UTF-8)."""
     return subprocess.run(
         args,
         text=True,
+        encoding=encoding,
+        errors="replace" if encoding else None,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         timeout=timeout,
@@ -190,7 +194,9 @@ def _iter_windows_apps() -> Iterable[AppCandidate]:
     powershell = shutil.which("powershell") or shutil.which("pwsh")
     if not powershell:
         return
-    cp = _run([powershell, "-NoProfile", "-Command", "Get-StartApps | ForEach-Object { $_.Name + '||' + $_.AppID }"])
+    from eli.utils.platform_compat import POWERSHELL_UTF8
+    cp = _run([powershell, "-NoProfile", "-Command",
+               POWERSHELL_UTF8 + "Get-StartApps | ForEach-Object { $_.Name + '||' + $_.AppID }"], encoding="utf-8")
     for line in cp.stdout.splitlines():
         if "||" not in line:
             continue

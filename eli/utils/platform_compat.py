@@ -995,6 +995,13 @@ def notify(title: str, message: str) -> bool:
         return False
 
 
+# PowerShell writes to a pipe in the console's code page (437, 850...), and Python reads a child's
+# output in the ANSI code page (1252...): neither holds most of Unicode, and they differ, so accents
+# came back changed. A command that starts with this writes UTF-8, which its caller then decodes as
+# UTF-8 (encoding="utf-8"), command by command.
+POWERSHELL_UTF8 = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); "
+
+
 def copy_to_clipboard(text: str) -> bool:
     """Copy text to system clipboard."""
     try:
@@ -1030,8 +1037,11 @@ def copy_to_clipboard(text: str) -> bool:
             clip = shutil.which("clip") or shutil.which("clip.exe")
             if not clip:
                 return False
+            # clip.exe reads UTF-16 when the input starts with its byte-order mark; anything else in
+            # the ANSI code page, where accents changed and an emoji could not be sent at all
+            import codecs
             subprocess.run(
-                [clip], input=text, text=True, check=True, capture_output=True
+                [clip], input=codecs.BOM_UTF16_LE + str(text).encode("utf-16-le"), check=True, capture_output=True
             )
             return True
         return False
@@ -1069,8 +1079,8 @@ def get_clipboard() -> str:
             return subprocess.check_output(["pbpaste"], text=True).strip()
         elif WINDOWS:
             return subprocess.check_output(
-                ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
-                text=True
+                ["powershell", "-NoProfile", "-Command", POWERSHELL_UTF8 + "Get-Clipboard -Raw"],
+                encoding="utf-8", errors="replace"
             ).strip()
     except Exception as e:
         log.warning(f"Clipboard read failed: {e}")

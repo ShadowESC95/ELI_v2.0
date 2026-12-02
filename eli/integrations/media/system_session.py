@@ -22,7 +22,7 @@ log = get_logger(__name__)
 
 # ── Windows ─────────────────────────────────────────────────────────────────
 
-_WIN_PRELUDE = r"""$ErrorActionPreference = 'Stop'
+_WIN_PRELUDE = pc.POWERSHELL_UTF8 + r"""$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
@@ -65,7 +65,7 @@ def _windows(what: str) -> Optional[Dict[str, Any]]:
         return None
     try:
         cp = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", windows_script(what)],
-                            capture_output=True, text=True, timeout=20)
+                            capture_output=True, encoding="utf-8", errors="replace", timeout=20)
         out = (cp.stdout or "").strip().splitlines()
         return json.loads(out[-1]) if cp.returncode == 0 and out else None
     except Exception:
