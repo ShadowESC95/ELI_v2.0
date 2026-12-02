@@ -2149,6 +2149,7 @@ class EliMainWindow(QMainWindow):
     chat_image_generation_failed_signal = pyqtSignal(str)
     # Thread-safe memory stats refresh
     _mem_refresh_sig = pyqtSignal()
+    _runtime_stats_sig = pyqtSignal(object)   # a reading of the machine, taken off this thread
     # Screen control: capture result (path or "ERROR:...")
     _sc_capture_sig  = pyqtSignal(str)
     # Quick Actions: result from worker thread → main thread
@@ -2238,6 +2239,7 @@ class EliMainWindow(QMainWindow):
         self.chat_image_generation_done_signal.connect(self._chat_image_generation_done, Qt.ConnectionType.QueuedConnection)
         self.chat_image_generation_failed_signal.connect(self._chat_image_generation_failed, Qt.ConnectionType.QueuedConnection)
         self._mem_refresh_sig.connect(self.refresh_memory_stats, Qt.ConnectionType.QueuedConnection)
+        self._runtime_stats_sig.connect(self._show_runtime_stats, Qt.ConnectionType.QueuedConnection)
         self._conf_meta_update_sig.connect(self._update_confidence_meta_label, Qt.ConnectionType.QueuedConnection)
         self._image_chat_sig.connect(self._on_image_chat_response, Qt.ConnectionType.QueuedConnection)
         self._generated_artifact_open_sig.connect(
@@ -7616,14 +7618,6 @@ class EliMainWindow(QMainWindow):
             })
         elif self.detected_system_info.get("has_gpu"):
             stats["gpu_name"] = "GPU detected, live VRAM telemetry unavailable"
-
-        self.detected_system_info.update({
-            "cpu_count": stats["cpu_threads"],
-            "total_ram_gb": stats["ram_total_gb"] or self.detected_system_info.get("total_ram_gb", 0.0),
-            "available_ram_gb": stats["ram_free_gb"] or self.detected_system_info.get("available_ram_gb", 0.0),
-            "has_gpu": stats["gpu_present"] or self.detected_system_info.get("has_gpu", False),
-            "vram_mb": stats["vram_free_mb"] or self.detected_system_info.get("vram_mb", 0),
-        })
         return stats
 
     def _update_runtime_monitor_panel(
@@ -7643,7 +7637,38 @@ class EliMainWindow(QMainWindow):
         panel["graph"].set_values(list(history) if available and history else [])
 
     def refresh_runtime_telemetry(self):
-        stats = self._read_live_runtime_stats()
+        """Every 2 s: read the machine on a thread of its own and show the reading here. The reading
+        runs nvidia-smi, which took seconds while a model read a long prompt: on this thread the
+        window stopped answering. One reading at a time; a tick during one is skipped."""
+        if getattr(self, "_runtime_stats_reading", False):
+            return
+        self._runtime_stats_reading = True
+
+        def _read():
+            try:
+                stats = self._read_live_runtime_stats()
+            except Exception:
+                log.debug("the machine could not be read", exc_info=True)
+                stats = None
+            try:
+                self._runtime_stats_sig.emit(stats)
+            except RuntimeError:
+                pass        # the window is gone: nothing to show it in
+
+        import threading
+        threading.Thread(target=_read, name="eli-runtime-stats", daemon=True).start()
+
+    def _show_runtime_stats(self, stats):
+        self._runtime_stats_reading = False
+        if not stats:
+            return
+        self.detected_system_info.update({
+            "cpu_count": stats["cpu_threads"],
+            "total_ram_gb": stats["ram_total_gb"] or self.detected_system_info.get("total_ram_gb", 0.0),
+            "available_ram_gb": stats["ram_free_gb"] or self.detected_system_info.get("available_ram_gb", 0.0),
+            "has_gpu": stats["gpu_present"] or self.detected_system_info.get("has_gpu", False),
+            "vram_mb": stats["vram_free_mb"] or self.detected_system_info.get("vram_mb", 0),
+        })
 
         self._runtime_stat_history["cpu"].append(stats["cpu_percent"])
         self._runtime_stat_history["ram"].append(stats["ram_percent"])

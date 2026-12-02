@@ -316,3 +316,37 @@ def test_an_nvidia_smi_that_does_not_answer_in_time_is_one_line(monkeypatch, cap
         assert hp._nvidia_cards(timeout=0.1) is None
     said = [r for r in caplog.records if "nvidia-smi" in r.getMessage()]
     assert said and not any(r.exc_info for r in said), "no traceback for a timeout"
+
+
+def test_the_windows_machine_reading_runs_off_its_thread():
+    """While a model read a long prompt nvidia-smi took seconds, and the window's reading every 2 s
+    ran it on the window's thread: the desktop said ELI was not responding and offered to force-quit
+    it. The reading is taken on a thread of its own and handed back to the window."""
+    import threading
+    import time
+    gui = pytest.importorskip("eli.gui.eli_pro_audio_gui_v2_0")
+    seen, shown = [], []
+
+    class _Signal:
+        def emit(self, stats):
+            shown.append(stats)
+
+    class _Window:
+        refresh_runtime_telemetry = gui.EliMainWindow.refresh_runtime_telemetry
+        _runtime_stats_reading = False
+        _runtime_stats_sig = _Signal()
+
+        def _read_live_runtime_stats(self):
+            seen.append(threading.current_thread() is threading.main_thread())
+            return None
+
+    w = _Window()
+    try:
+        w.refresh_runtime_telemetry()
+    except Exception:
+        pass                                    # the old code went on to show a reading it never got
+    for _ in range(300):
+        if shown:
+            break
+        time.sleep(0.01)
+    assert seen == [False], "the cards were read on the window's thread"
