@@ -173,7 +173,10 @@ def get_gguf_model_path() -> Optional[str]:
         return str(resolve_runtime_path(str(v)))
     try:
         from eli.core.paths import PATHS
-        return str(PATHS.model)
+        model = PATHS.model
+        # none configured is None: str(None) read as a file named "None", whose folder was the one ELI
+        # was started in, and vision searched every folder under it for GGUFs before the window opened
+        return str(model) if model else None
     except Exception:
         return None
 

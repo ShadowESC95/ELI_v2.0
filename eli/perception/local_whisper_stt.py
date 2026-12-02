@@ -103,7 +103,10 @@ def _gpu_room_for_whisper(model: str, model_dir: str) -> bool:
             # not loaded yet: what its plan puts on this card
             from eli.core import config, load_plan
             from eli.cognition.gguf_inference import load_request
-            plan = load_plan.plan(load_request(config.get_gguf_model_path()))
+            model = config.get_gguf_model_path()
+            if not model:
+                return False                       # no language model chosen: its needs are not known
+            plan = load_plan.plan(load_request(model))
             if plan is None or plan.cpu_only:
                 return False
             if plan.n_gpu_layers < plan.blocks + 1 or plan.experts_in_ram:

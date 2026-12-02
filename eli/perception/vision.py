@@ -116,7 +116,10 @@ def _discover_vl_pairs(models_dir):
 def _candidate_model_dirs():
     """Every plausible models directory, strongest signal first. The directory
     holding the resolved text model is the most reliable indicator of where the
-    user actually keeps GGUFs (layouts vary: ./models, models/gguf/base, etc.)."""
+    user actually keeps GGUFs (layouts vary: ./models, models/gguf/base, etc.).
+    Only the folder of a model file that is there: with the model moved or none
+    chosen, its path's folder and a bare "models" were the folder ELI was started
+    in, and every folder under the home was searched for GGUFs at start-up."""
     dirs = []
     env = os.getenv("ELI_MODELS_DIR")
     if env:
@@ -124,7 +127,7 @@ def _candidate_model_dirs():
     try:
         from eli.core import config as _c
         mp = _c.get_gguf_model_path()
-        if mp:
+        if mp and Path(mp).expanduser().is_file():
             dirs.append(Path(mp).expanduser().parent)
         dirs.append(Path(_c.get_model_dir()))
     except Exception:
@@ -134,7 +137,6 @@ def _candidate_model_dirs():
         dirs.append(Path(project_root()) / "models")
     except Exception:
         pass
-    dirs.append(Path("models"))
     seen, out = set(), []
     for d in dirs:
         try:

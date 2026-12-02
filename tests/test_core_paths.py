@@ -321,6 +321,32 @@ def test_gguf_relative_env_path_anchors_to_project_root(monkeypatch, tmp_path):
     assert paths.get_gguf_model_path() == str(model)
 
 
+def test_no_model_configured_is_no_path_not_one_named_none(monkeypatch):
+    import types
+    from eli.core import config
+    import eli.core.paths as paths
+    for name in ("ELI_GGUF_MODEL_PATH", "ELI_MODELS_DIR", "ELI_GGUF_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(config, "get", lambda key, default=None: default)
+    monkeypatch.setattr(paths, "PATHS", types.SimpleNamespace(model=None))
+    assert config.get_gguf_model_path() is None
+
+
+def test_vision_never_searches_the_folder_eli_was_started_in(monkeypatch, tmp_path):
+    """The chosen model had been moved, the model path read "None", and vision took that path's folder,
+    which is the one ELI was started in (the home folder, from a terminal), and searched every folder
+    under it for GGUFs before the window opened: five minutes, through other programs' caches."""
+    from eli.core import config
+    from eli.perception import vision
+    started_in = tmp_path / "started-in"
+    (started_in / "models").mkdir(parents=True)
+    monkeypatch.chdir(started_in)
+    monkeypatch.delenv("ELI_MODELS_DIR", raising=False)
+    monkeypatch.setattr(config, "get_gguf_model_path", lambda: "None")
+    dirs = [p.resolve() for p in vision._candidate_model_dirs()]
+    assert started_in.resolve() not in dirs and (started_in / "models").resolve() not in dirs
+
+
 # ── path_info ────────────────────────────────────────────────────────────
 
 def test_path_info_returns_dict():
