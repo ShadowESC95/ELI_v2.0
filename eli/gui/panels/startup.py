@@ -1280,6 +1280,8 @@ class StartupModelSelectionDialog(QDialog):
             "fit_priority": str(self.fit_priority_combo.currentData() or "balanced"),
             "gpu_devices": choice["gpu_devices"], "tensor_split": choice["tensor_split"],
             "cpu_only": choice["cpu_only"] or str(self.compute_mode_combo.currentData() or "auto") == "cpu",
+            # a switch closes the model loaded now before it plans the next: planned as the cards will be
+            "as_if_unloaded": True,
         }
         self._plan_generation += 1
         self.plan_preview_label.setText("Working out how the model will load…")

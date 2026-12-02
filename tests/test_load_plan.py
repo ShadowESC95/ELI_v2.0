@@ -236,6 +236,20 @@ def test_a_model_left_in_more_ram_than_is_free_says_replies_will_read_the_disk(m
     assert not q.reads_from_disk and not any("read from the disk" in n for n in q.notes)
 
 
+def test_the_start_up_window_plans_as_the_cards_will_be_once_the_loaded_model_is_closed(machine, monkeypatch):
+    """A switch closes the model loaded now before it plans the next; the window's plan, made while
+    it is still loaded, counts what it holds as free."""
+    from eli.cognition import gguf_inference as gi
+    machine["free"] = [700.0, 700.0]
+    monkeypatch.setattr(gi, "_llm", object())
+    monkeypatch.setattr(gi, "_ELI_EFFECTIVE_RUNTIME_REPORT", {"load_plan": {"devices": [
+        {"index": 0, "planned_mb": 1300.0}, {"index": 1, "planned_mb": 1300.0}]}})
+    now = load_plan.plan(_req())
+    after = load_plan.plan(_req(as_if_unloaded=True))
+    assert now.n_gpu_layers < after.n_gpu_layers == BLOCKS + 1
+    assert "of 2000 MB free" in after.describe()
+
+
 # ── a file llama.cpp cannot open ────────────────────────────────────────────
 
 def test_an_unopenable_file_is_handed_over_as_asked_after_one_try(machine):

@@ -177,6 +177,9 @@ class Request:
     split_mode: str = ""                 # "" or "layer"; "none": the main GPU alone
     main_gpu: int = 0
     cpu_only: bool = False               # compute mode CPU: no GPU at all, not even for compute
+    # planned as the cards will be once the model loaded now is closed, as a switch closes it first
+    # (the start-up window's plan while another model is loaded)
+    as_if_unloaded: bool = False
 
 
 @dataclass
@@ -947,6 +950,9 @@ def plan(req: Request) -> Optional[Plan]:
     kv0 = (cache_setting(req.cache_type_k), cache_setting(req.cache_type_v or req.cache_type_k))
     threads = _threads(req.n_threads)
     devs = [] if req.cpu_only else devices()
+    if req.as_if_unloaded and devs:
+        held = held_by_loaded_model()
+        devs = [replace(d, free_mb=min(d.total_mb, d.free_mb + int(held.get(d.index, 0)))) for d in devs]
     if not devs or (req.n_gpu_layers is not None and int(req.n_gpu_layers) == 0):
         return _cpu_plan(req, weights, kv0, threads, devs)
     s = _Search(req, devs, weights, measure=simulation_supported())
@@ -1093,6 +1099,17 @@ def _auto_ctx(model_path: str, devs: List[Device], s: _Search) -> int:
     hw = detect_hardware()
     return int(auto_ctx_target(model_path, file_size_gib(model_path), free_vram_mb=free,
                                available_ram_gb=float(hw.available_ram_gb), use_gpu=True))
+
+
+def held_by_loaded_model() -> Dict[int, float]:
+    """MiB the model loaded in this process holds on each card, by device index, as its plan put
+    it there; {} with none loaded (or the loader not imported: nothing is loaded then)."""
+    gi = sys.modules.get("eli.cognition.gguf_inference")
+    if gi is None or getattr(gi, "_llm", None) is None:
+        return {}
+    report = getattr(gi, "_ELI_EFFECTIVE_RUNTIME_REPORT", None) or {}
+    return {int(d.get("index", -1)): float(d.get("planned_mb") or 0.0)
+            for d in ((report.get("load_plan") or {}).get("devices") or [])}
 
 
 def _cpu_host_mb(req: Request, weights, kv0, devs, ctx: int, batch: int) -> Optional[float]:
