@@ -57,7 +57,9 @@ def _llama_log(*, n_ctx: int, n_batch: int, n_gpu_layers: int, tensor_split: Opt
 @pytest.fixture
 def machine(monkeypatch, tmp_path):
     """Two cards (free MiB settable) and a dense 8-block model; returns a setter for the cards."""
-    state = {"free": [2000.0, 2000.0], "weights": _weights(), "unreadable": False, "sims": []}
+    # "extra": MiB a card takes per unit it holds beyond what the file and the measured costs say
+    # (a buffer llama.cpp keeps there that the prediction does not know of)
+    state = {"free": [2000.0, 2000.0], "weights": _weights(), "unreadable": False, "sims": [], "extra": {}}
 
     def _devices():
         return [Device(i, f"CUDA{i}", f"Card {i}", f, 4096.0, False) for i, f in enumerate(state["free"])]
@@ -71,7 +73,12 @@ def machine(monkeypatch, tmp_path):
                              unreadable=True)
         lines = _llama_log(n_ctx=n_ctx, n_batch=n_batch, n_gpu_layers=n_gpu_layers,
                            tensor_split=tensor_split, gpu_names=gpu_names)
-        return load_plan.parse_footprint(lines, weights, gpu_names, experts_in_ram=experts_in_ram)
+        fp = load_plan.parse_footprint(lines, weights, gpu_names, experts_in_ram=experts_in_ram)
+        for name, per_unit in state["extra"].items():
+            held = sum(1 for dev in fp.layer_dev.values() if dev == name)
+            if held:
+                fp.per_device[name] = fp.per_device.get(name, 0.0) + per_unit * held
+        return fp
 
     monkeypatch.setattr(load_plan, "devices", _devices)
     monkeypatch.setattr(load_plan, "simulate", _simulate)
@@ -305,6 +312,19 @@ def test_memory_another_program_takes_later_is_not_put_down_to_eli(machine):
     load_plan.note_headroom()
     assert load_plan.headroom_mb(_cards()[0], "m.gguf", 512, compute_mb=120.0, n_ctx=8192,
                                  layers=int(plan.tensor_split[0])) == pytest.approx(200.0)
+
+
+def test_a_card_taking_more_than_predicted_is_shared_out_again_before_anything_is_given_up(machine):
+    """Phi-4-mini asked batch 256 and got 64 while one card had 2.6 GB free: the simulation put more
+    on the other card than the prediction did. What it took beyond is counted against it and the
+    layers are shared out again; the batch stays as asked."""
+    machine["free"] = [1400.0, 1000.0]
+    machine["extra"] = {"CUDA1": 120.0}
+    p = load_plan.plan(_req())
+    assert (p.n_batch, p.n_gpu_layers) == (512, BLOCKS + 1)
+    assert p.tensor_split[1] < p.tensor_split[0]
+    for d, used in p.use_mb.items():
+        assert used <= machine["free"][d] - COMPUTE_MB_PER_512 + 1e-6
 
 
 def test_the_operators_own_figure_wins(machine, monkeypatch):

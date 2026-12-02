@@ -11,6 +11,10 @@ Several GPUs: the layers are shared out so each card keeps the same share of wha
 own compute buffers and its headroom (tensor_split), rather than one card being filled to the brim while
 the other has room.
 
+When the simulation puts more on a card than the prediction from the measured costs did (a large
+output head, its logits buffer), what that card took beyond the prediction is counted against it and the
+layers are shared out again, before any batch, layer or context is given up.
+
 Headroom: what each card is left with free beyond the load: the larger of llama.cpp's own compute-buffer
 figure for it and what llama.cpp was measured taking there after a load of this model, as it worked
 through the first prompts (its temporary buffers; `watch_headroom`, `note_headroom`). A measurement is
@@ -597,6 +601,8 @@ class _Costs:
     compute_mb: Dict[int, float]       # per device index
     host_compute_mb: float
     flash_attn: Optional[bool]
+    kv: Tuple[str, str] = ("", "")
+    batch: int = 0
 
     def unit_mb(self, ctx: int) -> List[float]:
         scale = float(ctx) / float(max(1, self.ctx))
@@ -666,6 +672,8 @@ class _Search:
         self.unreadable = ""
         self._costs: Dict[tuple, Optional[_Costs]] = {}
         self._verified: Dict[tuple, Optional[dict]] = {}
+        # MiB each card took in a simulation beyond the prediction, per (ctx, batch, KV) measured
+        self._extra: Dict[tuple, List[float]] = {}
 
     def _split_for(self, n_gpu_layers: int, room: Optional[List[float]] = None) -> List[int]:
         """A share: by the operator's weights, else by room (free memory before the first measurement)."""
@@ -712,7 +720,7 @@ class _Search:
             return None
         return _Costs(_unit_weights(self.weights, None), [fp.layer_kv_mb.get(b, 0.0) for b in range(self.blocks)],
                       ctx, {d.index: fp.compute.get(d.name, 0.0) for d in self.devs}, fp.host_compute_mb,
-                      fp.flash_attn)
+                      fp.flash_attn, kv, batch)
 
     def _estimate_costs(self, ctx, batch, kv) -> _Costs:
         from eli.core import gguf_sizes
@@ -720,7 +728,7 @@ class _Search:
         per_token = gguf_sizes.kv_bytes_per_layer(self.req.model_path, kv[0], kv[1]) or [0.0] * self.blocks
         compute = float(_compute_graph_reserve_mb(ctx, batch) + _CUDA_OVERHEAD_MB)
         return _Costs(_unit_weights(self.weights, None), [b * ctx / MIB for b in per_token], ctx,
-                      {d.index: compute for d in self.devs}, 0.0, bool(kv[0]))
+                      {d.index: compute for d in self.devs}, 0.0, bool(kv[0]), kv, batch)
 
     def room(self, costs: _Costs, batch: int, ctx: int = 0, counts: Optional[Sequence[int]] = None) -> List[float]:
         """MiB each card can give this load: free now, less its headroom (headroom_mb, for the layers
@@ -732,36 +740,56 @@ class _Search:
 
     def counts_for(self, costs: _Costs, ctx: int, layers: int, batch: int) -> Optional[List[int]]:
         room = self.room(costs, batch, ctx)
+        extra = self._extra.get((costs.ctx, costs.batch, costs.kv)) or [0.0] * len(self.devs)
         if self.fixed:
             counts = self._split_for(layers, room)
             use = _predict(costs, ctx, layers, counts)
-            return counts if all(use[d] <= room[d] for d in use) else None
-        room = [max(0.0, room[d] - costs.compute_mb.get(d, 0.0)) for d in range(len(self.devs))]
+            return counts if all(use[d] + extra[d] <= room[d] for d in use) else None
+        room = [max(0.0, room[d] - costs.compute_mb.get(d, 0.0) - extra[d]) for d in range(len(self.devs))]
         return balanced_counts(costs.unit_mb(ctx), layers, room, self.usable)
 
     def fits(self, ctx: int, batch: int, layers: int, kv: Tuple[str, str], experts: Optional[int]) -> Optional[dict]:
-        """This configuration with its best share, as llama.cpp builds it, when it fits every device."""
+        """This configuration with its best share, as llama.cpp builds it, when it fits every device.
+
+        When the simulation puts more on a card than the prediction did, what the card took beyond it
+        is counted against that card (`_extra`) and the layers are shared out again, once for each
+        card at most, before the configuration is given up: a Phi-4 load cut its batch from 256 to 64
+        for a card that was full while the other had 2.6 GB free."""
         key = (ctx, batch, layers, kv, experts)
         if key in self._verified:
             return self._verified[key]
         out = None
         costs = self.costs(ctx, batch, kv, experts)
-        counts = self.counts_for(costs, ctx, layers, batch) if costs is not None else None
-        if counts is not None:
-            if self.measure:
-                fp = self._sim(ctx, batch, layers, counts, kv, experts, costs.flash_attn)
-                use = {d.index: fp.per_device.get(d.name, 0.0) for d in self.devs if d.name in fp.per_device}
-                room = self.room(costs, batch, ctx, counts)
-                ok = fp.ok and all(use[d] <= room[d] for d in use) \
-                    and fp.host_kv_mb + fp.host_compute_mb <= self.ram_mb
-                if ok:
-                    out = dict(ctx=ctx, batch=batch, layers=layers, kv=kv, experts=experts, counts=counts,
-                               flash=bool(fp.flash_attn if fp.flash_attn is not None else costs.flash_attn),
-                               use=use, host=fp.host_mb)
-            else:
-                use = _predict(costs, ctx, layers, counts)
+        shared: set = set()
+        for _ in range(len(self.devs) + 1):
+            counts = self.counts_for(costs, ctx, layers, batch) if costs is not None else None
+            if counts is None or tuple(counts) in shared:
+                break
+            shared.add(tuple(counts))
+            if not self.measure:
                 out = dict(ctx=ctx, batch=batch, layers=layers, kv=kv, experts=experts, counts=counts,
-                           flash=bool(costs.flash_attn), use=use, host=0.0)
+                           flash=bool(costs.flash_attn), use=_predict(costs, ctx, layers, counts), host=0.0)
+                break
+            fp = self._sim(ctx, batch, layers, counts, kv, experts, costs.flash_attn)
+            use = {d.index: fp.per_device.get(d.name, 0.0) for d in self.devs if d.name in fp.per_device}
+            room = self.room(costs, batch, ctx, counts)
+            host_ok = fp.host_kv_mb + fp.host_compute_mb <= self.ram_mb
+            if fp.ok and host_ok and all(use[d] <= room[d] for d in use):
+                out = dict(ctx=ctx, batch=batch, layers=layers, kv=kv, experts=experts, counts=counts,
+                           flash=bool(fp.flash_attn if fp.flash_attn is not None else costs.flash_attn),
+                           use=use, host=fp.host_mb)
+                break
+            if not fp.ok or not host_ok or self.fixed or sum(1 for u in self.usable if u) < 2:
+                break
+            predicted = _predict(costs, ctx, layers, counts)
+            extra = self._extra.setdefault((costs.ctx, costs.batch, costs.kv), [0.0] * len(self.devs))
+            grew = False
+            for d in use:
+                beyond = float(use[d]) - float(predicted.get(d, 0.0))
+                if beyond > extra[d]:
+                    extra[d], grew = beyond, True
+            if not grew:
+                break
         self._verified[key] = out
         return out
 
