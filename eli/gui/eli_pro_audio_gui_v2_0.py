@@ -1665,6 +1665,16 @@ class _ZoomableImagePreview(QScrollArea):
 from eli.gui.panels.settings import AdvancedSettingsDialog  # noqa: E402
 # ENGINE ADAPTER — feeds the AgentOrchestrator without a second model load
 # ============================================================
+def _eli_shutting_down() -> bool:
+    """ELI was closed while this ran (gguf_inference.signal_shutdown, from the window's close)."""
+    try:
+        from eli.cognition.gguf_inference import is_shutting_down
+        return bool(is_shutting_down())
+    except Exception:
+        log.debug("shutdown state unreadable", exc_info=True)
+        return False
+
+
 def _eli_prompt_floor_tokens() -> int:
     """Tokens ELI's own prompt takes before any memory (startup_hardware_optimizer.prompt_floor_tokens)."""
     from eli.core.startup_hardware_optimizer import prompt_floor_tokens
@@ -10040,6 +10050,8 @@ class EliMainWindow(QMainWindow):
 
             if selected_path:
                 tune_result = self._apply_hardware_recommendation_for_model(selected_path)
+                if not bool(tune_result.get("ok")) and _eli_shutting_down():
+                    return False                 # closed while tuning: nothing to warn about
                 if not bool(tune_result.get("ok")):
                     try:
                         QMessageBox.warning(
@@ -10136,6 +10148,8 @@ class EliMainWindow(QMainWindow):
             selected_path = self.resolve_selected_model_path()
             if selected_path:
                 tune_result = self._apply_hardware_recommendation_for_model(selected_path)
+                if _eli_shutting_down():
+                    return                       # closed while tuning: no load to start
                 if not bool(tune_result.get("ok")):
                     self.status_signal.emit("🔴 Hardware tuning failed; model load cancelled")
                     return

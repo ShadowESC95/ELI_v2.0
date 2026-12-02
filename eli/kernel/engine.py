@@ -4422,6 +4422,26 @@ def _said_about_the_user(text: str) -> bool:
     return you > me
 
 
+def install_shutdown_signals(engine) -> None:
+    """SIGINT and SIGTERM run ELI's shutdown, then what the signal did before: the handler it had, or,
+    where it had the default (SIGTERM's), the default itself, which ends the process. A stop signal used
+    to run the shutdown and leave ELI running: a window closed mid-plan, then killed, stayed up."""
+    import signal
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        prev = signal.getsignal(sig)
+
+        def _handler(signum, frame, prev=prev):
+            engine.shutdown()
+            if callable(prev):
+                prev(signum, frame)
+            elif prev == signal.SIG_DFL:
+                signal.signal(signum, signal.SIG_DFL)
+                os.kill(os.getpid(), signum)
+
+        signal.signal(sig, _handler)
+
+
 class CognitiveEngine:
     def __init__(
         self,
@@ -4581,16 +4601,7 @@ class CognitiveEngine:
             import atexit as _atexit
             _atexit.register(self.shutdown)
             try:
-                import signal as _signal
-                for _sig in (_signal.SIGINT, _signal.SIGTERM):
-                    _prev = _signal.getsignal(_sig)
-                    def _make_handler(prev, engine=self):
-                        def _handler(signum, frame):
-                            engine.shutdown()
-                            if callable(prev):
-                                prev(signum, frame)
-                        return _handler
-                    _signal.signal(_sig, _make_handler(_prev))
+                install_shutdown_signals(self)
             except Exception as _sig_err:
                 log.debug(f"[COGNITIVE] Signal handler registration failed (non-fatal): {_sig_err}")
         # Auto-update capability manifest on startup

@@ -57,3 +57,45 @@ def test_broker_short_circuits_new_calls_during_shutdown():
         assert broker.infer("hello", system="x", max_tokens=8) == ""
     finally:
         gi.clear_shutdown()
+
+
+def test_planning_stops_at_the_next_simulation_once_shutdown_is_signalled(monkeypatch):
+    """Closed while the planner simulated a large model, ELI went on simulating, a second or more each,
+    with its window gone: the search now stops at the next simulation."""
+    import pytest
+    from eli.core import load_plan
+    gi.clear_shutdown()
+    try:
+        gi.signal_shutdown()
+        with pytest.raises(load_plan.PlanningStopped):
+            load_plan._stop_if_shutting_down()
+    finally:
+        gi.clear_shutdown()
+    load_plan._stop_if_shutting_down()          # not shutting down: no stop
+
+
+def test_a_stop_signal_ends_eli_after_its_shutdown():
+    """SIGTERM ran ELI's shutdown and then left the process running: the handler passed the signal on
+    only to a Python handler, and SIGTERM's default is not one. It now ends the process, as the default
+    does, once the shutdown has run."""
+    import signal
+    import subprocess
+    import sys
+    import textwrap
+    if not hasattr(signal, "SIGKILL"):
+        import pytest
+        pytest.skip("POSIX signals")
+    child = textwrap.dedent("""
+        import os, signal, sys, time
+        from eli.kernel.engine import install_shutdown_signals
+        class Engine:
+            def shutdown(self):
+                sys.stdout.write("shutdown ran\\n"); sys.stdout.flush()
+        install_shutdown_signals(Engine())
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(30)
+        sys.stdout.write("still running\\n")
+    """)
+    out = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True, timeout=60)
+    assert "shutdown ran" in out.stdout and "still running" not in out.stdout
+    assert out.returncode == -signal.SIGTERM

@@ -532,6 +532,19 @@ def _unit_weight_mb(weights, unit: int, experts_in_ram: Optional[int]) -> float:
 _simulate_lock = threading.Lock()
 
 
+class PlanningStopped(Exception):
+    """ELI is shutting down: the plan is given up between simulations."""
+
+
+def _stop_if_shutting_down() -> None:
+    """Each simulation takes a second or more on a large model, and a search can run dozens: closed
+    mid-plan, ELI went on simulating with its window gone, its process past the close and a stop
+    signal. The search stops at the next simulation once shutdown is signalled."""
+    from eli.cognition.gguf_inference import is_shutting_down
+    if is_shutting_down():
+        raise PlanningStopped("ELI is shutting down")
+
+
 # The first llama-cpp-python whose llama.cpp carries a no_alloc load through. 0.3.20 already has the
 # field, and its llama.cpp aborts the whole process on it (GGML_ASSERT(!ml.no_alloc)): the field
 # alone said yes. Every requirements file asks for at least this version (test_llama_runtime_pin).
@@ -761,6 +774,7 @@ class _Search:
 
     def _sim(self, ctx, batch, layers, counts, kv, experts, flash) -> Footprint:
         from eli.core.gguf_sizes import _GGML_TYPE_ID, effective_cache_type
+        _stop_if_shutting_down()
         self.tried += 1
         tk, tv = effective_cache_type(kv[0]), effective_cache_type(kv[1] or kv[0])
         return simulate(self.req.model_path, n_ctx=ctx, n_batch=batch, n_gpu_layers=layers,
