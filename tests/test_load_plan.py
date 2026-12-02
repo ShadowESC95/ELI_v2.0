@@ -252,26 +252,59 @@ def test_a_card_never_measured_keeps_llamacpps_compute_figure_free(machine):
     assert load_plan.headroom_mb(_cards()[0], "m.gguf", 512, compute_mb=120.0) == 120.0
 
 
-def test_what_a_load_took_is_measured_and_used_next_time(machine, monkeypatch):
+def test_what_a_load_took_stands_for_loads_no_larger(machine, monkeypatch):
+    """The larger of llama.cpp's own figure and what a comparable load was measured taking. A reading
+    with one layer on a card had stood for a load of thirty: the plan left 109 MB free and the
+    context could not be made."""
     plan = load_plan.plan(_req())
+    on_card = int(plan.tensor_split[0])
     load_plan.watch_headroom(plan)
-    machine["free"] = [f - 55.0 for f in machine["free"]]          # llama.cpp's buffers on the first prompt
+    machine["free"] = [f - 300.0 for f in machine["free"]]         # llama.cpp's buffers on the first prompt
     load_plan.note_headroom()
-    assert load_plan.headroom_mb(_cards()[0], "m.gguf", 512, compute_mb=120.0) == pytest.approx(55.0)
-    # a larger batch than measured needs proportionally more
-    assert load_plan.headroom_mb(_cards()[0], "m.gguf", 1024, compute_mb=240.0) == pytest.approx(110.0)
-    # another model on the same card starts from what this card was seen to need
-    assert load_plan.headroom_mb(_cards()[0], "other.gguf", 512, compute_mb=120.0) == pytest.approx(55.0)
+
+    def room_left(**kw):
+        return load_plan.headroom_mb(_cards()[0], "m.gguf", kw.pop("batch", 512), 120.0,
+                                     n_ctx=kw.pop("ctx", 8192), layers=kw.pop("layers", on_card))
+    assert room_left() == pytest.approx(300.0)
+    assert room_left(layers=1, batch=256, ctx=4096) == pytest.approx(300.0), "a smaller load: the reading holds"
+    assert room_left(layers=on_card + 1) == 120.0, "more layers than measured: llama.cpp's own figure"
+    assert room_left(batch=1024) == 120.0 and room_left(ctx=16384) == 120.0
+    assert load_plan.headroom_mb(_cards()[0], "other.gguf", 512, 120.0, n_ctx=8192, layers=1) == 120.0, \
+        "another model's reading never stands for this one"
+    machine["free"] = [f + 300.0 - 40.0 for f in machine["free"]]  # a smaller reading never lowers the floor
+    load_plan.watch_headroom(plan)
+    machine["free"] = [f - 40.0 for f in machine["free"]]
+    load_plan.note_headroom()
+    assert room_left() == 120.0, "the latest load's reading replaces the one before, under llama.cpp's figure"
+
+
+def test_a_reading_with_few_layers_does_not_leave_a_large_load_short(machine):
+    """A 95 MB reading taken with one layer on the card, kept as the model's one figure, was the
+    reserve for a load of thirty layers. Such a reading (no configuration kept with it) and one kept
+    for one layer both leave llama.cpp's own figure free for a load of more."""
+    import json
+    cards = _cards()
+    machine["free"] = [700.0, 700.0]
+    load_plan._headroom_file().parent.mkdir(parents=True, exist_ok=True)
+    load_plan._headroom_file().write_text(json.dumps({
+        load_plan._card(cards[0]): {"m.gguf": {"mb": 5.0, "batch": 512}},
+        load_plan._card(cards[1]): {"m.gguf": {"1/512/8192": {"mb": 5.0, "layers": 1, "batch": 512,
+                                                              "ctx": 8192}}}}), encoding="utf-8")
+    p = load_plan.plan(_req())
+    assert all(c > 1 for c in p.tensor_split)
+    _within_reserve(p, machine)
 
 
 def test_memory_another_program_takes_later_is_not_put_down_to_eli(machine):
-    load_plan.watch_headroom(load_plan.plan(_req()))
-    machine["free"] = [f - 40.0 for f in machine["free"]]
+    plan = load_plan.plan(_req())
+    load_plan.watch_headroom(plan)
+    machine["free"] = [f - 200.0 for f in machine["free"]]
     for _ in range(10):
         load_plan.note_headroom()
     machine["free"] = [f - 2000.0 for f in machine["free"]]           # a game starts an hour later
     load_plan.note_headroom()
-    assert load_plan.headroom_mb(_cards()[0], "m.gguf", 512, compute_mb=120.0) == pytest.approx(40.0)
+    assert load_plan.headroom_mb(_cards()[0], "m.gguf", 512, compute_mb=120.0, n_ctx=8192,
+                                 layers=int(plan.tensor_split[0])) == pytest.approx(200.0)
 
 
 def test_the_operators_own_figure_wins(machine, monkeypatch):

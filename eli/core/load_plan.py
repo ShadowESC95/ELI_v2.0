@@ -11,11 +11,12 @@ Several GPUs: the layers are shared out so each card keeps the same share of wha
 own compute buffers and its headroom (tensor_split), rather than one card being filled to the brim while
 the other has room.
 
-Headroom: what llama.cpp takes on a card after the load, as it works through the first prompts (its
-temporary buffers), measured on this machine and remembered per card and model (`watch_headroom`,
-`note_headroom`). Until a card has been measured, the plan leaves llama.cpp's own compute-buffer figure
-for it free. A value the operator sets (ELI_VRAM_RESERVE_MB) is used as given. Measured on two RTX 2060
-SUPER: 28-82 MB after an 8,000-token prompt, where a fixed 700 MB used to be held back on every card.
+Headroom: what each card is left with free beyond the load: the larger of llama.cpp's own compute-buffer
+figure for it and what llama.cpp was measured taking there after a load of this model, as it worked
+through the first prompts (its temporary buffers; `watch_headroom`, `note_headroom`). A measurement is
+kept per card, model and configuration (layers on the card, batch, context), the latest replacing the
+one before, and stands only for a load no larger than the one measured: a reading with one layer on a
+card never stands for thirty. A value the operator sets (ELI_VRAM_RESERVE_MB) is used as given.
 Flash attention is used wherever llama.cpp says this model and device support it.
 
 A mixture-of-experts model that doesn't fit keeps the experts of its first layers in RAM: as few of them
@@ -261,28 +262,41 @@ def _headroom_table() -> Dict[str, Any]:
         return {}
 
 
-def measured_headroom(dev: Device, model_path: str = "", n_batch: int = 0) -> Optional[float]:
-    """MiB llama.cpp took on this card after loading this model (or, not measured for it, any model),
-    scaled to `n_batch` when it was measured at a smaller batch: its working buffers grow with the
-    batch. None when the card has never been measured."""
-    seen = (_headroom_table().get(_card(dev)) or {})
-    entry = seen.get(Path(str(model_path)).name) if model_path else None
-    if entry is None and seen:
-        entry = max(seen.values(), key=lambda e: float(e.get("mb") or 0.0))
-    if not entry:
-        return None
-    mb, batch = float(entry.get("mb") or 0.0), int(entry.get("batch") or 0)
-    return mb * (n_batch / batch) if batch and n_batch > batch else mb
+def _config_key(layers: int, batch: int, ctx: int) -> str:
+    return f"{int(layers)}/{int(batch)}/{int(ctx)}"
 
 
-def headroom_mb(dev: Device, model_path: str, n_batch: int, compute_mb: float) -> float:
-    """What the plan leaves free on a card: the operator's own figure, else what was measured here,
-    else llama.cpp's compute-buffer figure for this card and load."""
+def measured_headroom(dev: Device, model_path: str = "", n_batch: int = 0, *, n_ctx: int = 0,
+                      layers: int = 0) -> Optional[float]:
+    """MiB llama.cpp took on this card after a load of this model at least as large as this one: as
+    many layers on the card or more, a batch and a context as large or larger. Its working buffers
+    grow with each, so a smaller load's reading never stands for a larger one (one taken with a
+    single layer on the card had stood for thirty, and the context then failed to fit). None when
+    no such load was measured; a reading of another model never stands for this one. With no model
+    named: the most measured on this card after any load (hardware_profile.vram_reserve_mb, the
+    machine as a whole)."""
+    models = _headroom_table().get(_card(dev)) or {}
+    if not model_path:
+        every = [float(e.get("mb") or 0.0) for seen in models.values() if isinstance(seen, dict)
+                 for e in ([seen] if "mb" in seen else seen.values()) if isinstance(e, dict)]
+        return max(every) if every else None
+    seen = models.get(Path(str(model_path)).name) or {}
+    got = [float(e.get("mb") or 0.0) for e in seen.values()
+           if isinstance(e, dict) and "layers" in e
+           and int(e.get("layers") or 0) >= int(layers) and int(e.get("batch") or 0) >= int(n_batch)
+           and int(e.get("ctx") or 0) >= int(n_ctx)]
+    return max(got) if got else None
+
+
+def headroom_mb(dev: Device, model_path: str, n_batch: int, compute_mb: float, *, n_ctx: int = 0,
+                layers: int = 0) -> float:
+    """What the plan leaves free on a card: the operator's own figure, else the larger of llama.cpp's
+    compute-buffer figure for this card and load and what a comparable load was measured taking."""
     raw = (os.environ.get("ELI_VRAM_RESERVE_MB") or "").strip()
     if raw.isdigit() and int(raw) > 0:
         return float(raw)
-    got = measured_headroom(dev, model_path, n_batch)
-    return float(got) if got is not None else float(compute_mb)
+    got = measured_headroom(dev, model_path, n_batch, n_ctx=n_ctx, layers=layers)
+    return max(float(compute_mb), float(got or 0.0))
 
 
 def watch_headroom(plan: "Plan") -> None:
@@ -296,14 +310,18 @@ def watch_headroom(plan: "Plan") -> None:
         except Exception:
             log.debug("headroom watch could not read the cards", exc_info=True)
             return
-        _watch.update(model=Path(plan.model_path).name, batch=int(plan.n_batch), calls=0,
-                      after_load=after, cards={d.index: d for d in plan.devices})
+        everything = plan.blocks + 1 if plan.n_gpu_layers < 0 else min(int(plan.n_gpu_layers), plan.blocks + 1)
+        layers = {d.index: (int(plan.tensor_split[d.index]) if plan.tensor_split
+                            and d.index < len(plan.tensor_split) else everything) for d in plan.devices}
+        _watch.update(model=Path(plan.model_path).name, batch=int(plan.n_batch), ctx=int(plan.n_ctx), calls=0,
+                      after_load=after, cards={d.index: d for d in plan.devices}, layers=layers, peak={})
 
 
 def note_headroom() -> None:
-    """After a generation call: what each card gave up since the load, remembered when it is more than
-    known. Read over the first calls after a load only, so memory another program takes later is not
-    put down to ELI."""
+    """After a generation call: what each card gave up since the load, the most over this load's first
+    calls, kept for this card, model and configuration in place of what was kept for it before (a
+    reading that only ever grew kept one odd load's figure for good). Read over the first calls after
+    a load only, so memory another program takes later is not put down to ELI."""
     import json
     with _headroom_lock:
         if not _watch or _watch["calls"] >= len(_watch["cards"]) + 2:
@@ -318,10 +336,17 @@ def note_headroom() -> None:
         for idx, dev in _watch["cards"].items():
             if idx not in now or idx not in _watch["after_load"]:
                 continue
-            grown = max(0.0, float(_watch["after_load"][idx]) - float(now[idx]))
-            entry = table.setdefault(_card(dev), {}).get(_watch["model"]) or {}
-            if grown > float(entry.get("mb") or 0.0) or "mb" not in entry:
-                table[_card(dev)][_watch["model"]] = {"mb": round(grown, 1), "batch": _watch["batch"]}
+            grown = max(0.0, float(_watch["after_load"][idx]) - float(now[idx]), _watch["peak"].get(idx, 0.0))
+            _watch["peak"][idx] = grown
+            layers = int(_watch["layers"].get(idx, 0))
+            models = table.setdefault(_card(dev), {})
+            seen = models.get(_watch["model"])
+            if not isinstance(seen, dict) or "mb" in seen:      # the old one-figure-per-model form
+                seen = models[_watch["model"]] = {}
+            key = _config_key(layers, _watch["batch"], _watch["ctx"])
+            entry = {"mb": round(grown, 1), "layers": layers, "batch": _watch["batch"], "ctx": _watch["ctx"]}
+            if seen.get(key) != entry:
+                seen[key] = entry
                 changed = True
         if changed:
             try:
@@ -697,13 +722,16 @@ class _Search:
         return _Costs(_unit_weights(self.weights, None), [b * ctx / MIB for b in per_token], ctx,
                       {d.index: compute for d in self.devs}, 0.0, bool(kv[0]))
 
-    def room(self, costs: _Costs, batch: int) -> List[float]:
-        """MiB each card can give this load: free now, less its headroom (headroom_mb)."""
-        return [max(0.0, self.free[d] - headroom_mb(dev, self.req.model_path, batch, costs.compute_mb.get(d, 0.0)))
+    def room(self, costs: _Costs, batch: int, ctx: int = 0, counts: Optional[Sequence[int]] = None) -> List[float]:
+        """MiB each card can give this load: free now, less its headroom (headroom_mb, for the layers
+        `counts` puts on it; not yet shared out, for any number of them)."""
+        return [max(0.0, self.free[d] - headroom_mb(dev, self.req.model_path, batch, costs.compute_mb.get(d, 0.0),
+                                                    n_ctx=ctx or costs.ctx,
+                                                    layers=int(counts[d]) if counts else 0))
                 for d, dev in enumerate(self.devs)]
 
     def counts_for(self, costs: _Costs, ctx: int, layers: int, batch: int) -> Optional[List[int]]:
-        room = self.room(costs, batch)
+        room = self.room(costs, batch, ctx)
         if self.fixed:
             counts = self._split_for(layers, room)
             use = _predict(costs, ctx, layers, counts)
@@ -723,7 +751,7 @@ class _Search:
             if self.measure:
                 fp = self._sim(ctx, batch, layers, counts, kv, experts, costs.flash_attn)
                 use = {d.index: fp.per_device.get(d.name, 0.0) for d in self.devs if d.name in fp.per_device}
-                room = self.room(costs, batch)
+                room = self.room(costs, batch, ctx, counts)
                 ok = fp.ok and all(use[d] <= room[d] for d in use) \
                     and fp.host_kv_mb + fp.host_compute_mb <= self.ram_mb
                 if ok:
