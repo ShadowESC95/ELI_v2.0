@@ -301,3 +301,18 @@ def test_every_status_surface_says_no_gpu_on_a_cpu_only_machine(monkeypatch):
     assert runtime_status._gpu_probe() == {}
     assert self_status._gpu() is None
     assert hp.describe_gpus({"ok": False}) == "unavailable"
+
+
+def test_an_nvidia_smi_that_does_not_answer_in_time_is_one_line(monkeypatch, caplog):
+    """A busy machine or driver kept nvidia-smi past its time: each try printed a whole traceback."""
+    import logging
+    import subprocess
+
+    def _slow(*a, **k):
+        raise subprocess.TimeoutExpired(cmd="nvidia-smi", timeout=k.get("timeout", 6.0))
+    monkeypatch.setattr(hp, "nvidia_smi_path", lambda: "/usr/bin/nvidia-smi")
+    monkeypatch.setattr(hp.subprocess, "run", _slow)
+    with caplog.at_level(logging.DEBUG, logger="eli.core.hardware_profile"):
+        assert hp._nvidia_cards(timeout=0.1) is None
+    said = [r for r in caplog.records if "nvidia-smi" in r.getMessage()]
+    assert said and not any(r.exc_info for r in said), "no traceback for a timeout"

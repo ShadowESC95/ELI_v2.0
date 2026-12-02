@@ -1296,6 +1296,10 @@ def _nvidia_cards(timeout: float = 6.0) -> Optional[List[Dict[str, Any]]]:
                   "utilization.gpu,temperature.gpu,power.draw,power.limit,driver_version",
              "--format=csv,noheader,nounits"],
             timeout=timeout, capture_output=True, text=True, check=False, env=_external_tool_env())
+    except subprocess.TimeoutExpired:
+        # a busy machine or driver, not a fault: one line, where a traceback was printed for each try
+        log.debug("nvidia-smi did not answer within %.0f s; the cards are read again at the next ask", timeout)
+        return None
     except Exception:
         log.debug("nvidia-smi query failed", exc_info=True)
         return None
