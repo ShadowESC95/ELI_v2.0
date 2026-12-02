@@ -141,8 +141,9 @@ jobs:
           import glob, sys, zipfile
           whl = glob.glob("wheelhouse/vulkan-*.whl")[0]
           names = zipfile.ZipFile(whl).namelist()
-          hits = [n for n in names if "vulkan" in n.lower()]
-          print("vulkan artifacts in wheel:", hits or "NONE")
+          # the backend library, not any name with "vulkan" in it: every build carries include/ggml-vulkan.h
+          hits = [n for n in names if "vulkan" in n.lower() and n.lower().endswith((".so", ".dll"))]
+          print("vulkan backend in wheel:", hits or "NONE")
           sys.exit(0 if hits else 1)
           EOF
 

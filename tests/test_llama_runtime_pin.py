@@ -77,6 +77,16 @@ def test_gpu_packs_are_built_at_the_pinned_version():
     assert text.count("actions/checkout") == 3
 
 
+def test_each_pack_is_checked_for_its_backends_library():
+    """Every wheel carries include/ggml-vulkan.h, so a check for any name with "vulkan" in it passed a
+    processor-only build as a Vulkan pack."""
+    steps = [s for job in yaml.safe_load((ROOT / ".github/workflows/gpu-packs.yml").read_text())["jobs"].values()
+             for s in job.get("steps", [])]
+    sanity = [str(s["run"]) for s in steps if str(s.get("name", "")).startswith("Sanity")]
+    vulkan = [run for run in sanity if "vulkan-*.whl" in run]
+    assert len(vulkan) == 1 and 'endswith((".so", ".dll"))' in vulkan[0]
+
+
 def test_a_published_pack_is_never_rebuilt_over():
     """2.5.31's tag rebuilt the Linux CUDA pack while installed apps were downloading it: half a file,
     then a 404, and the app went to the CPU. Only the packs a version does not have are built."""
