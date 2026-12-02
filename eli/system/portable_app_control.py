@@ -38,18 +38,24 @@ def _system() -> str:
 
 
 def _run(args: list[str], timeout: float = 8.0, *, encoding: Optional[str] = None) -> subprocess.CompletedProcess:
-    """Run a tool. `encoding`: what the tool writes, when it is not this system's own (a PowerShell
-    made to write UTF-8)."""
-    return subprocess.run(
-        args,
-        text=True,
-        encoding=encoding,
-        errors="replace" if encoding else None,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        timeout=timeout,
-        check=False,
-    )
+    """Run a tool, waiting `timeout` seconds at most. One still running then (a cold PowerShell on a
+    slow machine) is ended and taken as failed, in the log, so what asked goes on to its fallback:
+    the TimeoutExpired went up through open, close and focus and ended them. `encoding`: what the
+    tool writes, when it is not this system's own (a PowerShell made to write UTF-8)."""
+    try:
+        return subprocess.run(
+            args,
+            text=True,
+            encoding=encoding,
+            errors="replace" if encoding else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        log.warning("%s did not finish within %g s and was ended", Path(str(args[0])).name, timeout)
+        return subprocess.CompletedProcess(args, 1, stdout="", stderr=f"did not finish within {timeout:g} s")
 
 
 # Launched children we deliberately don't wait for. Dropping the Popen object while its child

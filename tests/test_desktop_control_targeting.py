@@ -438,3 +438,15 @@ def test_a_numbered_workspace_is_that_workspace(monkeypatch):
                                          ("press enter", "KEYBOARD"), ("find cheap flights to rome", "OPEN_BROWSER")])
 def test_mouse_media_keys_and_web_are_unchanged(said, action):
     assert route(said)["action"] == action
+
+
+def test_a_tool_past_its_limit_is_taken_as_failed_not_raised(monkeypatch):
+    """A cold PowerShell on a slow machine ran past its limit, and the TimeoutExpired went up through
+    open, close and focus and ended the thread that asked (the speech-hints thread with it)."""
+    import subprocess
+
+    def _slow(args, **k):
+        raise subprocess.TimeoutExpired(cmd=args, timeout=k.get("timeout"))
+    monkeypatch.setattr(pac.subprocess, "run", _slow)
+    cp = pac._run(["powershell.exe", "-Command", "Get-StartApps"], timeout=0.1)
+    assert cp.returncode != 0 and cp.stdout == ""
