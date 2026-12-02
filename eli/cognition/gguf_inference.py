@@ -1977,7 +1977,8 @@ def _generate_legacy(
     if llm is None:
         raise RuntimeError("GGUF model not available")
 
-    full_prompt = _prompt_for_call(system, prompt, structured=False, max_tokens=max_tokens)
+    # A reply held to a grammar has the grammar's shape from its first token: no room to reason in.
+    full_prompt = _prompt_for_call(system, prompt, structured=grammar is not None, max_tokens=max_tokens)
 
     available_tokens = _ctx_max_tokens(llm, full_prompt)
     if available_tokens <= 0:

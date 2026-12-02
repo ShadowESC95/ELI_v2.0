@@ -96,3 +96,19 @@ def test_grammar_object_reaches_the_live_model_call(monkeypatch):
 
     assert seen.get("grammar") is not None, "grammar was dropped before reaching the model"
     assert out["action"] in set(li._catalogue()) | {"CHAT"}
+
+
+def test_a_call_held_to_a_grammar_is_asked_for_without_reasoning(monkeypatch):
+    """A grammar holds the reply to its shape from the first token: a thinking model given room to
+    reason first had none to reason in. Every grammar call is structured (no reasoning), whatever its
+    budget; a free call keeps the mode's own choice."""
+    from eli.cognition import gguf_inference as gi
+    asked = []
+    monkeypatch.setattr(gi, "load_model", lambda *a, **k: object())
+    monkeypatch.setattr(gi, "_ctx_max_tokens", lambda *a, **k: 4096)
+    monkeypatch.setattr(gi, "_estimate_prompt_tokens", lambda *a, **k: 10)
+    monkeypatch.setattr(gi, "_prompt_for_call", lambda system, prompt, *, structured, max_tokens: asked.append(structured) or "p")
+    monkeypatch.setattr(gi, "_safe_invoke_llm", lambda *a, **k: {"choices": [{"text": "{}"}]})
+    list(gi._generate_legacy("judge this", system="s", max_tokens=2048, grammar=object()))
+    list(gi._generate_legacy("talk to me", system="s", max_tokens=2048))
+    assert asked == [True, False]
