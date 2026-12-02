@@ -97,6 +97,17 @@ def test_everything_that_installs_the_runtime_takes_it_from_that_source(path, in
     assert "pip install llama-cpp-python" not in text
 
 
+def test_the_mac_app_carries_cpu_code_for_the_processor_it_runs_on():
+    """Every release job sets SOURCE_DATE_EPOCH, which turns llama.cpp's tuning for the build machine
+    off, and nothing else named a target: the Mac's bundled engine was plain ARMv8.0, without the
+    dot-product instructions ggml's quantised kernels use. Every arm64 Mac runs Apple M1's."""
+    wf = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    runs = "\n".join(str(step.get("run") or "") for step in wf["jobs"]["build-macos"]["steps"])
+    (line,) = [ln for ln in runs.splitlines() if 'pip install "$llama_src"' in ln]
+    assert "-DCMAKE_C_FLAGS=-mcpu=apple-m1" in line and "-DCMAKE_CXX_FLAGS=-mcpu=apple-m1" in line
+    assert "-DGGML_NATIVE=OFF" in line and "GGML_METAL" not in line      # Metal and Accelerate as upstream sets them
+
+
 @pytest.mark.parametrize("path", [".github/workflows/release.yml", "packaging/ci_linux_deps.sh"])
 def test_the_runtime_goes_in_before_the_extra_that_asks_for_it(path):
     """Held to a version PyPI does not have, the llm extra only finds it already installed."""

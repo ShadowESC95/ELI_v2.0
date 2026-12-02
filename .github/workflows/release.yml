@@ -286,8 +286,11 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip wheel
           pip install -r requirements-build.txt
+          # Every arm64 Mac runs Apple M1's instructions. With no target named (SOURCE_DATE_EPOCH turns
+          # llama.cpp's own tuning off) ggml's CPU code was plain ARMv8.0, without the dot-product
+          # instructions its quantised kernels use. Metal and Accelerate stay built in, as upstream sets them.
           llama_src="$(python packaging/llama_source.py)"
-          pip install "$llama_src"
+          CMAKE_ARGS="-DGGML_NATIVE=OFF -DCMAKE_C_FLAGS=-mcpu=apple-m1 -DCMAKE_CXX_FLAGS=-mcpu=apple-m1" pip install "$llama_src"
           pip install ".[$(echo $REQUIRED_EXTRAS | tr ' ' ',')]"
           for extra in $OPTIONAL_EXTRAS; do
             pip install ".[$extra]" \
