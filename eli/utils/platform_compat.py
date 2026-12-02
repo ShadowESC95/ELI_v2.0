@@ -552,6 +552,54 @@ def _xdg_user_dir(key: str) -> str:
     return ""
 
 
+# Windows' known folders (KNOWNFOLDERID) for the user folders: where Windows has them, which is not
+# %USERPROFILE%\Desktop once OneDrive backs the folder up or the user has moved it.
+_WINDOWS_FOLDER_IDS = {
+    "desktop": "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}",
+    "documents": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}",
+    "downloads": "{374DE290-123F-4565-9164-39C4925E467B}",
+    "music": "{4BD8D571-6D19-48D3-BE97-422220080E43}",
+    "pictures": "{33E28130-4E1E-4676-835A-98395C3BC3BB}",
+    "videos": "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}",
+}
+
+
+def _windows_known_folder(guid: str):
+    """SHGetKnownFolderPath: the folder Windows has on record for a KNOWNFOLDERID, or None."""
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
+                        ("Data3", wintypes.WORD), ("Data4", wintypes.BYTE * 8)]
+
+        raw = uuid.UUID(guid)
+        g = GUID(raw.fields[0], raw.fields[1], raw.fields[2],
+                 (wintypes.BYTE * 8).from_buffer_copy(raw.bytes[8:]))
+        out = ctypes.c_wchar_p()
+        shell32 = ctypes.windll.shell32  # type: ignore[attr-defined]
+        if shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(out)) != 0:
+            return None
+        try:
+            return Path(out.value) if out.value else None
+        finally:
+            ctypes.windll.ole32.CoTaskMemFree(out)  # type: ignore[attr-defined]
+    except Exception:
+        log.debug("Windows' known folder %s could not be read", guid, exc_info=True)
+        return None
+
+
+def _windows_user_dir(name: str) -> str:
+    """The folder Windows has on record for `name` (SHGetKnownFolderPath), or "" off Windows, or
+    when Windows has none."""
+    if not WINDOWS or name not in _WINDOWS_FOLDER_IDS:
+        return ""
+    found = _windows_known_folder(_WINDOWS_FOLDER_IDS[name])
+    return str(found) if found else ""
+
+
 def user_dirs() -> dict:
     """Map of well-known folder name -> absolute path for THIS machine."""
     home = Path.home()
@@ -560,7 +608,7 @@ def user_dirs() -> dict:
         if name == "home":
             continue
         xdg = _xdg_user_dir(_XDG_KEYS[name])
-        out[name] = xdg or str(home / name.capitalize())
+        out[name] = xdg or _windows_user_dir(name) or str(home / name.capitalize())
     return out
 
 
@@ -1655,7 +1703,7 @@ def user_documents_dir() -> Path:
         sdcard = Path("/sdcard/Documents")
         return sdcard if sdcard.exists() else Path.home() / "Documents"
     if WINDOWS:
-        return Path(os.environ.get("USERPROFILE", Path.home())) / "Documents"
+        return Path(_windows_user_dir("documents") or Path(os.environ.get("USERPROFILE", Path.home())) / "Documents")
     elif MACOS:
         return Path.home() / "Documents"
     else:
@@ -1668,7 +1716,7 @@ def user_pictures_dir() -> Path:
         sdcard = Path("/sdcard/Pictures")
         return sdcard if sdcard.exists() else Path.home() / "Pictures"
     if WINDOWS:
-        return Path(os.environ.get("USERPROFILE", Path.home())) / "Pictures"
+        return Path(_windows_user_dir("pictures") or Path(os.environ.get("USERPROFILE", Path.home())) / "Pictures")
     elif MACOS:
         return Path.home() / "Pictures"
     else:
