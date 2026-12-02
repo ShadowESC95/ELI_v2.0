@@ -236,6 +236,23 @@ def test_an_unreadable_file_falls_back_to_the_estimate(tmp_path):
     assert hp.model_cost(str(bad)) is None
 
 
+def test_a_prediction_block_llama_cpp_skips_holds_no_weights(tmp_path):
+    """A 27B with one MTP block (qwen35.nextn_predict_layers = 1): llama.cpp loads that block's weights
+    only for MTP drafting, which ELI never asks for. The plan put its 430 MB on the second card, which
+    then held 419 MB less than planned, while the first card ran out at the load."""
+    tensors = {"token_embd.weight": 64 * MIB, "output.weight": 64 * MIB}
+    for i in range(4):
+        tensors[f"blk.{i}.attn_q.weight"] = 10 * MIB
+    tensors["blk.4.nextn.eh_proj.weight"] = 40 * MIB
+    path = _gguf(tmp_path / "mtp.gguf", "qwen35", {"block_count": 5, "nextn_predict_layers": 1,
+                                                   "embedding_length": 512, "attention.head_count": 4,
+                                                   "attention.head_count_kv": 2}, tensors)
+    w = gguf_sizes.weights(path)
+    assert w.block_bytes == (10 * MIB,) * 4 + (0,), "the prediction block is not loaded"
+    assert w.gpu_bytes(6, experts_in_ram=False) == 4 * 10 * MIB + 64 * MIB, "every layer and the output head"
+    assert gguf_sizes.weights(_dense(tmp_path, blocks=5)).block_bytes == (30 * MIB,) * 5, "no MTP block, none left out"
+
+
 # ── decisions measured from the model and the machine ────────────────────────
 
 def test_kv_is_quantized_only_when_memory_limits_the_context(tmp_path, monkeypatch):

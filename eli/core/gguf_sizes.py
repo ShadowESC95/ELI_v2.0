@@ -288,6 +288,12 @@ def weights(model_path) -> Optional[Weights]:
     if "output.weight" not in head.tensors:
         # tied embeddings: llama.cpp gives the output layer its own copy of token_embd
         output += int(head.tensors.get("token_embd.weight") or 0)
+    # The last `<arch>.nextn_predict_layers` blocks predict tokens ahead for MTP drafting, and llama.cpp
+    # loads their weights only when asked to (llama_model_base::nextn_flags marks them TENSOR_SKIP), which
+    # ELI never is. Counted, a 27B's 430 MB prediction block was planned onto a card that never held it.
+    nextn = int(head.meta.get(f"{arch}.nextn_predict_layers") or 0)
+    for b in range(max(0, blocks - nextn), blocks):
+        block[b] = experts[b] = 0
     return Weights(blocks, tuple(block), tuple(experts), output, inputs)
 
 
