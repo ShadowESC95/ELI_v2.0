@@ -723,13 +723,13 @@ _llama_rebuild_for_this_cpu() {
     local _safe
     _safe="$(_llama_safe_cpu_cmake_flags)"
     if [ "$OS" = "Darwin" ]; then
-        CMAKE_ARGS="-DLLAMA_METAL=on $_safe" \
+        CMAKE_ARGS="-DGGML_METAL=on $_safe" \
             _pip install --force-reinstall --no-cache-dir "llama-cpp-python>=$_min" --quiet || return 1
     elif [ "$CPU_ONLY" -eq 1 ]; then
         CMAKE_ARGS="$_safe" \
             _pip install --force-reinstall --no-cache-dir "llama-cpp-python>=$_min" --quiet || return 1
     elif [ "$HAS_AMD" -eq 1 ]; then
-        if CMAKE_ARGS="-DGGML_HIPBLAS=on $_safe" \
+        if CMAKE_ARGS="-DGGML_HIP=on $_safe" \
             _pip install --force-reinstall --no-cache-dir "llama-cpp-python>=$_min" --quiet 2>/dev/null; then
             :
         elif CMAKE_ARGS="-DGGML_VULKAN=on $_safe" \
@@ -807,7 +807,7 @@ if ! _llama_wheel_available; then
 fi
 if [ "$OS" = "Darwin" ]; then
     echo "     (with Metal GPU acceleration)"
-    CMAKE_ARGS="-DLLAMA_METAL=on" _pip install llama-cpp-python --prefer-binary --quiet || true
+    CMAKE_ARGS="-DGGML_METAL=on" _pip install llama-cpp-python --prefer-binary --quiet || true
 elif [ "$CPU_ONLY" -eq 1 ]; then
     if _cpu_trusts_prebuilt_llama_wheel; then
         _pip install llama-cpp-python --prefer-binary --quiet || true
@@ -819,14 +819,14 @@ elif [ "$CPU_ONLY" -eq 1 ]; then
     fi
 elif [ "$HAS_AMD" -eq 1 ]; then
     echo "     (AMD — ROCm/hipBLAS, then Vulkan, then CPU)"
-    if CMAKE_ARGS="-DGGML_HIPBLAS=on" _pip install llama-cpp-python --no-cache-dir --quiet 2>/dev/null; then
+    if CMAKE_ARGS="-DGGML_HIP=on" _pip install llama-cpp-python --no-cache-dir --quiet 2>/dev/null; then
         :
     elif CMAKE_ARGS="-DGGML_VULKAN=on" _pip install llama-cpp-python --no-cache-dir --quiet 2>/dev/null; then
         echo "[OK] llama-cpp built with Vulkan (AMD GPU via Mesa/Vulkan)."
     else
         echo "[WARN] AMD GPU builds failed (ROCm toolkit or Vulkan dev libs missing)."
         echo "       Installing CPU build. For AMDGPU later:"
-        echo "         ROCm:  CMAKE_ARGS=\"-DGGML_HIPBLAS=on\" \"$PYTHON_VENV\" -m pip install --force-reinstall --no-cache-dir llama-cpp-python"
+        echo "         ROCm:  CMAKE_ARGS=\"-DGGML_HIP=on\" \"$PYTHON_VENV\" -m pip install --force-reinstall --no-cache-dir llama-cpp-python"
         echo "         Vulkan: CMAKE_ARGS=\"-DGGML_VULKAN=on\" \"$PYTHON_VENV\" -m pip install --force-reinstall --no-cache-dir llama-cpp-python"
         _pip install llama-cpp-python --prefer-binary --quiet
     fi
@@ -966,7 +966,7 @@ if [ "$CPU_ONLY" -eq 0 ] && [ "$OS" != "Darwin" ]; then
     elif [ "$HAS_AMD" -eq 1 ]; then
         echo "[WARN] llama-cpp is CPU-only — ROCm/Vulkan GPU builds did not compile."
         echo "       ELI runs on CPU for now. For AMD GPU offload:"
-        echo "         ROCm:  CMAKE_ARGS=\"-DGGML_HIPBLAS=on\" \"$PYTHON_VENV\" -m pip install --force-reinstall --no-cache-dir llama-cpp-python"
+        echo "         ROCm:  CMAKE_ARGS=\"-DGGML_HIP=on\" \"$PYTHON_VENV\" -m pip install --force-reinstall --no-cache-dir llama-cpp-python"
         echo "         Vulkan: CMAKE_ARGS=\"-DGGML_VULKAN=on\" \"$PYTHON_VENV\" -m pip install --force-reinstall --no-cache-dir llama-cpp-python"
     elif [ "$INSTALL_CUDA" -eq 1 ]; then
         echo "[WARN] prebuilt llama-cpp is CPU-only — installing CUDA toolkit and rebuilding from source..."

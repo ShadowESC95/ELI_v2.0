@@ -714,3 +714,11 @@ def test_appimage_syncs_when_bundled_version_changes():
     assert "_installed_version" in apprun
     assert 'printf \'%s\\n\' "$_BUNDLE_VER" >"$MARKER"' in apprun
     assert "touch \"$MARKER\"" not in apprun, "marker must store version, not just exist"
+
+
+def test_source_builds_ask_llama_cpp_for_its_backends_by_the_names_it_reads():
+    """llama.cpp renamed GGML_HIPBLAS to GGML_HIP and LLAMA_METAL to GGML_METAL and takes an old name
+    silently: an AMD machine's ROCm build came out processor-only, so its Vulkan fallback never ran."""
+    text = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
+    assert "GGML_HIPBLAS" not in text and "LLAMA_METAL" not in text
+    assert 'CMAKE_ARGS="-DGGML_HIP=on' in text and 'CMAKE_ARGS="-DGGML_METAL=on' in text
