@@ -11540,6 +11540,10 @@ def _execute_impl(action: str, args: Optional[Dict[str, Any]] = None) -> Dict[st
                         else:
                             _say = f"{_label} is set as the output — audio will play through it."
                         return {"ok": True, "action": a, "content": _say, "response": _say}
+                    if _ar.get("cannot_switch"):
+                        # the output is there and this OS lets no app make it the default: said, with where to
+                        _e = str(_ar["error"])
+                        return {"ok": False, "action": a, "error": _e, "content": _e, "response": _e}
                     # Sink route didn't take (not a PulseAudio sink, or the default
                     # didn't change) — fall through to the Bluetooth driver path,
                     # which can connect a BT device that isn't a sink yet.

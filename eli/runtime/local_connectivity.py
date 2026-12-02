@@ -682,7 +682,22 @@ def _list_sinks_mac() -> Dict[str, Any]:
     return {"ok": bool(sinks), "sinks": sinks, "default": current, "backend": "switchaudio-osx"}
 
 
+def _windows_kind(name: str) -> str:
+    return "bluetooth" if re.search(r"bluetooth|headphone|headset", name, re.I) else "local"
+
+
 def _list_sinks_windows() -> Dict[str, Any]:
+    """Windows' sound outputs from its audio API (platform_compat.windows_output_devices), the default
+    one marked; a sink's id is its name, as ELI keeps names for it under that. Without the audio API,
+    Plug and Play's audio endpoints, which hold the microphones too and say nothing of which is the
+    default, so none is marked (the first was, and it could be a microphone)."""
+    from eli.utils import platform_compat as pc
+    outputs = pc.windows_output_devices()
+    if outputs is not None:
+        sinks = [{"id": o["name"], "name": o["name"], "endpoint": o["endpoint"], "is_default": o["is_default"],
+                  "kind": _windows_kind(o["name"])} for o in outputs]
+        default = next((s["id"] for s in sinks if s["is_default"]), "")
+        return {"ok": bool(sinks), "sinks": sinks, "default": default, "backend": "windows-mmdevice"}
     from eli.runtime import bt_platform as bp
     rc, out = bp.powershell(
         "Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue |"
@@ -691,16 +706,9 @@ def _list_sinks_windows() -> Dict[str, Any]:
     )
     if rc != 0:
         return {"ok": False, "error": (out or "audio enumeration failed")[:200], "sinks": []}
-    sinks = []
-    for i, name in enumerate([ln.strip() for ln in (out or "").splitlines() if ln.strip()]):
-        sinks.append({
-            "id": name,
-            "name": name,
-            "is_default": i == 0,
-            "kind": "bluetooth" if re.search(r"bluetooth|headphone|headset", name, re.I) else "local",
-        })
-    default = sinks[0]["id"] if sinks else ""
-    return {"ok": bool(sinks), "sinks": sinks, "default": default, "backend": "windows-pnp"}
+    sinks = [{"id": name, "name": name, "is_default": False, "kind": _windows_kind(name)}
+             for name in [ln.strip() for ln in (out or "").splitlines() if ln.strip()]]
+    return {"ok": bool(sinks), "sinks": sinks, "default": "", "backend": "windows-pnp"}
 
 
 def set_default_audio(sink: str) -> Dict[str, Any]:
@@ -710,6 +718,7 @@ def set_default_audio(sink: str) -> Dict[str, Any]:
     resolved = resolve_audio_sink(sink)
     if resolved:
         sink = str(resolved.get("id") or sink)
+    label = str((resolved or {}).get("name") or sink)
     if shutil.which("pactl"):
         rc, out = _sh(["pactl", "set-default-sink", sink], timeout=10)
         moved = 0
@@ -754,11 +763,17 @@ def set_default_audio(sink: str) -> Dict[str, Any]:
     if sys.platform == "darwin" and shutil.which("SwitchAudioSource"):
         rc, out = _sh(["SwitchAudioSource", "-s", sink, "-t", "output"], timeout=10)
         return {"ok": rc == 0, "sink": sink, "output": out.strip()[:200], "backend": "switchaudio-osx"}
+    # Windows offers no documented way for an app to change the default output (only Settings does),
+    # and macOS none without SwitchAudioSource: an output that is already the default is said so,
+    # any other is not claimed switched ("cannot_switch": what to do is in the error).
+    if resolved and resolved.get("is_default"):
+        return {"ok": True, "sink": sink, "default_now": sink, "already_default": True, "streams_moved": 0}
     if sys.platform.startswith("win"):
-        return {
-            "ok": True,
-            "sink": sink,
-            "note": "On Windows, set the default output in Settings → System → Sound",
-            "backend": "windows-manual",
-        }
+        return {"ok": False, "sink": sink, "cannot_switch": True, "backend": "windows",
+                "error": f"ELI can't switch Windows' default sound output: choose {label} under Output "
+                         f"in Settings › System › Sound."}
+    if sys.platform == "darwin":
+        return {"ok": False, "sink": sink, "cannot_switch": True, "backend": "macos",
+                "error": f"ELI can't switch the Mac's sound output without SwitchAudioSource (brew install "
+                         f"switchaudio-osx): choose {label} under Output in System Settings › Sound."}
     return {"ok": False, "error": "no audio routing tool available"}

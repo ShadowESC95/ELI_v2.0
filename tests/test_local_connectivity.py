@@ -1,6 +1,8 @@
 """Local connectivity module — structure and graceful degradation (no cloud)."""
 from __future__ import annotations
 
+import pytest
+
 from eli.runtime import local_connectivity as lc
 
 
@@ -106,3 +108,41 @@ def test_find_bt_a2dp_sink_prefers_music_profile(monkeypatch):
     monkeypatch.setattr(lc, "_sh", fake_sh)
     sid = lc.find_bt_a2dp_sink("AA:BB:CC:DD:EE:FF", "HOCO")
     assert sid == "bluez_output.AA_BB_CC_DD_EE_FF.1"
+
+
+# ── Windows and macOS: "use X for audio" ──────────────────────────────────────
+@pytest.fixture
+def windows_outputs(monkeypatch):
+    import types
+    from eli.utils import platform_compat as pc
+    monkeypatch.setattr(lc, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(lc.shutil, "which", lambda name: None)
+    monkeypatch.setattr(pc, "windows_output_devices", lambda: [
+        {"endpoint": "{0.0.0.00000000}.{a}", "name": "Speakers (USB DAC)", "is_default": False},
+        {"endpoint": "{0.0.0.00000000}.{b}", "name": "Headphones (Studio)", "is_default": True}], raising=False)
+
+
+def test_windows_marks_its_default_output_and_never_claims_a_switch_it_cannot_make(windows_outputs, monkeypatch):
+    """"Use the speakers for audio" returned ok with nothing done, and ELI said the speakers were set
+    as the output; the list marked its first endpoint the default, which could be a microphone."""
+    listed = lc.list_audio_outputs()
+    assert listed["default"] == "Headphones (Studio)"
+    assert [s["is_default"] for s in listed["sinks"]] == [False, True]
+    r = lc.set_default_audio("speakers")
+    assert r["ok"] is False and r["cannot_switch"]
+    assert "Speakers (USB DAC)" in r["error"] and "Settings" in r["error"]
+    assert lc.set_default_audio("headphones")["ok"] is True       # already the default: nothing to switch
+
+    import eli.runtime.device_server as ds
+    from eli.execution.executor_enhanced import execute
+    monkeypatch.setattr(ds, "bluetooth_control_by_name", lambda *a, **k: pytest.fail("not a Bluetooth matter"))
+    said = execute("SMART_HOME", {"device": "speakers", "command": "use_for_audio", "bt": True})
+    assert said["ok"] is False and "can't switch" in said["content"] and "set as the output" not in said["content"]
+
+
+def test_macos_without_switchaudiosource_says_where_to_switch(monkeypatch):
+    import types
+    monkeypatch.setattr(lc, "sys", types.SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(lc.shutil, "which", lambda name: None)
+    r = lc.set_default_audio("desk speakers")
+    assert r["ok"] is False and r["cannot_switch"] and "System Settings" in r["error"]

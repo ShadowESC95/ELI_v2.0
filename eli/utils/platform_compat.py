@@ -1398,6 +1398,30 @@ def _windows_volume_interface():
     return volume
 
 
+def windows_output_devices() -> list[dict] | None:
+    """Windows' active sound outputs (render endpoints, never a microphone), each {"endpoint" (the id
+    Windows knows it by), "name" (what Settings shows), "is_default"}, the default being Windows'
+    default render endpoint; None when pycaw cannot list them, with the reason for volume_problem()."""
+    if not WINDOWS:
+        return None
+    try:
+        from pycaw.pycaw import DEVICE_STATE, AudioUtilities, EDataFlow
+    except ImportError as e:
+        _windows_audio_failed(f"the Windows audio packages pycaw and comtypes are not installed ({e})",
+                              missing=True)
+        return None
+    try:
+        _windows_com_ready()
+        speakers = AudioUtilities.GetSpeakers()
+        default = (getattr(speakers, "id", None) or speakers.GetId()) if speakers is not None else ""
+        devices = AudioUtilities.GetAllDevices(EDataFlow.eRender.value, DEVICE_STATE.ACTIVE.value)
+        return [{"endpoint": d.id, "name": str(d.FriendlyName or d.id), "is_default": d.id == default}
+                for d in devices if d is not None]
+    except Exception as e:
+        _windows_audio_failed(f"Windows' sound outputs could not be listed ({type(e).__name__}: {e})")
+        return None
+
+
 def _windows_get_volume() -> int | None:
     volume = _windows_volume_interface()
     if volume is None:
