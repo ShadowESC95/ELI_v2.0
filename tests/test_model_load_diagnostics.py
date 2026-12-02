@@ -275,6 +275,38 @@ def test_a_load_that_ran_out_of_memory_is_planned_again(monkeypatch):
     assert len(calls) == 3 and err.value.retryable is True
 
 
+def test_the_failed_load_lets_go_of_the_cards_before_it_is_planned_again(monkeypatch):
+    """A 27B ran out of VRAM with its weights already on the cards, and the half-built model lived on
+    in the error's traceback while the load was planned again: the new plan saw 1.2 GB free and put 1
+    layer of 65 on a card. Each plan after a failure now sees the failed attempt gone."""
+    import weakref
+    from eli.core import load_plan
+    gi, calls = _failing_load(monkeypatch, ["ggml_backend_cuda_buffer_type_alloc_buffer: allocating 512 MiB on "
+                                            "device 0: cudaMalloc failed: out of memory"])
+    attempts = []
+
+    class _HalfBuilt:                       # what Llama.__init__ holds when its context cannot be made
+        pass
+
+    def _new(plan):
+        calls.append(plan)
+        model = _HalfBuilt()
+        attempts.append(weakref.ref(model))
+        raise ValueError("Failed to create llama_context")
+
+    seen = []
+
+    def _plan(req):
+        seen.append(sum(ref() is not None for ref in attempts))
+        return _fake_plan(n_gpu_layers=10 - len(seen))
+
+    monkeypatch.setattr(gi, "_new_llama", _new)
+    monkeypatch.setattr(load_plan, "plan", _plan)
+    with pytest.raises(mld.ModelLoadError):
+        gi._build_with_plan(_fake_plan(), object(), "m.gguf")
+    assert seen and seen == [0] * len(seen), f"attempts still alive at each new plan: {seen}"
+
+
 def test_model_load_error_carries_retryability():
     err = mld.ModelLoadError("x")
     err.retryable = False

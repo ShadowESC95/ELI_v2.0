@@ -881,6 +881,23 @@ def _new_llama(plan):
         return Llama(**kwargs)
 
 
+def _let_go_of(err: BaseException) -> None:
+    """Free what a failed load put on the cards before anything measures them again. The half-built
+    Llama lives on in the error's traceback, in the frames of its own __init__: a 27B that ran out of
+    VRAM with its weights already on the cards still held them while the load was planned again, and
+    the new plan saw 1.2 GB free and put 1 layer of 65 on a card."""
+    import gc
+    import traceback
+    log.debug("[LOAD_PLAN] the load that failed", exc_info=err)
+    seen = set()
+    while err is not None and id(err) not in seen:
+        seen.add(id(err))
+        if err.__traceback__ is not None:
+            traceback.clear_frames(err.__traceback__)
+        err = err.__cause__ or err.__context__
+    gc.collect()
+
+
 def _build_with_plan(plan, req, model_path):
     """Load the plan. A load that runs out of memory (another program took some between the plan and
     the load) is planned again from what is free then; a file or runtime this build cannot read is
@@ -898,6 +915,7 @@ def _build_with_plan(plan, req, model_path):
             with capture_llama_log() as lines:
                 return _new_llama(plan), lines, plan, req
         except Exception as err:
+            _let_go_of(err)
             if (plan.cache_type_k or plan.cache_type_v) and kv_cache_refused(lines) and not _kv_cache_refused:
                 globals()["_kv_cache_refused"] = True
                 log.warning("[LOAD_PLAN] llama.cpp refused a %s KV cache here (it needs flash attention); "
