@@ -220,6 +220,22 @@ def test_all_experts_in_ram_only_when_chosen_by_that_name(machine, monkeypatch):
     assert p.experts_in_ram == BLOCKS and any("as chosen" in n for n in p.notes)
 
 
+def test_a_model_left_in_more_ram_than_is_free_says_replies_will_read_the_disk(machine, monkeypatch):
+    """A model loaded with 22.7 GB of experts in RAM and 9.5 GB free: its first reply was not out after
+    four minutes, and nothing had said it would be so."""
+    machine["weights"] = _weights(experts_mb=300.0)
+    machine["free"] = [1700.0, 1700.0]
+    monkeypatch.setattr(hp, "detect_hardware", lambda *a, **k: hp.HardwareProfile(ram_gb=4.0, available_ram_gb=0.5))
+    p = load_plan.plan(_req(n_ctx=4096))
+    assert p.experts_in_ram and p.reads_from_disk
+    said = [n for n in p.notes if "read from the disk" in n]
+    assert said and "0.5 GB of RAM is free" in said[0] and "smaller quantisation" in said[0]
+    assert "shorter context" in said[0], "the context was typed: a shorter one is a way out too"
+    monkeypatch.setattr(hp, "detect_hardware", lambda *a, **k: hp.HardwareProfile(ram_gb=32.0, available_ram_gb=24.0))
+    q = load_plan.plan(_req(n_ctx=4096))
+    assert not q.reads_from_disk and not any("read from the disk" in n for n in q.notes)
+
+
 # ── a file llama.cpp cannot open ────────────────────────────────────────────
 
 def test_an_unopenable_file_is_handed_over_as_asked_after_one_try(machine):

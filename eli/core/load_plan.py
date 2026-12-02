@@ -188,6 +188,7 @@ class Plan:
     notes: List[str] = field(default_factory=list)
     asked: Dict[str, int] = field(default_factory=dict)   # what the search started from
     cannot_fit: bool = False             # no placement fits the memory free now: the last note says why
+    reads_from_disk: bool = False        # more of the model stays in RAM than is free: a note says so
 
     @property
     def layers_on_gpu(self) -> int:
@@ -751,7 +752,8 @@ class _Search:
         self.usable = [chosen is None or d.index in chosen for d in devs]
         self.free = [float(d.free_mb) for d in devs]
         self.fixed = _parse_list(req.tensor_split) if str(req.tensor_split or "").strip() else None
-        self.ram_mb = float(cpu_ram_budget_mb(float(detect_hardware().available_ram_gb)))
+        self.free_ram_mb = float(detect_hardware().available_ram_gb) * 1024.0
+        self.ram_mb = float(cpu_ram_budget_mb(self.free_ram_mb / 1024.0))
         self.notes: List[str] = []
         self.tried = 0
         self.unreadable = ""
@@ -863,7 +865,7 @@ class _Search:
             if fp.ok and host_ok and all(use[d] <= room[d] for d in use):
                 out = dict(ctx=ctx, batch=batch, layers=layers, kv=kv, experts=experts, counts=counts,
                            flash=bool(fp.flash_attn if fp.flash_attn is not None else costs.flash_attn),
-                           use=use, host=fp.host_mb)
+                           use=use, host=fp.host_mb, host_weights=fp.host_weights_mb)
                 break
             if not fp.ok or not host_ok or self.fixed or sum(1 for u in self.usable if u) < 2:
                 break
@@ -1019,6 +1021,19 @@ def plan(req: Request) -> Optional[Plan]:
         p.notes.append(f"asked ctx={ctx} gpu_layers={'all' if ceiling >= s.units else ceiling} "
                        f"batch={batch} KV {kv0[0] or 'f16'}; the most that fits now is shown above")
     p.notes.append(f"{s.tried} configurations {'simulated by llama.cpp' if s.measure else 'estimated from the file'}")
+    in_ram = float(chosen.get("host_weights") or 0.0)
+    if in_ram > s.free_ram_mb:
+        # The weights left in RAM are mapped from the file: what RAM cannot hold is read from the disk
+        # again at every pass over it. A model loaded with 22.7 GB of experts in RAM and 9.5 GB free had
+        # no first reply after four minutes, and nothing had said it would be so.
+        p.reads_from_disk = True
+        what = f" (the experts of {p.experts_in_ram} layers)" if p.experts_in_ram else ""
+        p.notes.append(
+            f"{in_ram / 1024:.1f} GB of this model stays in RAM{what} and {s.free_ram_mb / 1024:.1f} GB of RAM is "
+            f"free: the rest is read from the disk again for every reply, so replies will be very slow. A "
+            f"smaller quantisation of the model fits in memory" + (
+                "; so does a shorter context, which leaves the GPUs room for more of the experts"
+                if p.experts_in_ram and int(req.n_ctx or 0) > 0 else ""))
     return p
 
 
