@@ -90,3 +90,53 @@ def test_a_browsed_model_is_what_the_list_shows(app, tmp_path, monkeypatch):
     monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(picked), "")))
     d._browse_gguf_file()
     assert d.gguf_combo.currentData() == str(picked) == d.model_path_input.text()
+
+
+def test_typing_a_path_never_reads_the_machine_on_the_windows_thread(monkeypatch):
+    """Every key typed in the path box read the whole machine on the window's thread (nvidia-smi,
+    the programs holding VRAM: seconds each), and the window froze while a path was typed."""
+    import threading
+    import eli.core.hardware_profile as hp
+    read_on = []
+
+    def _detect(*a, **k):
+        read_on.append(threading.current_thread() is threading.main_thread())
+        raise RuntimeError("stand-in: the machine is not read here")
+    monkeypatch.setattr(hp, "detect_hardware", _detect)
+    monkeypatch.setattr(hp, "vram_holders", lambda *a, **k: read_on.append(True) or [])
+    scheduled = []
+
+    class _Value:
+        def __init__(self, v):
+            self._v = v
+
+        def value(self):
+            return self._v
+
+        def currentData(self):
+            return self._v
+
+    class _Label:
+        def setText(self, text):
+            pass
+
+    class _Window:
+        _refresh_hw_summary = StartupModelDialog._refresh_hw_summary
+        ram_budget_spin = _Value(80)
+        fit_priority_combo = _Value("balanced")
+        hw_summary_label = _Label()
+
+        def _schedule_plan_preview(self):
+            scheduled.append(1)
+    _Window()._refresh_hw_summary()
+    assert scheduled and not any(read_on), "the machine was read on the window's thread"
+
+
+def test_the_windows_workers_outlive_it_until_they_finish():
+    """A plan or machine reader made with the window as its parent was destroyed with the window if it
+    closed while the reader ran, and a running thread destroyed ends the process."""
+    import inspect
+    from eli.gui.panels import startup
+    src = inspect.getsource(startup.StartupModelSelectionDialog)
+    assert "_PlanPreviewThread(self._plan_generation, model_path, overrides, self)" not in src
+    assert "_run_worker(" in src and hasattr(startup, "_WORKERS")

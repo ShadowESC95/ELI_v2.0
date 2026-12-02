@@ -111,6 +111,73 @@ class _PlanPreviewThread(QThread):
         self.finished_result.emit(self._generation, text)
 
 
+def _hw_summary_text(ram_pct: int) -> str:
+    """The start-up window's "This machine" line: the processor, memory and cards as read now
+    (nvidia-smi, lspci and the like: seconds), so it is made off the window's thread
+    (_HwSummaryThread)."""
+    from eli.core.hardware_profile import (
+        cpu_ram_budget_mb,
+        detect_hardware,
+        _llama_gpu_offload_available,
+        integrated_gpu_label,
+    )
+    _hw = detect_hardware(force=True)
+    _backend = _llama_gpu_offload_available()
+    _ram_budget = cpu_ram_budget_mb(_hw.available_ram_gb, fraction=int(ram_pct) / 100.0)
+    if not _hw.has_gpu:
+        return (f"CPU: {_hw.cpu_threads} threads  |  "
+                f"RAM: {_hw.ram_gb:.1f} GB ({_hw.available_ram_gb:.1f} GB free)  |  "
+                f"model budget ~{_ram_budget} MB")
+    if _hw.gpu_integrated:
+        _kind = integrated_gpu_label(_hw.gpu_name, _hw.gpu_vendor)
+        return (f"{_kind}  |  RAM: {_hw.ram_gb:.1f} GB  |  "
+                f"shared budget ~{_hw.free_vram_mb} MB  |  "
+                f"model RAM cap ~{_ram_budget} MB  |  "
+                f"GPU backend: {'active' if _backend else _pack_off_label('not installed (CPU until GPU pack)')}")
+    txt = (f"{_hw.gpu_name}  |  "
+           f"VRAM {_hw.free_vram_mb}/{_hw.total_vram_mb} MB  |  "
+           f"RAM spill budget ~{_ram_budget} MB ({int(ram_pct)}%)  |  "
+           f"GPU backend: {'active' if _backend else _pack_off_label('not installed')}")
+    try:
+        from eli.core.hardware_profile import describe_vram_holders, vram_holders
+        _held = describe_vram_holders(vram_holders(), total_mb=_hw.total_vram_mb)
+        if _held:
+            txt += f"\nVRAM in use by other programs: {_held}"
+    except Exception:
+        log.debug("VRAM holders unavailable for the summary", exc_info=True)
+    return txt
+
+
+class _HwSummaryThread(QThread):
+    """The "This machine" line, read off the window's thread (_hw_summary_text)."""
+    finished_result = pyqtSignal(int, str)
+
+    def __init__(self, generation: int, ram_pct: int, parent=None):
+        super().__init__(parent)
+        self._generation = generation
+        self._ram_pct = int(ram_pct)
+
+    def run(self):
+        try:
+            text = _hw_summary_text(self._ram_pct)
+        except Exception as exc:
+            log.debug("hardware summary failed", exc_info=True)
+            text = f"Hardware probe pending ({exc})"
+        self.finished_result.emit(self._generation, text)
+
+
+# Workers of the start-up window kept until they finish, not by the window: one still reading the
+# cards when the window closes would otherwise be destroyed while it runs, which ends the process.
+_WORKERS: set = set()
+
+
+def _run_worker(worker: QThread, on_result) -> None:
+    _WORKERS.add(worker)
+    worker.finished_result.connect(on_result)
+    worker.finished.connect(lambda: _WORKERS.discard(worker))
+    worker.start()
+
+
 class _GpuPackInstallThread(QThread):
     finished_result = pyqtSignal(int, str)
     progress_text = pyqtSignal(str)
@@ -808,7 +875,6 @@ class StartupModelSelectionDialog(QDialog):
         self.plan_preview_label.setStyleSheet("color:#9aa5b5;font-size:11px;")
         form.addRow("Load plan", self.plan_preview_label)
         self._plan_generation = 0
-        self._plan_threads: List[QThread] = []
         self._plan_timer = QTimer(self)
         self._plan_timer.setSingleShot(True)
         self._plan_timer.timeout.connect(self._start_plan_preview)
@@ -1156,55 +1222,23 @@ class StartupModelSelectionDialog(QDialog):
         self._refresh_hw_summary()
 
     def _refresh_hw_summary(self) -> None:
-        try:
-            from eli.core.hardware_profile import (
-                cpu_ram_budget_mb,
-                detect_hardware,
-                _llama_gpu_offload_available,
-                integrated_gpu_label,
-            )
-            _hw = detect_hardware(force=True)
-            _backend = _llama_gpu_offload_available()
-            _ram_pct = int(self.ram_budget_spin.value())
-            os.environ["ELI_RAM_BUDGET_PERCENT"] = str(_ram_pct)
-            _fit_mode = str(self.fit_priority_combo.currentData() or "balanced")
-            os.environ["ELI_FIT_PRIORITY"] = _fit_mode
-            _ram_budget = cpu_ram_budget_mb(
-                _hw.available_ram_gb, fraction=_ram_pct / 100.0)
-            # How the chosen model will load is the load plan below (the loader's own planner);
-            # this line is the machine.
-            self._schedule_plan_preview()
-            if not _hw.has_gpu:
-                txt = (
-                    f"CPU: {_hw.cpu_threads} threads  |  "
-                    f"RAM: {_hw.ram_gb:.1f} GB ({_hw.available_ram_gb:.1f} GB free)  |  "
-                    f"model budget ~{_ram_budget} MB"
-                )
-            elif _hw.gpu_integrated:
-                _kind = integrated_gpu_label(_hw.gpu_name, _hw.gpu_vendor)
-                txt = (
-                    f"{_kind}  |  RAM: {_hw.ram_gb:.1f} GB  |  "
-                    f"shared budget ~{_hw.free_vram_mb} MB  |  "
-                    f"model RAM cap ~{_ram_budget} MB  |  "
-                    f"GPU backend: {'active' if _backend else _pack_off_label('not installed (CPU until GPU pack)')}"
-                )
-            else:
-                txt = (
-                    f"{_hw.gpu_name}  |  "
-                    f"VRAM {_hw.free_vram_mb}/{_hw.total_vram_mb} MB  |  "
-                    f"RAM spill budget ~{_ram_budget} MB ({_ram_pct}%)  |  "
-                    f"GPU backend: {'active' if _backend else _pack_off_label('not installed')}"
-                )
-                try:
-                    from eli.core.hardware_profile import describe_vram_holders, vram_holders
-                    _held = describe_vram_holders(vram_holders(), total_mb=_hw.total_vram_mb)
-                    if _held:
-                        txt += f"\nVRAM in use by other programs: {_held}"
-                except Exception:
-                    log.debug("VRAM holders unavailable for the summary", exc_info=True)
-            self.hw_summary_label.setText(txt)
-        except Exception as exc:
-            self.hw_summary_label.setText(f"Hardware probe pending ({exc})")
+        """The machine line and the load plan again, once the choices stop changing
+        (_schedule_plan_preview). Both read the cards (nvidia-smi, llama.cpp: seconds), so both are
+        made off the window's thread: read on it for every key typed in the path box, they froze the
+        window."""
+        os.environ["ELI_RAM_BUDGET_PERCENT"] = str(int(self.ram_budget_spin.value()))
+        os.environ["ELI_FIT_PRIORITY"] = str(self.fit_priority_combo.currentData() or "balanced")
+        self._schedule_plan_preview()
+
+    def _start_hw_summary(self) -> None:
+        self._hw_generation = getattr(self, "_hw_generation", 0) + 1
+        if not self.hw_summary_label.text():
+            self.hw_summary_label.setText("Reading this machine…")
+        _run_worker(_HwSummaryThread(self._hw_generation, int(self.ram_budget_spin.value())), self._on_hw_summary)
+
+    def _on_hw_summary(self, generation: int, text: str) -> None:
+        if generation == getattr(self, "_hw_generation", 0):
+            self.hw_summary_label.setText(text)
 
     def _gpu_choice(self) -> Dict[str, Any]:
         """The window's GPU choices as the loader reads them: gpu_devices ("" = every card),
@@ -1234,6 +1268,7 @@ class StartupModelSelectionDialog(QDialog):
             timer.start(600)
 
     def _start_plan_preview(self) -> None:
+        self._start_hw_summary()
         model_path = self.model_path_input.text().strip()
         if not model_path or not Path(model_path).is_file():
             self.plan_preview_label.setText("Choose a model to see how it will load.")
@@ -1248,11 +1283,7 @@ class StartupModelSelectionDialog(QDialog):
         }
         self._plan_generation += 1
         self.plan_preview_label.setText("Working out how the model will load…")
-        worker = _PlanPreviewThread(self._plan_generation, model_path, overrides, self)
-        worker.finished_result.connect(self._on_plan_preview)
-        worker.finished.connect(lambda: self._plan_threads.remove(worker) if worker in self._plan_threads else None)
-        self._plan_threads.append(worker)
-        worker.start()
+        _run_worker(_PlanPreviewThread(self._plan_generation, model_path, overrides), self._on_plan_preview)
 
     def _on_plan_preview(self, generation: int, text: str) -> None:
         if generation == self._plan_generation:     # a newer choice has a newer plan coming
