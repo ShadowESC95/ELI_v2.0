@@ -4538,7 +4538,13 @@ class CognitiveEngine:
         self._gpu_layers = 0
 
         if bool(auto_init_gguf):
-            self._init_gguf()
+            # an engine started with its model (terminal mode, the server) is the operator's own action
+            _allowed = getattr(gguf_inference, "loads_allowed", None) if gguf_inference is not None else None
+            if _allowed is not None:
+                with _allowed():
+                    self._init_gguf()
+            else:
+                self._init_gguf()
         else:
             self._gguf_available = False
             self._gguf_load_error = "GGUF init deferred until explicit model load"

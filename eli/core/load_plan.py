@@ -142,6 +142,22 @@ def devices() -> List[Device]:
             for i, (kind, name, desc, free, total) in enumerate(chosen)]
 
 
+# ── the user choosing a model ───────────────────────────────────────────────────────────────────
+
+_CHOOSING = threading.Event()
+
+
+def set_choice_pending(pending: bool) -> None:
+    """The start-up window opened (True) or closed (False). While the user chooses which model loads,
+    no caller loads the saved one (gguf_inference.load_model): the saved model loaded before the
+    user had chosen, and the choice then waited for it."""
+    (_CHOOSING.set if pending else _CHOOSING.clear)()
+
+
+def choice_pending() -> bool:
+    return _CHOOSING.is_set()
+
+
 # ── request and plan ─────────────────────────────────────────────────────────────────────────────
 
 @dataclass

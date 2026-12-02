@@ -680,6 +680,9 @@ _SHUTDOWN = threading.Event()
 # Set when the user clicks Stop during chat generation. Cooperative abort at the
 # next token — same mechanism as shutdown, without tearing down the model.
 _USER_CANCEL = threading.Event()
+# Set while the loaded model is being let go of (an unload, or a switch to another model): every
+# call on it stops at its next token, or inside its prompt's evaluation, instead of being waited for.
+_LETTING_GO = threading.Event()
 _bg_tls = threading.local()
 
 
@@ -770,6 +773,10 @@ def _should_abort_generation(background: bool) -> bool:
     if _given_up():
         return True
     if _SHUTDOWN.is_set() and not getattr(_bg_tls, "allow_during_shutdown", False):
+        return True
+    if _LETTING_GO.is_set():             # the model is being unloaded or replaced (_let_go_of_model)
+        if background:
+            _bg_tls.cut_short = True
         return True
     if bool(background) and _fg_preempt_enabled() and _FG_PRIORITY.is_set():
         _bg_tls.cut_short = True
@@ -1016,27 +1023,210 @@ _STREAM_STEPS = threading.Condition()
 _stream_steps_in_native = 0
 
 
+# ── who may load a model ───────────────────────────────────────────────────────────────────────
+# Only something the user did loads one: the start-up window's choice, a Load or a settings change
+# (load_model(force_reload=True) or with a request), the user's own message when no choice is
+# pending, or the operator starting the server or terminal mode (loads_allowed). A background caller
+# that finds no model gets none: each used to load the saved model on its own, a file this llama.cpp
+# cannot read tried again and again with a traceback each time, the saved model loaded before the
+# user had chosen. A load that failed is remembered for the file as it was (path, size, change time)
+# and not tried again until the user picks a model again.
+_FAILED_LOADS: Dict[tuple, str] = {}
+_REFUSALS_SAID: set = set()
+
+
+def _file_identity(path) -> Optional[tuple]:
+    """(resolved path, size, change time): a file replaced or rewritten is a new file."""
+    try:
+        p = Path(path).expanduser().resolve()
+        st = p.stat()
+        return (str(p), int(st.st_size), int(st.st_mtime_ns))
+    except OSError:
+        return None
+
+
+def remembered_load_failure(path) -> str:
+    """Why this file did not load the last time, unchanged since; "" when it has not failed."""
+    key = _file_identity(path) if str(path or "").strip() else None
+    return _FAILED_LOADS.get(key, "") if key else ""
+
+
+def _remember_load_failure(path, why: str) -> None:
+    key = _file_identity(path) if str(path or "").strip() else None
+    if key:
+        _FAILED_LOADS[key] = str(why or "it did not load")
+
+
+def _lazy_load_refused() -> str:
+    """Why the configured model is not loaded for this caller ("" when it may be): nothing loads one
+    while the user is choosing, and only the user's own turn loads one unasked."""
+    from eli.core import load_plan
+    if load_plan.choice_pending():
+        return "the user is choosing a model in the start-up window"
+    if getattr(_bg_tls, "may_load", False):
+        return ""
+    if is_background_inference() or getattr(_bg_tls, "job", False):
+        return "background work does not load a model"
+    try:
+        from eli.kernel.request_context import in_user_turn
+        if in_user_turn():
+            return ""
+    except ImportError:
+        log.debug("[GGUF] turn context unavailable", exc_info=True)
+    return "no model is loaded, and only the user's own action loads one"
+
+
+@contextmanager
+def loads_allowed():
+    """Lets this thread load the configured model when none is loaded: for a caller that is the
+    user's or the operator's own action outside a turn (starting the server or terminal mode)."""
+    before = getattr(_bg_tls, "may_load", False)
+    _bg_tls.may_load = True
+    try:
+        yield
+    finally:
+        _bg_tls.may_load = before
+
+
+def _native_lock_held_here() -> bool:
+    """Whether this thread holds the model lock already (it is re-entrant)."""
+    owned = getattr(_LLM_CALL_LOCK, "_is_owned", None)
+    try:
+        return bool(owned()) if callable(owned) else False
+    except Exception:
+        return False
+
+
 def load_model(force_reload: bool = False, *, request=None):
     """The loaded model, loading it if needed: the configured model, or `request`
-    (eli/core/load_plan.Request), with the plan for this machine now (eli/core/load_plan.py)."""
+    (eli/core/load_plan.Request), with the plan for this machine now (eli/core/load_plan.py).
+
+    With neither `force_reload` nor `request`, only the user's own action loads a model that is not
+    loaded (_lazy_load_refused); anyone else gets None. A model that failed to load is not tried
+    again that way; an explicit load is the user picking again and tries it."""
     global _llm
 
     if _llm is not None and not force_reload and request is None:
         return _llm
-    with _LOADING:
+    explicit = bool(force_reload) or request is not None
+    if not explicit:
+        why = _lazy_load_refused()
+        if not why:
+            try:
+                why = remembered_load_failure(get_model_path() or "")
+            except Exception:
+                why = ""
+        if why:
+            globals()["_last_error"] = why
+            if why not in _REFUSALS_SAID:
+                _REFUSALS_SAID.add(why)
+                log.debug(f"[GGUF] not loading the model: {why.splitlines()[0]}")
+            return None
+    # A caller inside a model call (it holds the model lock) does not wait for a load running on
+    # another thread: that load lets go of the old model under the same lock, and each would wait
+    # for the other. It is told there is no model now.
+    if not _LOADING.acquire(blocking=not (not explicit and _native_lock_held_here())):
+        globals()["_last_error"] = "a model is being loaded"
+        return None
+    try:
         if _llm is not None and not force_reload and request is None:
             return _llm
         if _SHUTDOWN.is_set() and not getattr(_bg_tls, "allow_during_shutdown", False):
             raise RuntimeError("ELI is shutting down: the model is not being loaded")
+        target = request.model_path if request is not None else None
+        if explicit and target:
+            _FAILED_LOADS.pop(_file_identity(target), None)       # the user picked it again
         unloads_before = _unloads
-        llm = _load_model_now(request)
+        try:
+            llm = _load_model_now(request)
+        except FileNotFoundError:
+            raise
+        except Exception as err:
+            try:
+                _remember_load_failure(target or get_model_path() or "", str(err))
+            except Exception:
+                log.debug("[GGUF] the model that failed could not be remembered", exc_info=True)
+            raise
+        _loaded_path = str((globals().get("_live_runtime_params") or {}).get("model_path") or "")
+        if _loaded_path:
+            _FAILED_LOADS.pop(_file_identity(_loaded_path), None)
         with _HANDING_OVER:
             if _unloads == unloads_before:
                 _llm = llm
                 return llm
+    finally:
+        _LOADING.release()
     with _LLM_CALL_LOCK:
         llm.close()
     raise RuntimeError("the model was unloaded while it was loading")
+
+
+# Readings of the cards after a model is closed, until two in a row agree: freeing is synchronous in
+# llama.cpp, so the first reading normally shows it; the rest cover a driver that returns it a
+# moment later. The pause between readings and how many are taken at most:
+_FREED_POLL_S = 0.25
+_FREED_READINGS = 8
+
+
+def _let_go_of_model(*, count_as_unload: bool) -> None:
+    """Free the loaded model: every call on it stops at its next token (or inside its prompt's
+    evaluation) rather than being waited for, its saved states are forgotten, the streams under way
+    come out of llama.cpp, it is closed, and on a switch the memory it held on each card is seen to
+    come back before anything is planned in its place.
+
+    A switch used to drop the handle and plan the next model at once: a call still running on the
+    old one kept it on the cards, and the next was planned with them full. An unload counts
+    (`count_as_unload`) so a load running meanwhile closes what it made; a switch's own release does
+    not."""
+    global _llm, _unloads
+    from eli.core import load_plan
+    had = _llm is not None
+    # the cards are read for a switch only: an unload (at exit too) has nothing to plan after it
+    try:
+        before = {d.index: d.free_mb for d in load_plan.devices()} if had and not count_as_unload else {}
+    except Exception:
+        log.debug("[LOAD_PLAN] the cards could not be read before the old model was closed", exc_info=True)
+        before = {}
+    _LETTING_GO.set()
+    try:
+        with _LLM_CALL_LOCK:
+            forget_saved_states()
+            with _HANDING_OVER, _STREAM_STEPS:
+                if count_as_unload:
+                    _unloads += 1
+                closing, _llm = _llm, None
+            with _STREAM_STEPS:
+                while _stream_steps_in_native:
+                    _STREAM_STEPS.wait()
+            if closing is not None:
+                try:
+                    closing.close()
+                except Exception:
+                    log.debug("[GGUF] closing the model raised", exc_info=True)
+    finally:
+        _LETTING_GO.clear()
+    if not had or not before:
+        return
+    planned = {int(d.get("index", -1)): float(d.get("planned_mb") or 0.0)
+               for d in ((_ELI_EFFECTIVE_RUNTIME_REPORT.get("load_plan") or {}).get("devices") or [])}
+    now, last = dict(before), None
+    for _ in range(_FREED_READINGS):
+        try:
+            now = {d.index: d.free_mb for d in load_plan.devices()}
+        except Exception:
+            break
+        if now == last:
+            break
+        last = now
+        time.sleep(_FREED_POLL_S)
+    back = "; ".join(f"device {i}: {now.get(i, 0) - before[i]} MB back of {planned.get(i, 0.0):.0f} MB it held"
+                     for i in sorted(before))
+    held = [i for i in before if planned.get(i, 0.0) > 0 and now.get(i, 0) - before[i] <= 0]
+    if held:
+        log.warning(f"[LOAD_PLAN] the previous model is closed but its memory has not come back ({back}): "
+                    f"something still holds it, and the next model is planned for what is free now")
+    else:
+        log.info(f"[LOAD_PLAN] the previous model is closed ({back})")
 
 
 def _load_model_now(request=None):
@@ -1057,14 +1247,6 @@ def _load_model_now(request=None):
     if not model_path.exists():
         raise FileNotFoundError(f"GGUF model not found: {model_path}")
 
-    # The embedder takes its place before the language model is planned, so the plan sees what it
-    # holds on a card (vector_store.embedder_placement): loaded after it, the embedder took the sliver
-    # the plan had left and the next reply aborted.
-    from eli.memory.vector_store import get_vector_store
-    _store = get_vector_store()
-    if _store is not None:
-        _store.ready()
-
     from eli.cognition.model_load_diagnostics import (
         ModelLoadError as _ModelLoadError,
         preflight_gguf_model as _preflight_gguf_model,
@@ -1084,8 +1266,18 @@ def _load_model_now(request=None):
         _ce.retryable = False
         raise _ce
 
-    with _HANDING_OVER:
-        _llm = None
+    # The model loaded now is let go of before the next one is planned: its calls stop, it is closed
+    # and its memory comes back, so the plan sees the cards as the new model will have them.
+    _let_go_of_model(count_as_unload=False)
+
+    # The embedder takes its place before the language model is planned, so the plan sees what it
+    # holds on a card (vector_store.embedder_placement): loaded after it, the embedder took the sliver
+    # the plan had left and the next reply aborted. Placed after the old model is let go of: its lock
+    # waits for the model's, which a call on the old model held.
+    from eli.memory.vector_store import get_vector_store
+    _store = get_vector_store()
+    if _store is not None:
+        _store.ready()
 
     # Co-resident vision: the small fast model loads first so the plan below sees the memory it takes.
     if bool(_runtime_value(settings, "vision_coresident", default=False)):
@@ -1197,6 +1389,7 @@ def _load_model_now(request=None):
         log.debug("[GGUF] live inference memory record skipped", exc_info=True)
     globals()["_live_runtime_params"] = dict(payload)
     globals()["_last_load_error"] = None
+    globals()["_last_error"] = None
     _ELI_EFFECTIVE_RUNTIME_REPORT = dict(payload)
     _write_shared_runtime_snapshot(payload)
     _install_llama_abort_callback(llm)
@@ -2362,23 +2555,12 @@ def gguf_try_infer(
 
 
 def unload_model() -> None:
-    """Cleanly unload the GGUF model to avoid Llama.__del__ crash on exit."""
-    global _llm, _load_failed, _last_error, _unloads
-    with _LLM_CALL_LOCK:
-        forget_saved_states()
-        with _HANDING_OVER, _STREAM_STEPS:
-            _unloads += 1
-            closing, _llm = _llm, None
-        with _STREAM_STEPS:
-            while _stream_steps_in_native:
-                _STREAM_STEPS.wait()
-        if closing is not None:
-            try:
-                closing.close()
-            except Exception:
-                _SWLOG.debug("suppressed exception", exc_info=True)
-        _load_failed = False
-        _last_error = None
+    """Unload the model: calls on it stop at their next token instead of being waited for, it is
+    closed (no Llama.__del__ crash at exit) and its saved states are forgotten (_let_go_of_model)."""
+    global _load_failed, _last_error
+    _let_go_of_model(count_as_unload=True)
+    _load_failed = False
+    _last_error = None
 
 
 # Reload coordination — set by reload_model() so callers can poll
@@ -2452,7 +2634,9 @@ def reload_model(*, await_completion: bool = True) -> Dict[str, Any]:
         except Exception:
             log.debug("[GGUF] reload env sync skipped", exc_info=True)
 
-        with _LLM_CALL_LOCK:
+        # One load at a time across the unload and the load, so no other load slips in between. The
+        # unload stops the calls on the model rather than waiting for them.
+        with _LOADING:
             unload_model()
             llm = load_model(force_reload=True)
             params = dict(globals().get("_live_runtime_params") or {})
@@ -2468,7 +2652,8 @@ def reload_model(*, await_completion: bool = True) -> Dict[str, Any]:
 
 
 def get_last_error() -> Optional[str]:
-    return _last_error
+    """Why no model is loaded: the last refusal or failed load, None after a load."""
+    return _last_error or _last_load_error
 
 
 def get_last_load_params() -> Dict[str, Any]:

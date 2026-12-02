@@ -476,6 +476,10 @@ class StartupModelSelectionDialog(QDialog):
         ollama_models: Optional[List[str]] = None,
     ):
         super().__init__(parent)
+        # nothing loads the saved model while the user chooses (gguf_inference.load_model)
+        from eli.core import load_plan as _lp_choice
+        _lp_choice.set_choice_pending(True)
+        self.finished.connect(lambda _r: _lp_choice.set_choice_pending(False))
         self.setWindowTitle("Startup Model Selection")
         self.setMinimumWidth(760)
         self._models = list(models or [])
