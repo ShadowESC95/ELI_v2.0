@@ -33,6 +33,7 @@ estimate.
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import math
 import os
@@ -296,12 +297,82 @@ def measured_headroom(dev: Device, model_path: str = "", n_batch: int = 0, *, n_
 def headroom_mb(dev: Device, model_path: str, n_batch: int, compute_mb: float, *, n_ctx: int = 0,
                 layers: int = 0) -> float:
     """What the plan leaves free on a card: the operator's own figure, else the larger of llama.cpp's
-    compute-buffer figure for this card and load and what a comparable load was measured taking."""
+    compute-buffer figure for this card and load, what a comparable load was measured taking, and what
+    a load took on this card beyond its plan while llama.cpp built it (watching_the_load)."""
     raw = (os.environ.get("ELI_VRAM_RESERVE_MB") or "").strip()
     if raw.isdigit() and int(raw) > 0:
         return float(raw)
     got = measured_headroom(dev, model_path, n_batch, n_ctx=n_ctx, layers=layers)
-    return max(float(compute_mb), float(got or 0.0))
+    return max(float(compute_mb), float(got or 0.0), taken_while_loading(dev))
+
+
+# What a load takes on a card beyond its plan while llama.cpp builds it: its runtime's own memory and
+# what it uploads through, given back after the first batch. The runtime's, not the model's: kept per card.
+_WHILE_LOADING = "while loading"
+_LOAD_SAMPLE_S = 0.05        # how often the cards are read while a load runs
+_cards_loaded: set = set()   # cards a load in this process has used: a later load finds the runtime there
+
+
+def taken_while_loading(dev: Device) -> float:
+    """MiB a model's load last took on this card beyond its plan, on the card's first load in a process."""
+    seen = (_headroom_table().get(_card(dev)) or {}).get(_WHILE_LOADING) or {}
+    return float(seen.get("mb") or 0.0) if isinstance(seen, dict) else 0.0
+
+
+@contextlib.contextmanager
+def watching_the_load(plan: "Plan"):
+    """Measure what each card gives up beyond the plan while `plan` loads, and keep it for the card:
+    every later plan leaves it free (headroom_mb). A 27B planned with 481 MB spare on its first card
+    took 403 MB more than planned there while it loaded, and with a little less free at the time it ran
+    out of VRAM after seven minutes; the reading taken after a load never saw it, as the memory was back
+    after the first batch. Kept from a card's first load in this process, and only from a load that
+    finished."""
+    cards = [d for d in (plan.devices or []) if float(plan.use_mb.get(d.index, 0.0) or 0.0) > 0
+             and _card(d) not in _cards_loaded]
+    if plan.cpu_only or int(plan.n_gpu_layers or 0) == 0 or not cards:
+        yield
+        return
+    try:
+        before = {d.index: float(d.free_mb) for d in devices()}
+    except Exception:
+        log.debug("[LOAD_PLAN] the cards could not be read before the load", exc_info=True)
+        yield
+        return
+    lowest = dict(before)
+    stop = threading.Event()
+
+    def _read() -> None:
+        try:
+            for d in devices():
+                if d.index in lowest:
+                    lowest[d.index] = min(lowest[d.index], float(d.free_mb))
+        except Exception:
+            log.debug("[LOAD_PLAN] the cards could not be read during the load", exc_info=True)
+
+    def _sample() -> None:
+        while not stop.wait(_LOAD_SAMPLE_S):
+            _read()
+
+    watcher = threading.Thread(target=_sample, name="eli-load-watch", daemon=True)
+    watcher.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        watcher.join()
+    import json
+    with _headroom_lock:
+        table = _headroom_table()
+        for d in cards:
+            if d.index in before and d.index in lowest:
+                beyond = max(0.0, before[d.index] - lowest[d.index] - float(plan.use_mb.get(d.index, 0.0)))
+                table.setdefault(_card(d), {})[_WHILE_LOADING] = {"mb": round(beyond, 1)}
+                _cards_loaded.add(_card(d))
+        try:
+            from eli.core.secure_io import secure_write_text
+            secure_write_text(_headroom_file(), json.dumps(table, indent=1))
+        except Exception:
+            log.debug("[LOAD_PLAN] what the load took was not recorded", exc_info=True)
 
 
 def watch_headroom(plan: "Plan") -> None:

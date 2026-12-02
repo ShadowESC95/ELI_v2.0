@@ -301,6 +301,52 @@ def test_what_a_load_took_stands_for_loads_no_larger(machine, monkeypatch):
     assert room_left() == 120.0, "the latest load's reading replaces the one before, under llama.cpp's figure"
 
 
+def test_what_a_card_takes_while_a_model_loads_is_left_free_after(machine, monkeypatch):
+    """A 27B planned with 481 MB spare on its first card took 403 MB more than planned there while it
+    loaded and gave it back after the first batch: with a little less free, it ran out of VRAM after
+    seven minutes, and the reading taken after a load never saw it. What a card takes beyond the plan
+    while a model loads is now kept for the card, and every later plan leaves it free."""
+    import time
+    monkeypatch.setattr(load_plan, "_cards_loaded", set(), raising=False)
+    monkeypatch.setattr(load_plan, "_LOAD_SAMPLE_S", 0.001, raising=False)
+    plan = load_plan.plan(_req())
+    start = list(machine["free"])
+    with load_plan.watching_the_load(plan):
+        machine["free"] = [f - plan.use_mb.get(i, 0.0) - (250.0 if i == 0 else 0.0) for i, f in enumerate(start)]
+        time.sleep(0.05)                       # the runtime's own memory, on the first card, while it loads
+        machine["free"] = [f - plan.use_mb.get(i, 0.0) for i, f in enumerate(start)]
+    first, second = _cards()
+    assert load_plan.headroom_mb(first, "never-loaded.gguf", 512, compute_mb=120.0) == pytest.approx(250.0)
+    assert load_plan.headroom_mb(second, "never-loaded.gguf", 512, compute_mb=120.0) == 120.0
+    machine["free"] = start
+    again = load_plan.plan(_req())
+    assert again.use_mb[0] <= start[0] - 250.0 + 1e-6, "the next plan leaves it free on that card"
+
+
+def test_a_load_that_failed_or_found_the_runtime_set_up_is_not_read(machine, monkeypatch):
+    import time
+    monkeypatch.setattr(load_plan, "_cards_loaded", set(), raising=False)
+    monkeypatch.setattr(load_plan, "_LOAD_SAMPLE_S", 0.001, raising=False)
+    plan = load_plan.plan(_req())
+    start = list(machine["free"])
+    with pytest.raises(MemoryError):
+        with load_plan.watching_the_load(plan):
+            machine["free"] = [f - 1500.0 for f in start]
+            time.sleep(0.05)
+            raise MemoryError("cudaMalloc failed: out of memory")
+    machine["free"] = start
+    assert load_plan.taken_while_loading(_cards()[0]) == 0.0, "a failed load's memory is the failure, not the runtime's"
+    with load_plan.watching_the_load(plan):
+        machine["free"] = [f - plan.use_mb.get(i, 0.0) for i, f in enumerate(start)]
+        time.sleep(0.02)
+    assert load_plan.taken_while_loading(_cards()[0]) == 0.0
+    machine["free"] = start
+    with load_plan.watching_the_load(plan):
+        machine["free"] = [f - plan.use_mb.get(i, 0.0) - 600.0 for i, f in enumerate(start)]
+        time.sleep(0.02)
+    assert load_plan.taken_while_loading(_cards()[0]) == 0.0, "a second load in a process finds the runtime there"
+
+
 def test_a_reading_with_few_layers_does_not_leave_a_large_load_short(machine):
     """A 95 MB reading taken with one layer on the card, kept as the model's one figure, was the
     reserve for a load of thirty layers. Such a reading (no configuration kept with it) and one kept

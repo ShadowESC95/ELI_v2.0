@@ -912,7 +912,7 @@ def _build_with_plan(plan, req, model_path):
     for attempt in range(1, 4):
         lines: list = []
         try:
-            with capture_llama_log() as lines:
+            with capture_llama_log() as lines, load_plan.watching_the_load(plan):
                 return _new_llama(plan), lines, plan, req
         except Exception as err:
             _let_go_of(err)
