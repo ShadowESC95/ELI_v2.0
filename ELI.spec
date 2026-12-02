@@ -492,5 +492,11 @@ if sys.platform == "darwin":
                 "ELI uses the camera only when you enable vision features.",
             "NSAppleEventsUsageDescription":
                 "ELI automates apps you ask it to control.",
+            # macOS ends an app at its first Bluetooth scan when this reason is missing
+            "NSBluetoothAlwaysUsageDescription":
+                "ELI looks for Bluetooth lights, speakers and other devices near you and controls the ones you ask it to.",
+            "NSLocalNetworkUsageDescription":
+                "ELI finds the devices on your home network, controls the ones you ask it to, and serves its "
+                "phone and web app to your own devices.",
         },
     )

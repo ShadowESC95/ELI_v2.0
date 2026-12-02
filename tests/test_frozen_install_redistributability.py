@@ -255,3 +255,18 @@ def test_the_mac_app_leaves_out_yaras_own_openssl():
     darwin = spec.split('if sys.platform == "darwin":\n    # yara-python', 1)
     assert len(darwin) == 2 and 'excludes.append("yara")' in darwin[1].split("\n\n", 1)[0]
     assert spec.index('excludes.append("yara")') < spec.index("a = Analysis("), "added after the list is used"
+
+
+def test_the_mac_app_gives_a_reason_for_every_protected_resource_its_code_reaches():
+    """macOS refuses a protected resource whose reason is missing from the app's Info.plist, and ends
+    the app at its first Bluetooth scan: the Mac app had no Bluetooth or local-network reason while
+    ELI's code scans for Bluetooth devices (bleak) and finds devices on the home network."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in (root / "eli").rglob("*.py"))
+    spec = (root / "ELI.spec").read_text(encoding="utf-8")
+    reached = {"NSBluetoothAlwaysUsageDescription": r"^\s*(?:from|import)\s+bleak\b",
+               "NSLocalNetworkUsageDescription": r"^\s*(?:from|import)\s+(?:zeroconf|paho)\b"}
+    for key, imported in reached.items():
+        if re.search(imported, code, re.M):
+            assert f'"{key}"' in spec, key
