@@ -173,7 +173,7 @@ def test_browser_tab_controls_route_to_keyboard_shortcuts():
     assert next_tab["action"] == "KEYBOARD"
     assert next_tab["args"]["key"] == "ctrl+tab"
     assert close_tab["action"] == "KEYBOARD"
-    assert close_tab["args"]["key"] == "ctrl+w"
+    assert close_tab["args"]["key"] == "cmdorctrl+w"
 
 
 def test_browser_play_button_routes_to_browser_media_control():

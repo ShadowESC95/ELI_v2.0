@@ -1676,12 +1676,48 @@ _XKEY_MAP = {
     "ctrl": "ctrl", "control": "ctrl", "alt": "alt", "shift": "shift",
     "super": "super", "win": "super", "cmd": "super", "command": "super",
     "capslock": "Caps_Lock", "printscreen": "Print", "menu": "Menu",
+    "cmdorctrl": "ctrl",
 }
+
+# The modifier an app's own shortcuts use: Command on macOS, Ctrl on Windows and Linux. A caller
+# that means "the shortcut key" names it so ("cmdorctrl+l", Electron's word for it) and key_press
+# presses the platform's own: a shortcut sent as "ctrl+l" did nothing in a Mac app.
+PRIMARY_MODIFIER = "cmdorctrl"
+
+# pyautogui's names (pyautogui.KEY_NAMES) for words it does not take as they are: the X keysyms
+# callers also send, and the menu key. The modifiers, which differ by OS, are in _pyautogui_key.
+_PYAUTOGUI_ALIASES = {"control": "ctrl", "page_up": "pageup", "page_down": "pagedown",
+                      "caps_lock": "capslock", "menu": "apps"}
 
 
 def _xkey(key: str) -> str:
     k = str(key or "").strip()
     return _XKEY_MAP.get(k.lower(), k)
+
+
+def _pyautogui_key(key: str, *, in_combo: bool = False) -> str:
+    """pyautogui's name for one key on this OS. In a combination a letter is the key, not the
+    capital it types (shift is named when it is meant)."""
+    k = str(key or "").strip()
+    low = k.lower()
+    if low == PRIMARY_MODIFIER:
+        return "command" if MACOS else "ctrl"
+    if low in ("super", "win", "windows", "cmd", "command", "meta"):
+        return "command" if MACOS else "win"
+    if low == "option":
+        return "option" if MACOS else "alt"
+    return _PYAUTOGUI_ALIASES.get(low, low if (len(k) > 1 or in_combo) else k)
+
+
+def _combo_parts(key: str) -> list[str]:
+    """The keys of "ctrl+shift+tab" (or of one key, "Return"); "+" itself is a key ("ctrl++")."""
+    return [p.strip() for p in re.split(r"(?<=[^+])\+", str(key or "").strip())]
+
+
+def key_combo(key: str) -> list[str]:
+    """The keys of `key` as this OS names them ("cmdorctrl+w" is ["command", "w"] on macOS)."""
+    parts = _combo_parts(key)
+    return [_pyautogui_key(p, in_combo=len(parts) > 1) for p in parts]
 
 
 def _native_input_tool() -> "tuple[str, str] | None":
@@ -1752,7 +1788,10 @@ def windows_press_keys(*vks: int, times: int = 1) -> bool:
 
 
 def key_press(key: str) -> bool:
-    """Press one key. Native tools first on Linux, pyautogui elsewhere.
+    """Press one key, or a combination ("ctrl+l", "cmdorctrl+w": PRIMARY_MODIFIER). Native tools
+    first on Linux, pyautogui elsewhere; False when this OS has no key by a name given (pyautogui
+    presses nothing for a name it does not know and raises nothing, and "ctrl+l" sent to its
+    press() was such a name).
 
     pyautogui used to be tried FIRST on every platform with no native
     fallback in this function at all, which meant two things on Linux: every
@@ -1763,20 +1802,33 @@ def key_press(key: str) -> bool:
     desktop input no longer disagree about which backend to prefer.
     """
     k = str(key or "").strip()
-    if not k:
+    parts = _combo_parts(k)
+    if not k or not all(parts):
         return False
 
     native = _native_input_tool()
     if native:
         tool, _proto = native
-        if _run_native([tool, "key", _xkey(k)] if tool == "ydotool"
-                       else [tool, "key", "--clearmodifiers", _xkey(k)]):
+        keys = "+".join(_xkey(p) for p in parts)
+        if _run_native([tool, "key", keys] if tool == "ydotool"
+                       else [tool, "key", "--clearmodifiers", keys]):
             return True
 
     try:
         import pyautogui  # type: ignore
-
-        pyautogui.press(k)
+    except Exception as e:
+        log.debug(f"pyautogui unavailable for a key press: {e}")
+        return False
+    names = key_combo(k)
+    unknown = [n for n in names if not pyautogui.isValidKey(n)]
+    if unknown:
+        log.warning("No key named %s on this system: %r not pressed", ", ".join(map(repr, unknown)), k)
+        return False
+    try:
+        if len(names) == 1:
+            pyautogui.press(names[0])
+        else:
+            pyautogui.hotkey(*names)
         return True
     except Exception as e:
         log.debug(f"pyautogui key press failed: {e}")

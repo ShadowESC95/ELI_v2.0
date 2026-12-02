@@ -729,7 +729,7 @@ def try_route(text: str) -> Optional[dict]:
     if re.fullmatch(r"(?:close|closed|exit|quit)\s+(?:current\s+|the\s+)?(?:browser\s+)?tab", norm):
         return {
             "action": "KEYBOARD",
-            "args": {"key": "ctrl+w"},
+            "args": {"key": "cmdorctrl+w"},
             "confidence": 0.995,
             "meta": {"matched_by": "portable_intent_contract.close_current_tab"},
         }

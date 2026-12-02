@@ -4067,10 +4067,10 @@ def route(text: str, _clause_depth: int = 0) -> Dict[str, Any]:
         return _mk("KEYBOARD", {"key": "ctrl+shift+tab"}, 0.94,
                    matched_by="browser.tab_prev.early")
     if re.search(r"\b(?:close|exit|kill)\s+(?:current\s+|the\s+)?(?:browser\s+)?tab\b", low):
-        return _mk("KEYBOARD", {"key": "ctrl+w"}, 0.94,
+        return _mk("KEYBOARD", {"key": "cmdorctrl+w"}, 0.94,
                    matched_by="browser.tab_close.early")
     if re.search(r"\bnew\s+(?:browser\s+)?tab\b|\bopen\s+(?:a\s+)?(?:new\s+)?tab\b", low):
-        return _mk("KEYBOARD", {"key": "ctrl+t"}, 0.93,
+        return _mk("KEYBOARD", {"key": "cmdorctrl+t"}, 0.93,
                    matched_by="browser.tab_new.early")
 
     # ── Window management (screen control) ─────────────────────────────────
@@ -4764,10 +4764,10 @@ def route(text: str, _clause_depth: int = 0) -> Dict[str, Any]:
         return _mk("KEYBOARD", {"key": "ctrl+shift+tab"}, 0.93,
                    matched_by="browser.tab_prev")
     if re.search(r"\b(?:close|exit|kill)\s+(?:current\s+|the\s+)?(?:browser\s+)?tab\b", low):
-        return _mk("KEYBOARD", {"key": "ctrl+w"}, 0.93,
+        return _mk("KEYBOARD", {"key": "cmdorctrl+w"}, 0.93,
                    matched_by="browser.tab_close")
     if re.search(r"\bnew\s+(?:browser\s+)?tab\b|\bopen\s+(?:a\s+)?(?:new\s+)?tab\b", low):
-        return _mk("KEYBOARD", {"key": "ctrl+t"}, 0.92,
+        return _mk("KEYBOARD", {"key": "cmdorctrl+t"}, 0.92,
                    matched_by="browser.tab_new")
 
     # Screen-locator routes — find/click visible UI text on the screen.

@@ -81,6 +81,63 @@ def test_empty_key_is_rejected():
     assert pc.type_text("") is False
 
 
+def _pyautogui_on(monkeypatch, host, own_keys):
+    """pyautogui stood in for on `host`, knowing the keys that OS has; nothing reaches a desktop."""
+    import types
+    for flag in ("LINUX", "MACOS", "WINDOWS", "ANDROID"):
+        monkeypatch.setattr(pc, flag, flag == host)
+    pressed = []
+    monkeypatch.setitem(sys.modules, "pyautogui", types.SimpleNamespace(
+        isValidKey=lambda k: k in own_keys, press=lambda k: pressed.append((k,)),
+        hotkey=lambda *keys: pressed.append(keys)))
+    return pressed
+
+
+_WINDOWS_KEYS = {"ctrl", "alt", "shift", "win", "tab", "return", "l", "w", "d", "+"}
+_MACOS_KEYS = {"ctrl", "alt", "option", "shift", "command", "tab", "return", "l", "w", "d", "+"}
+
+
+def test_a_combination_is_pressed_together_on_windows_and_macos(monkeypatch):
+    """pyautogui.press("ctrl+l") presses nothing (no key has that name) and key_press said True:
+    on Windows and macOS every shortcut ELI sent did nothing."""
+    pressed = _pyautogui_on(monkeypatch, "WINDOWS", _WINDOWS_KEYS)
+    assert pc.key_press("ctrl+l") is True
+    assert pc.key_press("Control+Shift+Tab") is True
+    assert pc.key_press("ctrl++") is True
+    assert pc.key_press("Return") is True
+    assert pressed == [("ctrl", "l"), ("ctrl", "shift", "tab"), ("ctrl", "+"), ("return",)]
+
+
+@pytest.mark.parametrize("host,own,primary,os_key", [("WINDOWS", _WINDOWS_KEYS, "ctrl", "win"),
+                                                     ("MACOS", _MACOS_KEYS, "command", "command")])
+def test_the_shortcut_modifier_and_the_os_key_are_the_platforms_own(monkeypatch, host, own, primary, os_key):
+    pressed = _pyautogui_on(monkeypatch, host, own)
+    assert pc.key_press(f"{pc.PRIMARY_MODIFIER}+w") is True
+    assert pc.key_press("super+d") is True
+    assert pressed == [(primary, "w"), (os_key, "d")]
+    assert pc.key_combo("cmdorctrl+L") == [primary, "l"]
+
+
+def test_a_key_the_os_has_no_name_for_is_not_reported_pressed(monkeypatch):
+    pressed = _pyautogui_on(monkeypatch, "MACOS", _MACOS_KEYS)
+    assert pc.key_press("ctrl+nosuchkey") is False
+    assert pc.key_press("win+l") is True and pressed == [("command", "l")]
+    pressed.clear()
+    monkeypatch.setitem(sys.modules, "pyautogui", type(sys)("pyautogui"))   # one with no keys at all
+    sys.modules["pyautogui"].isValidKey = lambda k: False
+    assert pc.key_press("ctrl+l") is False and pressed == []
+    assert pc.key_press("ctrl+ ") is False
+
+
+def test_linux_tools_get_the_combination_in_x_keysyms(monkeypatch):
+    sent = []
+    monkeypatch.setattr(pc, "_native_input_tool", lambda: ("xdotool", "x11"))
+    monkeypatch.setattr(pc, "_run_native", lambda args: sent.append(args) or True)
+    assert pc.key_press("cmdorctrl+shift+tab") is True
+    assert pc.key_press("ctrl+l") is True
+    assert [a[-1] for a in sent] == ["ctrl+shift+Tab", "ctrl+l"]
+
+
 # ── app launch: no warning, no zombies ─────────────────────────────────────
 @pytest.mark.launches_apps
 def test_launched_children_are_tracked_and_reaped():

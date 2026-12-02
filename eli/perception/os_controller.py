@@ -396,51 +396,21 @@ def set_volume(level: Optional[int] = None, direction: Optional[str] = None, del
 def press_key(key: str) -> Dict[str, Any]:
     """Simulate a key press."""
     key_raw = (key or "").strip()
-    key_norm = key_raw.lower().replace("control", "ctrl").replace("cmd", "command")
-    if "+" in key_norm:
-        parts = [p.strip() for p in key_norm.split("+") if p.strip()]
-        pyautogui_parts = [
-            {"ctrl": "ctrl", "control": "ctrl", "cmd": "command", "super": "win"}.get(p, p)
-            for p in parts
-        ]
-        try:
-            import pyautogui  # type: ignore
-            pyautogui.hotkey(*pyautogui_parts)
-            return {"ok": True, "content": f"Pressed {key_raw}", "response": f"Pressed {key_raw}"}
-        except Exception:
-            log.debug("suppressed exception", exc_info=True)
-
-        xdotool_map = {
-            "ctrl": "ctrl",
-            "control": "ctrl",
-            "shift": "shift",
-            "alt": "alt",
-            "super": "super",
-            "command": "super",
-            "cmd": "super",
-            "tab": "Tab",
-            "w": "w",
-            "t": "t",
-            "l": "l",
-            "r": "r",
-            "enter": "Return",
-            "escape": "Escape",
-            "esc": "Escape",
-        }
-        keyname = "+".join(xdotool_map.get(p, p) for p in parts)
-        if _check_tool("xdotool"):
-            try:
-                subprocess.run(["xdotool", "key", "--clearmodifiers", keyname], check=True, capture_output=True)
-                return {"ok": True, "content": f"Pressed {key_raw}", "response": f"Pressed {key_raw}"}
-            except Exception:
-                log.debug("suppressed exception", exc_info=True)
+    if "+" in key_raw.strip("+"):
+        # A combination goes through the one key presser (platform.key_press), which names each key
+        # as this OS does (Command for "cmdorctrl" on macOS) and fails on a key it has no name for.
+        shown = "+".join(platform.key_combo(key_raw))
+        if platform.key_press(key_raw):
+            return {"ok": True, "content": f"Pressed {shown}", "response": f"Pressed {shown}"}
         return {
             "ok": False,
-            "error": "Keyboard shortcut simulation requires pyautogui or xdotool.",
-            "content": f"Failed to press {key_raw}",
-            "response": f"Failed to press {key_raw}",
+            "error": ("Keyboard shortcut not pressed: a key in it has no name on this system, or no input "
+                      "tool (pyautogui, xdotool or ydotool) could press it."),
+            "content": f"Failed to press {shown}",
+            "response": f"Failed to press {shown}",
         }
 
+    key_norm = key_raw.lower().replace("control", "ctrl").replace("cmd", "command")
     if platform.key_press(key_norm):
         return {"ok": True, "content": f"Pressed {key}", "response": f"Pressed {key}"}
     if not LINUX:

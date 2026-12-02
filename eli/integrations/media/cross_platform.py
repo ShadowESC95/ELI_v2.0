@@ -179,7 +179,7 @@ def spotify_search_type_and_play(query: str, *, launch: bool = True) -> bool:
     """
     from eli.system.portable_app_control import (
         active_window_matches, display_server, focus_app, window_exists)
-    from eli.utils.platform_compat import key_press, type_text
+    from eli.utils.platform_compat import PRIMARY_MODIFIER, key_press, type_text
 
     if launch and not spotify_launch_if_needed():
         return False
@@ -201,7 +201,7 @@ def spotify_search_type_and_play(query: str, *, launch: bool = True) -> bool:
             log.debug("[SPOTIFY] window focus not confirmed, refusing to type blindly")
             return False
         time.sleep(0.2)
-        if not key_press("ctrl+l"):
+        if not key_press(f"{PRIMARY_MODIFIER}+l"):     # the search box: Ctrl+L, Cmd+L on macOS
             return False
         time.sleep(0.3)
         if not active_window_matches("spotify"):
