@@ -305,7 +305,8 @@ def test_the_pin_is_stamped_with_ctx_when_saved():
 
 def test_the_tuner_checks_ctx_before_honouring_a_pin():
     src = _tuner_source()
-    assert re.search(r"_pin_for_model\([^)]*current_ctx\s*=", src), (
+    assert re.search(r"_users_gpu_layers\(model_path, _canonical_ctx\)", src) and \
+        "pinned_gpu_layers_for_model(model_path, load_settings() or {}, current_ctx=ctx)" in src, (
         "the tuner calls pinned_gpu_layers_for_model without current_ctx, so "
         "a pin measured at a different ctx is honoured as if it still applied")
 
@@ -317,3 +318,70 @@ def test_the_headless_loader_checks_ctx_before_honouring_a_pin():
         "the headless/server load path resolves n_gpu_layers without "
         "checking ctx, so it can diverge from the GUI on the exact same "
         "stale-ctx-pin scenario")
+
+
+# ── the Settings box: only a typed count is the user's ──────────────────────
+# The box shows the saved count and the tuner's last figure too. Read as the user's, the tuner's
+# figure (planned while the previous model still held the cards) capped every later load: 21 of
+# 42 layers with 14 GB free, at every launch.
+
+class _Box:
+    """The GPU-layer box: a value, and the window's own handler for a change."""
+
+    def __init__(self, on_change):
+        self._value, self._on_change = 0, on_change
+
+    def setValue(self, value):
+        self._value = int(value)
+        self._on_change(self._value)
+
+    def value(self):
+        return self._value
+
+
+def _settings_window(model):
+    import pytest
+    gui = pytest.importorskip("eli.gui.eli_pro_audio_gui_v2_0")
+    W = gui.EliMainWindow
+
+    class _Window:
+        _set_gpu_layers_box = W._set_gpu_layers_box
+        _note_gpu_layers_typed = W._note_gpu_layers_typed
+        _typed_gpu_layers = W._typed_gpu_layers
+        _users_gpu_layers = W._users_gpu_layers
+
+        def resolve_selected_model_path(self):
+            return model[0]
+    w = _Window()
+    w.n_gpu_layers_input = _Box(w._note_gpu_layers_typed)
+    return w
+
+
+def test_a_count_the_window_put_in_the_box_is_no_ceiling(tmp_path, monkeypatch):
+    monkeypatch.setenv("ELI_SETTINGS_FILE", str(tmp_path / "settings.json"))
+    rs.save_settings({"n_gpu_layers": 21, "n_gpu_layers_model": "a.gguf", "n_gpu_layers_source": "tuner"})
+    w = _settings_window(["/m/a.gguf"])
+    w._set_gpu_layers_box(21)                     # the saved figure, the tuner's
+    assert w._typed_gpu_layers("/m/a.gguf") is None and w._users_gpu_layers("/m/a.gguf") is None
+
+
+def test_a_count_the_user_typed_is_theirs_for_that_model(tmp_path, monkeypatch):
+    monkeypatch.setenv("ELI_SETTINGS_FILE", str(tmp_path / "settings.json"))
+    w = _settings_window(["/m/a.gguf"])
+    w._set_gpu_layers_box(31)
+    w.n_gpu_layers_input.setValue(12)             # the user
+    assert w._typed_gpu_layers("/m/a.gguf") == 12 == w._users_gpu_layers("/m/a.gguf")
+    assert w._typed_gpu_layers("/m/b.gguf") is None, "typed for another model"
+
+
+def test_the_load_and_the_tuner_read_the_box_only_as_typed():
+    text = (Path(__file__).resolve().parents[1] / "eli/gui/eli_pro_audio_gui_v2_0.py").read_text(encoding="utf-8")
+    i = text.index("    def load_model(self):")
+    load = text[i:text.index("\n    def ", i + 10)]
+    assert "n_gpu_layers = self.n_gpu_layers_input.value()" not in load
+    assert "self._typed_gpu_layers(" in load
+    i = text.index("    def _apply_hardware_recommendation_for_model")
+    tune = text[i:text.index("\n    def ", i + 10)]
+    assert "_user_pinned_layers = int(self.n_gpu_layers_input.value())" not in tune
+    assert text.count("self.n_gpu_layers_input.setValue(") == 1, \
+        "a count set without _set_gpu_layers_box reads as typed"

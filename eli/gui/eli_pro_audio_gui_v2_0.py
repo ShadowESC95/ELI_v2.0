@@ -7158,7 +7158,9 @@ class EliMainWindow(QMainWindow):
         form.addRow(self._field_label("CPU threads"), self.n_threads_input)
 
         self.n_gpu_layers_input = _GpuLayersBox()
-        self.n_gpu_layers_input.setValue(0)
+        self._set_gpu_layers_box(0)
+        # what the user changes is theirs; what the window puts here (_set_gpu_layers_box) is not
+        self.n_gpu_layers_input.valueChanged.connect(self._note_gpu_layers_typed)
         self.n_gpu_layers_input.setToolTip("auto: as many layers as fit on the GPU, measured for this model. every layer: "
                                            "all of them, as many as fit. A number caps it for this model. "
                                            "To run on the processor only, choose CPU under Compute mode in the startup window.")
@@ -9654,7 +9656,7 @@ class EliMainWindow(QMainWindow):
         sysinfo = detect_system_capabilities()
         optimal = recommend_optimal_settings(sysinfo)
         self.n_ctx_input.setValue(optimal['n_ctx'])
-        self.n_gpu_layers_input.setValue(optimal['n_gpu_layers'])
+        self._set_gpu_layers_box(optimal['n_gpu_layers'])
         self.n_threads_input.setValue(optimal['n_threads'])
         self.batch_size_input.setValue(optimal['batch_size'])
         self.temperature_input.setValue(optimal['temperature'])
@@ -9668,6 +9670,54 @@ class EliMainWindow(QMainWindow):
             self.save_settings(silent=True)
         except Exception as _se:
             log.debug(f"[SETTINGS] Auto-save after detect_optimal failed: {_se}")
+
+    # ── whose GPU-layer count is in the Settings box ──────────────────────────────────────────
+    # The box shows the saved count and the tuner's last figure as well as what the user types. Read
+    # as the user's, the tuner's figure came back as a ceiling on the load plan: planned while the
+    # previous model still held the cards, 21 of 42 layers loaded with 14 GB free, at every launch.
+
+    def _set_gpu_layers_box(self, value: int) -> None:
+        """Show a count in the GPU-layer box that is not one the user typed."""
+        self._gpu_layers_by_code = True
+        try:
+            self.n_gpu_layers_input.setValue(int(value))
+        finally:
+            self._gpu_layers_by_code = False
+
+    def _note_gpu_layers_typed(self, _value: int = 0) -> None:
+        if getattr(self, "_gpu_layers_by_code", False):
+            return
+        try:
+            from eli.core.runtime_settings import model_identity_key
+            self._gpu_layers_typed_for = model_identity_key(self.resolve_selected_model_path())
+        except Exception:
+            log.debug("[SETTINGS] the model a typed GPU-layer count is for is unknown", exc_info=True)
+            self._gpu_layers_typed_for = ""
+
+    def _typed_gpu_layers(self, model_path: str) -> Optional[int]:
+        """The count the user typed in the box this session for this model, else None."""
+        typed_for = getattr(self, "_gpu_layers_typed_for", None)
+        if typed_for is None:
+            return None
+        from eli.core.runtime_settings import model_identity_key
+        if typed_for and typed_for != model_identity_key(model_path):
+            return None
+        return int(self.n_gpu_layers_input.value())
+
+    def _users_gpu_layers(self, model_path: str, ctx: Optional[int] = None) -> Optional[int]:
+        """The GPU-layer ceiling the user set for this model: typed this session, else saved as typed
+        for it at this context (runtime_settings.pinned_gpu_layers_for_model). None: no ceiling, the
+        load plan puts on the GPUs what they hold."""
+        typed = self._typed_gpu_layers(model_path)
+        if typed is not None:
+            return typed
+        try:
+            from eli.core.runtime_settings import load_settings, pinned_gpu_layers_for_model
+            pin = pinned_gpu_layers_for_model(model_path, load_settings() or {}, current_ctx=ctx)
+        except Exception:
+            log.debug("[SETTINGS] saved GPU-layer pin unreadable", exc_info=True)
+            return None
+        return None if pin is None or int(pin) < 0 else int(pin)
 
     def _apply_hardware_recommendation_for_model(self, model_path: str) -> Dict[str, Any]:
         result: Dict[str, Any] = {"ok": False, "model_path": model_path}
@@ -9753,16 +9803,12 @@ class EliMainWindow(QMainWindow):
                 _user_pinned_ctx = _spin_ctx
             else:
                 _user_pinned_ctx = None
-            # The user's own GPU-layer choice, protected exactly like ctx below.
-            # A tuning run made while the GPU is busy (a video decoding, a game)
-            # computes a low layer count for THOSE conditions — persisting it as
-            # the user's preference makes a transient state permanent. Observed
-            # live: a pinned 99 was overwritten to 13 while a video played, and
-            # every later boot then loaded at 13 with the GPU idle.
-            try:
-                _user_pinned_layers = int(self.n_gpu_layers_input.value())
-            except Exception:
-                _user_pinned_layers = 0
+            # The user's own GPU-layer choice, protected exactly like ctx below: a count typed in
+            # the box (this session, for this model) or saved as typed for it. What the box shows
+            # otherwise is the saved or tuned figure, never a ceiling. A tuning run made while the GPU
+            # is busy (a video, a game, the previous model not yet freed) computes a low count for
+            # THOSE conditions; read back as the user's, it capped every later load.
+            _user_pinned_layers = int(self._users_gpu_layers(model_path) or 0)
             try:
                 _user_pinned_batch = int(self.batch_size_input.value())
             except Exception:
@@ -9866,35 +9912,12 @@ class EliMainWindow(QMainWindow):
                 _this_model = _mk(model_path)
             except Exception:
                 _this_model = _os_ctx.path.basename(str(model_path)) if model_path else ""
-            try:
-                from eli.core.runtime_settings import (
-                    load_settings as _rs_load_pin,
-                    pinned_gpu_layers_for_model as _pin_for_model,
-                )
-                _live = dict(_rs_load_pin() or {})
-                _pin_model = str(_live.get("n_gpu_layers_model") or "")
-                _pin_ctx = int(_live.get("n_gpu_layers_ctx") or 0)
-                _live["n_gpu_layers"] = int(_user_pinned_layers or 0)
-                _applies = _pin_for_model(model_path, _live, current_ctx=_canonical_ctx)
-            except Exception:
-                _pin_model, _pin_ctx, _applies = "", 0, (_user_pinned_layers or None)
-            if (_user_pinned_layers and _applies is None
-                    and int(_user_pinned_layers) == int(rec.n_gpu_layers or 0)):
-                # Same number either way: nothing to replace or announce. It printed
-                # "gpu_layers=40 no longer applies - using the tuner's 40".
-                _applies = int(_user_pinned_layers)
-            if _user_pinned_layers and _applies is None:
-                if _pin_model and _pin_model != _this_model:
-                    _why = f"was pinned for {_pin_model}, not {_this_model}"
-                elif _pin_ctx and _pin_ctx != _canonical_ctx:
-                    _why = f"was measured at ctx={_pin_ctx}, not the current ctx={_canonical_ctx}"
-                else:
-                    _why = "no longer applies"
+            if (_user_pinned_layers and self._typed_gpu_layers(model_path) is None
+                    and self._users_gpu_layers(model_path, _canonical_ctx) is None):
+                # saved as typed at another context: a count is a measurement at its context
                 self._hardware_tuning_log(
-                    f"gpu_layers={_user_pinned_layers} {_why} - using "
-                    f"the tuner's {_describe_gpu_rec(rec.n_gpu_layers)}, measured for this model at "
-                    f"this ctx. Reload with the same ctx to keep a pin across loads."
-                )
+                    f"gpu_layers={_user_pinned_layers} was set at another context, not ctx={_canonical_ctx}: "
+                    f"the load plan puts on the GPUs as many layers as fit. Type it again to keep it.")
                 _user_pinned_layers = 0
             _canonical_layers = int(_user_pinned_layers) if _user_pinned_layers else int(rec.n_gpu_layers)
             _min_batch = int(_os_ctx.environ.get("ELI_MIN_BATCH", "128") or "128")
@@ -9906,7 +9929,7 @@ class EliMainWindow(QMainWindow):
                                 if _user_pinned_batch else _apply_batch)
             try:
                 self.n_ctx_input.setValue(int(_user_pinned_ctx or 0))
-                self.n_gpu_layers_input.setValue(_canonical_layers)
+                self._set_gpu_layers_box(_canonical_layers)
                 self.batch_size_input.setValue(_canonical_batch)
             except Exception as _spin_err:
                 self._hardware_tuning_log(f"Warning: spinbox apply failed: {_spin_err}")
@@ -9931,8 +9954,8 @@ class EliMainWindow(QMainWindow):
                     _s["n_ctx_model"] = Path(str(model_path)).name if _user_pinned_ctx else ""
                 if _new("n_gpu_layers", _canonical_layers):
                     _s["n_gpu_layers"] = _canonical_layers
-                    # Only a value the operator pinned counts as theirs; the tuner's own number must not
-                    # come back next launch as a pin.
+                    # Only a count the user typed counts as theirs; the tuner's own number, or a plan's,
+                    # must not come back next launch as a pin.
                     _s["n_gpu_layers_source"] = "user" if _user_pinned_layers else "tuner"
                     # Record the model and ctx this pin was measured at, so a swap or ctx change can invalidate it.
                     _s["n_gpu_layers_model"] = _this_model
@@ -10181,7 +10204,9 @@ class EliMainWindow(QMainWindow):
 
         n_ctx = self.n_ctx_input.value()
         n_threads = self.n_threads_input.value()
-        n_gpu_layers = self.n_gpu_layers_input.value()
+        # a ceiling only when the user typed it (this session, or saved as typed: load_request reads
+        # that); the box's own figure is the tuner's and the load plan places the layers
+        n_gpu_layers = self._typed_gpu_layers(self.resolve_selected_model_path()) if provider != "ollama" else None
         batch_size = self.batch_size_input.value()
         cache_type_k = self.cache_type_k_combo.currentText().strip()
         cache_type_v = self.cache_type_v_combo.currentText().strip()
@@ -11506,7 +11531,7 @@ class EliMainWindow(QMainWindow):
             # 0 is auto; whether a saved number is still yours is decided per model when tuning
             self.n_ctx_input.setValue(int(s.get("n_ctx") or 0))
             self.n_threads_input.setValue(int(s.get("n_threads") or 0))
-            self.n_gpu_layers_input.setValue(int(s.get("n_gpu_layers") or 0))   # -1 every layer, 0 auto
+            self._set_gpu_layers_box(int(s.get("n_gpu_layers") or 0))   # -1 every layer, 0 auto
             self.max_tokens_input.setValue(int(s.get("max_tokens", 4096)))
             self.temperature_input.setValue(float(s.get("temperature", 0.7)))
             _batch = s.get("batch_size") or s.get("n_batch")
@@ -11814,7 +11839,9 @@ class EliMainWindow(QMainWindow):
             return
         updates = {k: v for k, v in now.items() if k not in shown or shown[k] != v}
         if "n_gpu_layers" in updates:
-            updates["n_gpu_layers_source"] = "user"     # set here; runtime_settings records its model
+            # the user's only when typed in the box; a figure the window put there is the tuner's
+            _typed = self._typed_gpu_layers(self.resolve_selected_model_path())
+            updates["n_gpu_layers_source"] = "user" if _typed is not None else "tuner"
         if {"n_ctx", "model_path"} & set(updates):
             updates["n_ctx_model"] = (Path(str(self.resolve_selected_model_path() or "")).name
                                       if now["n_ctx"] > 0 else "")

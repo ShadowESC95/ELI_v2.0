@@ -448,9 +448,19 @@ def _tuner_threads_to_auto(out: Dict[str, Any]) -> None:
         out["n_threads"] = 0
 
 
+def _tuned_layer_pins_not_typed(out: Dict[str, Any]) -> None:
+    """A GPU-layer count saved as the user's ("n_gpu_layers_source": "user") by an older build could be
+    whatever the Settings box held when a model was tuned, and the box held the tuner's last number:
+    a count planned while the previous model still filled the cards came back at every launch as a
+    ceiling. Such a count cannot be told from one the user typed, so it is kept as the tuner's: the
+    planner fits what the cards hold, and a number typed from now on is saved as the user's."""
+    if str(out.get("n_gpu_layers_source") or "").strip().lower() == "user":
+        out["n_gpu_layers_source"] = "tuner"
+
+
 # One-time changes to a saved file, in order; the file records how many it has had, so a value the
 # user sets afterwards is left alone.
-_REVISIONS = (_tuner_threads_to_auto,)
+_REVISIONS = (_tuner_threads_to_auto, _tuned_layer_pins_not_typed)
 
 
 def _migrate_legacy_keys(data: Dict[str, Any]) -> tuple[Dict[str, Any], list[str]]:
