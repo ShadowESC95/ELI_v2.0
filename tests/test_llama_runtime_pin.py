@@ -135,6 +135,23 @@ def test_the_bindings_load_backends_kept_in_libraries_of_their_own():
     assert "GGML_AVAILABLE_BACKENDS" in installs
 
 
+def test_a_push_asks_for_no_more_mac_runners_than_github_gives_at_once():
+    """GitHub gives about two Apple-silicon runners at a time; a push to main asked the smoke check for
+    one per Python version (three), and the ones left waiting were dropped after fifteen minutes
+    unstarted, a red cross each time. On a push macOS runs the Python the Mac app ships; the others run
+    weekly and by hand."""
+    wf = yaml.safe_load((ROOT / ".github/workflows/cross-platform-smoke.yml").read_text(encoding="utf-8"))
+    matrix = wf["jobs"]["smoke"]["strategy"]["matrix"] if "smoke" in wf["jobs"] else \
+        next(j["strategy"]["matrix"] for j in wf["jobs"].values() if "strategy" in j)
+    app_python = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))["env"]["PYTHON_VERSION"]
+    excluded = {str(e["python"]) for e in matrix.get("exclude") or []
+                if "github.event_name == 'push'" in str(e.get("os")) and "macos-latest" in str(e.get("os"))}
+    on_push = [v for v in matrix["python"] if str(v) not in excluded]
+    assert on_push == [app_python], on_push
+    triggers = wf.get("on") or wf.get(True)
+    assert "schedule" in triggers, "the Mac combinations a push leaves out still run"
+
+
 def test_the_mac_app_carries_cpu_code_for_the_processor_it_runs_on():
     """Every release job sets SOURCE_DATE_EPOCH, which turns llama.cpp's tuning for the build machine
     off, and nothing else named a target: the Mac's bundled engine was plain ARMv8.0, without the

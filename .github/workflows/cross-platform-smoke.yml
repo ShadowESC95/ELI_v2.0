@@ -33,6 +33,9 @@ on:
   push:
     branches: [main]
     paths-ignore: ['**/*.md', '**/*.pdf', 'blueprints/**', 'docs/**']
+  schedule:
+    # weekly, for the combinations a push leaves out (below): macOS on the other Pythons
+    - cron: '41 5 * * 1'
 
 concurrency:
   group: smoke-${{ github.ref }}
@@ -50,6 +53,15 @@ jobs:
         # weeks, so the ceiling is the newest version it ships a wheel for, not the newest that exists
         # ("3.x" resolved to 3.14 on Windows, which had no faiss-cpu wheel). Bump when faiss-cpu does.
         python: ["3.10", "3.12", "3.13"]
+        # GitHub gives about two Apple-silicon runners at a time, and a push asked for one per Python:
+        # the ones left waiting were dropped after 15 minutes without running a step, and the push
+        # showed red. On a push macOS runs the Python the Mac app ships (3.12); the rest run weekly
+        # and by hand.
+        exclude:
+          - os: ${{ github.event_name == 'push' && 'macos-latest' || 'no-such-runner' }}
+            python: "3.10"
+          - os: ${{ github.event_name == 'push' && 'macos-latest' || 'no-such-runner' }}
+            python: "3.13"
     runs-on: ${{ matrix.os }}
     # Windows runners default to PowerShell, which cannot parse the `python - <<'PY'`
     # heredoc the dashboard step is built on — it failed with a .ps1 ParserError on both
