@@ -12466,6 +12466,23 @@ def main():
     window.model_info_label.setText('🔴 Model: Not loaded')
     window.send_btn.setEnabled(False)
 
+    # The last session ended without closing (eli/utils/log.py keep_crash_record): said once, with
+    # what stopped it as far as anything recorded.
+    try:
+        from eli.utils.log import describe_session_end, previous_session_end
+        _ended = describe_session_end(previous_session_end())
+        if _ended:
+            log.warning("[ELI] %s", _ended.replace("\n", " "))
+            box = QMessageBox(window)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle("ELI — the last session ended without closing")
+            box.setText(_ended)
+            box.setModal(False)
+            box.open()
+            window._session_end_notice = box
+    except Exception:
+        log.debug("suppressed exception", exc_info=True)
+
     _rc = app.exec()
     # The Qt event loop has ended (window closed). All ELI state is flushed by the
     # registered shutdown/atexit handlers; run them now, then HARD-exit. llama.cpp + FAISS

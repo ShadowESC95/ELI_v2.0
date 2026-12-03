@@ -206,6 +206,14 @@ def main():
             _pin_this_install(_root)
     except Exception:
         log.debug("suppressed exception", exc_info=True)
+    # A fault in native code ends the window with nothing in a log and, windowed (Windows, a macOS app
+    # opened from Finder), nothing on screen: every thread's stack goes to logs/eli-crash.log as it
+    # happens, and the next start says the last session ended without closing (eli/utils/log.py).
+    try:
+        from eli.utils.log import keep_crash_record
+        keep_crash_record()
+    except Exception:
+        log.debug("crash record not kept", exc_info=True)
     # ── First-run/boot DB + machine-inventory bootstrap (idempotent) ─────────
     # The `eli`/`eli-gui` console scripts enter here directly (bypassing
     # eli.__main__), so ensure the full schema + app index exist even when ELI
