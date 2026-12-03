@@ -324,7 +324,10 @@ def test_the_windows_machine_reading_runs_off_its_thread():
     it. The reading is taken on a thread of its own and handed back to the window."""
     import threading
     import time
-    gui = pytest.importorskip("eli.gui.eli_pro_audio_gui_v2_0")
+    try:
+        import eli.gui.eli_pro_audio_gui_v2_0 as gui
+    except (ImportError, SystemExit) as exc:      # with no Qt binding to load, the window module exits
+        pytest.skip(f"the window cannot load here: {exc!r}")
     seen, shown = [], []
 
     class _Signal:

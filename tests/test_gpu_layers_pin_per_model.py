@@ -341,7 +341,10 @@ class _Box:
 
 def _settings_window(model):
     import pytest
-    gui = pytest.importorskip("eli.gui.eli_pro_audio_gui_v2_0")
+    try:
+        import eli.gui.eli_pro_audio_gui_v2_0 as gui
+    except (ImportError, SystemExit) as exc:      # with no Qt binding to load, the window module exits
+        pytest.skip(f"the window cannot load here: {exc!r}")
     W = gui.EliMainWindow
 
     class _Window:
