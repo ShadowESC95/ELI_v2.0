@@ -10,6 +10,10 @@ import shutil
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
+from eli.utils.log import get_logger
+
+log = get_logger(__name__)
+
 
 def _sh(args: List[str], timeout: float = 25.0) -> Tuple[int, str]:
     import subprocess
@@ -348,16 +352,85 @@ def _wifi_connect_linux(ssid: str, password: str) -> Dict[str, Any]:
     return {"ok": ok, "ssid": ssid, "output": out.strip()[:400], "platform": "linux"}
 
 
+def _wlan_profile_xml(ssid: str, password: str) -> str:
+    """Windows' profile (the WLAN_profile schema) for a WPA2-Personal network with AES: the password
+    as a passphrase, or as the key itself when it is 64 hex digits. The SSID is also given as its
+    UTF-8 bytes in hex, which Windows reads before the name, so any name joins the network it names."""
+    from xml.sax.saxutils import escape
+    key_type = "networkKey" if re.fullmatch(r"[0-9A-Fa-f]{64}", password) else "passPhrase"
+    name = escape(ssid)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">\n'
+        f"  <name>{name}</name>\n"
+        f"  <SSIDConfig><SSID><hex>{ssid.encode('utf-8').hex().upper()}</hex><name>{name}</name></SSID></SSIDConfig>\n"
+        "  <connectionType>ESS</connectionType>\n"
+        "  <connectionMode>auto</connectionMode>\n"
+        "  <MSM><security>\n"
+        "    <authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption>"
+        "<useOneX>false</useOneX></authEncryption>\n"
+        f"    <sharedKey><keyType>{key_type}</keyType><protected>false</protected>"
+        f"<keyMaterial>{escape(password)}</keyMaterial></sharedKey>\n"
+        "  </security></MSM>\n"
+        "</WLANProfile>\n"
+    )
+
+
+def _add_wlan_profile(ssid: str, password: str) -> Tuple[bool, str]:
+    """Add (or replace) this user's profile for the network. netsh takes a profile only from a file
+    (`filename=`): it is written to a temporary file only this user can open (mkstemp) and removed
+    once netsh has read it. (True when netsh took it, what netsh said)."""
+    import os
+    import tempfile
+    fd, path = tempfile.mkstemp(prefix="eli-wlan-", suffix=".xml")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(_wlan_profile_xml(ssid, password))
+        rc, out = _sh(["netsh", "wlan", "add", "profile", f"filename={path}", "user=current"], timeout=15)
+        return rc == 0, out
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            log.warning("[WIFI] the network's profile file was not removed: %s", path, exc_info=True)
+
+
 def _wifi_connect_win(ssid: str, password: str) -> Dict[str, Any]:
     if not shutil.which("netsh"):
         return {"ok": False, "error": "netsh unavailable"}
     # Profile may already exist from a prior join.
+    # Without a password the profile may already exist from a prior join.
     if password:
         _sh(["netsh", "wlan", "add", "profile", f"name={ssid}", f"ssid={ssid}",
              "key=clear", f"keyMaterial={password}"], timeout=15)
+        added, said = _add_wlan_profile(ssid, password)
+        if not added:
+            return {"ok": False, "ssid": ssid, "output": said.strip()[:400], "platform": "windows",
+                    "error": f"Windows did not take the profile for {ssid}: {said.strip()[:200] or 'netsh failed'}"}
     rc, out = _sh(["netsh", "wlan", "connect", f"name={ssid}", f"ssid={ssid}"], timeout=25)
     ok = rc == 0 or "completed successfully" in out.lower()
     return {"ok": ok, "ssid": ssid, "output": out.strip()[:400], "platform": "windows"}
+    res = {"ok": ok, "ssid": ssid, "output": out.strip()[:400], "platform": "windows"}
+    if not ok:
+        res["error"] = f"Windows did not connect to {ssid}: {out.strip()[:200] or f'netsh exited {rc}'}"
+    return res
+
+
+def _wifi_connect_win(ssid: str, password: str) -> Dict[str, Any]:
+    if not shutil.which("netsh"):
+        return {"ok": False, "error": "netsh unavailable"}
+    # Without a password the profile may already exist from a prior join.
+    if password:
+        added, said = _add_wlan_profile(ssid, password)
+        if not added:
+            return {"ok": False, "ssid": ssid, "output": said.strip()[:400], "platform": "windows",
+                    "error": f"Windows did not take the profile for {ssid}: {said.strip()[:200] or 'netsh failed'}"}
+    rc, out = _sh(["netsh", "wlan", "connect", f"name={ssid}", f"ssid={ssid}"], timeout=25)
+    ok = rc == 0 or "completed successfully" in out.lower()
+    res = {"ok": ok, "ssid": ssid, "output": out.strip()[:400], "platform": "windows"}
+    if not ok:
+        res["error"] = f"Windows did not connect to {ssid}: {out.strip()[:200] or f'netsh exited {rc}'}"
+    return res
 
 
 def _wifi_connect_mac(ssid: str, password: str) -> Dict[str, Any]:

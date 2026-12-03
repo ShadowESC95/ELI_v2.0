@@ -146,3 +146,66 @@ def test_macos_without_switchaudiosource_says_where_to_switch(monkeypatch):
     monkeypatch.setattr(lc.shutil, "which", lambda name: None)
     r = lc.set_default_audio("desk speakers")
     assert r["ok"] is False and r["cannot_switch"] and "System Settings" in r["error"]
+
+
+
+
+# ── Windows: joining a network with a password ───────────────────────────────
+_WLAN = {"w": "http://www.microsoft.com/networking/WLAN/profile/v1"}
+
+
+@pytest.fixture
+def windows_netsh(monkeypatch):
+    """Windows with netsh, answered by `said` (the add, then the connect); every profile file netsh is
+    handed is read as it is handed over. Nothing reaches this computer's Wi-Fi."""
+    import os
+    import types
+    monkeypatch.setattr(lc, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(lc.shutil, "which", lambda name: "netsh.exe" if name == "netsh" else None)
+    ran, profiles = [], []
+    said = {"add": (0, "Profile is added on interface Wi-Fi."),
+            "connect": (0, "Connection request was completed successfully.")}
+
+    def fake_sh(args, timeout=25.0, env=None):
+        ran.append(list(args))
+        if args[:4] == ["netsh", "wlan", "add", "profile"]:
+            path = next(a.split("=", 1)[1] for a in args if a.startswith("filename="))
+            with open(path, encoding="utf-8") as f:
+                profiles.append((path, f.read()))
+            return said["add"]
+        return said["connect"]
+
+    monkeypatch.setattr(lc, "_sh", fake_sh)
+    return types.SimpleNamespace(ran=ran, profiles=profiles, said=said, gone=lambda p: not os.path.exists(p))
+
+
+def test_windows_joins_a_network_with_a_password_from_a_profile_file(windows_netsh):
+    """netsh adds a profile only from a file: `add profile name=... key=clear keyMaterial=...` was
+    refused, so on Windows no network with a password could be joined."""
+    import xml.etree.ElementTree as ET
+    ssid = "Café & Co <5G>"
+    r = lc.wifi_connect(ssid, "correct horse battery")
+    assert r["ok"] is True
+    (path, xml), = windows_netsh.profiles
+    assert windows_netsh.ran[0] == ["netsh", "wlan", "add", "profile", f"filename={path}", "user=current"]
+    assert windows_netsh.gone(path), "the file holding the password was left behind"
+    root = ET.fromstring(xml.encode("utf-8"))
+    assert root.find("w:SSIDConfig/w:SSID/w:name", _WLAN).text == ssid
+    assert bytes.fromhex(root.find("w:SSIDConfig/w:SSID/w:hex", _WLAN).text).decode("utf-8") == ssid
+    assert root.find(".//w:authentication", _WLAN).text == "WPA2PSK"
+    assert root.find(".//w:encryption", _WLAN).text == "AES"
+    assert root.find(".//w:keyType", _WLAN).text == "passPhrase"
+    assert root.find(".//w:keyMaterial", _WLAN).text == "correct horse battery"
+    assert windows_netsh.ran[1] == ["netsh", "wlan", "connect", f"name={ssid}", f"ssid={ssid}"]
+    assert not any("correct horse" in a for args in windows_netsh.ran for a in args)
+
+
+def test_windows_says_when_the_profile_or_the_connection_failed(windows_netsh):
+    windows_netsh.said["add"] = (1, "The network profile is not valid.")
+    r = lc.wifi_connect("Harbour Guest", "short")
+    assert r["ok"] is False and "not valid" in r["error"]
+    assert len(windows_netsh.ran) == 1, "it connected without the profile it asked for"
+    windows_netsh.said["add"] = (0, "")
+    windows_netsh.said["connect"] = (1, "There is no wireless interface on the system.")
+    r = lc.wifi_connect("Harbour Guest", "a long enough phrase")
+    assert r["ok"] is False and "no wireless interface" in r["error"]
