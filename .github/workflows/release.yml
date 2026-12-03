@@ -135,7 +135,7 @@ jobs:
           python -m pip install --upgrade pip wheel
           pip install -r requirements-build.txt
           # One CPU backend per level of x86 instructions, each a library of its own; the bindings load them
-          # and ggml takes the best this processor runs (packaging/llama_source.py). SOURCE_DATE_EPOCH turns
+          # and ggml takes the best this processor runs (the bindings' own loader). SOURCE_DATE_EPOCH turns
           # llama.cpp's own tuning for the build machine off, and nothing else named a target: the bundled
           # engine ran SSE2 code only. The GPU packs (gpu-packs.yml) are not built so.
           llama_src="$(python packaging/llama_source.py)"
