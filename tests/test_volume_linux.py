@@ -41,6 +41,15 @@ def test_linux_set_volume_falls_back_to_amixer(monkeypatch):
     assert calls[0][0] == "amixer"
 
 
+def test_a_level_above_full_is_read_as_it_is(monkeypatch):
+    """wpctl gives a factor (1.0 is 100%); "Volume: 1.05" was taken for a percentage and read as 1%."""
+    from eli.utils import platform_compat as pc
+    monkeypatch.setattr(pc.shutil, "which", lambda c: "/usr/bin/wpctl" if c == "wpctl" else None)
+    for said, level in (("Volume: 0.65", 65), ("Volume: 1.05", 105), ("Volume: 0.40 [MUTED]", 40)):
+        monkeypatch.setattr(pc.subprocess, "check_output", lambda *a, _said=said, **k: _said)
+        assert pc._linux_get_volume() == level
+
+
 # ── Windows: the default output device through pycaw ────────────────────────
 class _Endpoint:
     """IAudioEndpointVolume as Windows answers it: a 0.0-1.0 level and a mute flag."""
