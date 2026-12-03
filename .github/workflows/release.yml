@@ -134,8 +134,12 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip wheel
           pip install -r requirements-build.txt
+          # One CPU backend per level of x86 instructions, each a library of its own; the bindings load them
+          # and ggml takes the best this processor runs (packaging/llama_source.py). SOURCE_DATE_EPOCH turns
+          # llama.cpp's own tuning for the build machine off, and nothing else named a target: the bundled
+          # engine ran SSE2 code only. The GPU packs (gpu-packs.yml) are not built so.
           llama_src="$(python packaging/llama_source.py)"
-          pip install "$llama_src"
+          CMAKE_ARGS="-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_NATIVE=OFF" pip install "$llama_src"
           pip install ".[$(echo $REQUIRED_EXTRAS | tr ' ' ',')]"
           for extra in $OPTIONAL_EXTRAS; do
             pip install ".[$extra]" \

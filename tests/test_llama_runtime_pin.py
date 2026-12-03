@@ -107,6 +107,34 @@ def test_everything_that_installs_the_runtime_takes_it_from_that_source(path, in
     assert "pip install llama-cpp-python" not in text
 
 
+def test_the_linux_and_windows_apps_carry_cpu_code_for_each_processor_level():
+    """Every release build sets SOURCE_DATE_EPOCH, which turns llama.cpp's tuning for the build machine
+    off, and nothing else named a target: the bundled engine ran SSE2 code only on Linux and Windows
+    (an embedding about 15 times slower than with AVX2). It now carries a CPU backend for each level of
+    x86 instructions, and the bindings load the best this processor runs. The GPU packs keep their
+    backends linked in."""
+    flags = ("-DGGML_BACKEND_DL=ON", "-DGGML_CPU_ALL_VARIANTS=ON", "-DGGML_NATIVE=OFF")
+    wf = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    runs = "\n".join(str(step.get("run") or "") for step in wf["jobs"]["build-windows"]["steps"])
+    (line,) = [ln for ln in runs.splitlines() if 'pip install "$llama_src"' in ln]
+    assert all(f in line for f in flags), line
+    (line,) = [ln for ln in (ROOT / "packaging/ci_linux_deps.sh").read_text(encoding="utf-8").splitlines()
+               if 'pip install "$llama_src"' in ln]
+    assert all(f in line for f in flags), line
+    assert "GGML_BACKEND_DL" not in (ROOT / ".github/workflows/gpu-packs.yml").read_text(encoding="utf-8")
+
+
+def test_the_bindings_load_backends_kept_in_libraries_of_their_own():
+    """A GGML_BACKEND_DL build keeps its backends in libraries llama.cpp looks for only beside the
+    program, never in llama_cpp/lib: the bindings load them from there, and the build installs them."""
+    src = _source_module()
+    changes = {(f, old): new for f, old, new in src.BINDING_CHANGES}
+    loads = changes[("llama_cpp/llama_cpp.py", "ctypes_function = ctypes_function_for_shared_library(_lib)\n")]
+    assert "ggml_backend_load_all_from_path(os.fsencode(_base_path))" in loads and "ggml_backend_reg_count() == 0" in loads
+    installs = changes[("CMakeLists.txt", "    llama_cpp_python_install_target(ggml-vulkan)\n")]
+    assert "GGML_AVAILABLE_BACKENDS" in installs
+
+
 def test_the_mac_app_carries_cpu_code_for_the_processor_it_runs_on():
     """Every release job sets SOURCE_DATE_EPOCH, which turns llama.cpp's tuning for the build machine
     off, and nothing else named a target: the Mac's bundled engine was plain ARMv8.0, without the

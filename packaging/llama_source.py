@@ -39,7 +39,55 @@ BINDINGS = ("https://github.com/abetlen/llama-cpp-python/archive/1652066e0af45f2
 LLAMA_CPP = ("https://github.com/ggml-org/llama.cpp/archive/8642541b255bfb5dc39cd351a178be09013a55d6.tar.gz",
              "1688a167a8edd9499cdd0c19b8bd044f0fa184b466981977bbf2222d884953a4")
 
-# (file, text upstream has, text llama.cpp v0.8.0 needs): what include/llama.h and tools/mtmd/mtmd.h changed
+# What the bindings do first, once libllama is open: load the backends of a build that keeps them in
+# libraries of their own (GGML_BACKEND_DL). The packaged apps for Linux and Windows are such a build,
+# with one CPU backend for each level of x86 instructions (GGML_CPU_ALL_VARIANTS), and ggml loads the one
+# this processor runs best. llama.cpp looks for them only beside the program and in the current folder,
+# never in llama_cpp/lib, so the bindings load them from there. A build with its backends linked in has
+# them registered already, and nothing more is loaded.
+_LOAD_BACKENDS = '''
+
+# ELI (packaging/llama_source.py): a build whose backends are libraries of their own (GGML_BACKEND_DL)
+# keeps them here, where llama.cpp does not look; they are loaded into the registry libllama uses.
+try:
+    _ggml = _lib
+    _ggml["ggml_backend_reg_count"]
+except AttributeError:  # Windows: a DLL exports only its own functions
+    _ggml = load_shared_library("ggml", _base_path)
+
+ggml_function = ctypes_function_for_shared_library(_ggml)
+
+
+# GGML_API size_t ggml_backend_reg_count(void);
+@ggml_function("ggml_backend_reg_count", [], ctypes.c_size_t)
+def ggml_backend_reg_count() -> int:
+    ...
+
+
+# GGML_API void ggml_backend_load_all_from_path(const char * dir_path);
+@ggml_function("ggml_backend_load_all_from_path", [ctypes.c_char_p], None)
+def ggml_backend_load_all_from_path(dir_path: bytes, /):
+    ...
+
+
+if ggml_backend_reg_count() == 0:
+    ggml_backend_load_all_from_path(os.fsencode(_base_path))
+'''
+
+# Every backend library a GGML_BACKEND_DL build makes (one per CPU variant) goes beside libllama, where
+# the bindings load them from: upstream's CMakeLists installs only the backends it names.
+_INSTALL_BACKENDS = '''
+    # ELI (packaging/llama_source.py): the backends of a GGML_BACKEND_DL build, beside libllama
+    if (GGML_BACKEND_DL)
+        foreach(backend IN LISTS GGML_AVAILABLE_BACKENDS)
+            llama_cpp_python_install_target(${backend})
+        endforeach()
+    endif()
+'''
+
+# (file, text upstream has, text ELI's build needs), each found exactly once or the build stops: what
+# include/llama.h and tools/mtmd/mtmd.h changed for llama.cpp v0.8.0, and the loading of backends kept
+# in libraries of their own.
 BINDING_CHANGES = (
     ("llama_cpp/llama_cpp.py", "LLAMA_SESSION_VERSION = 10\n", "LLAMA_SESSION_VERSION = 11\n"),
     ("llama_cpp/llama_cpp.py", "LLAMA_STATE_SEQ_VERSION = 3\n", "LLAMA_STATE_SEQ_VERSION = 4\n"),
@@ -54,6 +102,10 @@ BINDING_CHANGES = (
     ("llama_cpp/mtmd_cpp.py",
      '        ("inp_vision", c_bool),\n        ("inp_audio", c_bool),\n    ]\n',
      '        ("inp_vision", c_bool),\n        ("inp_audio", c_bool),\n        ("gen_audio", c_bool),\n    ]\n'),
+    ("llama_cpp/llama_cpp.py", "ctypes_function = ctypes_function_for_shared_library(_lib)\n",
+     "ctypes_function = ctypes_function_for_shared_library(_lib)\n" + _LOAD_BACKENDS),
+    ("CMakeLists.txt", "    llama_cpp_python_install_target(ggml-vulkan)\n",
+     "    llama_cpp_python_install_target(ggml-vulkan)\n" + _INSTALL_BACKENDS),
 )
 
 

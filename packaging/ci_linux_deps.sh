@@ -26,8 +26,12 @@ pip install -r requirements-build.txt
 pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
 # an extra that pins its own torch version gets the CPU build of that version too
 export PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu
+# One CPU backend per level of x86 instructions, each a library of its own; the bindings load them and
+# ggml takes the best this processor runs (packaging/llama_source.py). SOURCE_DATE_EPOCH turns
+# llama.cpp's own tuning for the build machine off, and nothing else named a target: the bundled engine
+# ran SSE2 code only.
 llama_src="$(python packaging/llama_source.py)"
-pip install "$llama_src"
+CMAKE_ARGS="-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_NATIVE=OFF" pip install "$llama_src"
 pip install ".[$(echo $REQUIRED_EXTRAS | tr ' ' ',')]"
 for extra in $OPTIONAL_EXTRAS; do
   pip install ".[$extra]" \
