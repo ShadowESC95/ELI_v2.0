@@ -239,3 +239,13 @@ def test_appimage_integration_touches_only_its_own_entries_and_command(tmp_path)
     assert not generic.exists()
     for name, body in others.items():
         assert (apps / name).read_text(encoding="utf-8") == "[Desktop Entry]\n" + body, name
+
+
+def test_the_runner_reads_the_install_pointer_where_it_is_written(monkeypatch, tmp_path):
+    """On a Mac the pointer is written under ~/Library/Application Support, and the runner looked for it
+    under ~/.local/share: every shortcut said ELI was not installed."""
+    import shlex
+    monkeypatch.setattr(dl, "install_root_pointer_path", lambda: tmp_path / "Application Support" / "ELI_v2"
+                        / "runtime" / "install_root")
+    script = dl._linux_guard_script()
+    assert f"MARKER={shlex.quote(str(dl.install_root_pointer_path()))}" in script

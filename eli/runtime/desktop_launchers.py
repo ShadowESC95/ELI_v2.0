@@ -159,13 +159,17 @@ def _eli_run_path() -> Path:
 
 
 def _linux_guard_script() -> str:
-    share = _share_dirname()
+    """The runner the launchers call. It reads the install pointer where it is written
+    (install_root_pointer_path): on a Mac that is under ~/Library/Application Support, and the runner
+    looked under ~/.local/share, so every shortcut said ELI was not installed."""
+    import shlex
+    marker = shlex.quote(str(install_root_pointer_path()))
     return f'''#!/usr/bin/env bash
 # ELI launcher (redistribution-safe). Desktop entries must call:
 #   {_desktop_stem()}-run <gui|serve|setup|uninstall>
 # Legacy (stale icons): <script> <install_root> <action> — still accepted.
 set -euo pipefail
-MARKER="${{XDG_DATA_HOME:-$HOME/.local/share}}/{share}/runtime/install_root"
+MARKER={marker}
 _err(){{
   command -v zenity >/dev/null 2>&1 && zenity --error --title="ELI" --width=420 --text="$1" 2>/dev/null \\
     || {{ command -v notify-send >/dev/null 2>&1 && notify-send "ELI" "$1" 2>/dev/null; }} \\
@@ -219,11 +223,11 @@ def _write_eli_run() -> Path:
     dest = _eli_run_path()
     dest.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
-        share = _share_dirname()
+        marker = str(install_root_pointer_path()).replace("%", "%%")
         body = (
             "@echo off\r\n"
             "setlocal\r\n"
-            f'set "MARKER=%LOCALAPPDATA%\\{share}\\runtime\\install_root"\r\n'
+            f'set "MARKER={marker}"\r\n'
             "set \"A=%~1\"\r\n"
             "if \"%A%\"==\"\" (\r\n"
             "  echo ELI launcher: missing action & exit /b 2\r\n"
