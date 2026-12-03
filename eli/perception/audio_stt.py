@@ -679,14 +679,64 @@ def _word_count(text: str) -> int:
     return len(_cleanup(text).split())
 
 
+# ── what the OS says is playing (Windows, macOS) ─────────────────────────────────────────
+# Those systems have no playerctl: the OS's own media session says what plays
+# (integrations.media.system_session.info), read by a program each time (PowerShell's WinRT bridge on
+# Windows, osascript on macOS) that takes far longer than the listening path may wait. So it is read
+# on a thread of its own and the listening path takes the answer last read. The next read starts no
+# sooner than the last one took over _SESSION_READ_SHARE, so reading takes at most that share of the time.
+_SESSION_READ_SHARE = 0.1           # at most a tenth of the time spent reading the media session
+
+
+class _OsMediaSession:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._playing = False
+        self._due = 0.0                     # time.monotonic() from which the next read may start
+        self._reader: Optional[threading.Thread] = None
+
+    def playing(self) -> bool:
+        """The answer last read. A read is started when none is running and the last is due again."""
+        with self._lock:
+            idle = self._reader is None or not self._reader.is_alive()
+            if idle and time.monotonic() >= self._due:
+                self._reader = threading.Thread(target=self._read, name="eli-media-session", daemon=True)
+                self._reader.start()
+            return self._playing
+
+    def _read(self) -> None:
+        from eli.integrations.media import system_session
+        start = time.monotonic()
+        try:
+            now = system_session.info() or {}
+        except Exception:
+            log.warning("[AUDIO] the media session could not be read", exc_info=True)
+            now = {}
+        took = time.monotonic() - start
+        playing = str(now.get("status") or "").lower() == "playing"
+        with self._lock:
+            changed, self._playing = playing != self._playing, playing
+            self._due = start + took / _SESSION_READ_SHARE
+        if changed:
+            log.debug("[AUDIO] the OS media session: %s (read in %.2fs)",
+                      "playing" if playing else "nothing playing", took)
+
+
+_OS_MEDIA = _OsMediaSession()
+
+
 # Safe-direct media wake-word guard
 def _eli_media_probably_audible() -> bool:
     """
-    Best-effort local check. If playerctl says something is playing, bare media
-    controls should require the wake window to avoid lyrics triggering commands.
+    Best-effort local check. If something is playing, bare media controls should require the wake
+    window to avoid lyrics triggering commands: on Windows and macOS from the OS's media session
+    (_OsMediaSession), elsewhere from the desktop's media players (playerctl).
     """
     if os.environ.get("ELI_STT_REQUIRE_WAKE_FOR_BARE_MEDIA", "1").lower() in {"0", "false", "no", "off"}:
         return False
+    from eli.utils import platform_compat as _pc
+    if _pc.WINDOWS or _pc.MACOS:
+        return _OS_MEDIA.playing()
     try:
         cp = subprocess.run(
             ["playerctl", "-a", "status"],

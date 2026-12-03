@@ -240,3 +240,36 @@ def test_the_voice_profile_does_not_learn_while_the_music_or_the_room_is_louder(
         finally:
             mp.undo()
 
+
+
+@pytest.mark.parametrize("host", ["WINDOWS", "MACOS"])
+def test_media_playing_is_the_os_sessions_and_the_listener_never_waits_for_it(monkeypatch, host):
+    """On Windows and macOS ELI asked playerctl, which they do not have, so it never knew media was
+    playing: bare commands in lyrics went through without the wake word. The OS's media session is
+    read on a thread of its own, and the listener takes the answer last read."""
+    import threading
+    import time
+    from eli.integrations.media import system_session
+    from eli.perception import audio_stt as A
+    from eli.utils import platform_compat as pc
+    for flag in ("LINUX", "MACOS", "WINDOWS"):
+        monkeypatch.setattr(pc, flag, flag == host)
+    monkeypatch.delenv("ELI_STT_REQUIRE_WAKE_FOR_BARE_MEDIA", raising=False)
+    release = threading.Event()
+
+    def _slow_info():
+        release.wait(10)
+        return {"status": "Playing", "title": "A quiet harbour song"}
+    monkeypatch.setattr(system_session, "info", _slow_info)
+    monkeypatch.setattr(A.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("playerctl")))
+    session = A._OsMediaSession()
+    monkeypatch.setattr(A, "_OS_MEDIA", session)
+    t0 = time.monotonic()
+    assert A._eli_media_probably_audible() is False, "nothing read yet"
+    assert time.monotonic() - t0 < 1.0, "the listener waited for the media session"
+    release.set()
+    for _ in range(200):
+        if A._eli_media_probably_audible():
+            break
+        time.sleep(0.02)
+    assert A._eli_media_probably_audible() is True
