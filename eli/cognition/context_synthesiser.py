@@ -387,6 +387,7 @@ def runtime_load_gap(snap: Dict[str, Any] | None = None) -> Dict[str, Any]:
     return {"ok": True, "on_gpu": on_gpu, "clamped": clamped, "reduced": reduced,
             "raised": raised, "moe_expert_offload": bool(snap.get("moe_expert_offload")),
             "moe_resident_gb": snap.get("moe_resident_gb"), "moe_experts_gb": snap.get("moe_experts_gb"),
+            "moe_experts_in_ram_layers": snap.get("moe_experts_in_ram_layers"),
             "requested": req, "effective": eff}
 
 

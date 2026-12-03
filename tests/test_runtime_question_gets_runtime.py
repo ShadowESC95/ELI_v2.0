@@ -139,3 +139,14 @@ def test_moe_explanation_names_ram_and_cpu_not_the_rest_run_on_cpu(monkeypatch):
     assert "the rest run on CPU" not in out, "there is no 'rest' — MoE raised the count, it did not reduce it"
     assert "mixture-of-experts" in out
     assert "21.54GB" in out and "system RAM" in out and "CPU" in out
+
+
+def test_the_runtime_lines_say_how_many_layers_experts_stay_in_ram_and_why(monkeypatch):
+    """The runtime lines said every expert stayed in RAM when only the first few layers' did, and left
+    out why the model was placed as it was; the plan's notes are the causes."""
+    snap = {**SNAPSHOT, "loaded": True, "moe_expert_offload": True, "moe_experts_in_ram_layers": 25,
+            "load_plan": {"notes": ["asked ctx=43000 is past the 4096 tokens the model was trained on: it loads at 4096"]}}
+    monkeypatch.setattr(G, "_runtime_snapshot", lambda: snap)
+    out = G._inference_runtime_lines()
+    assert "the expert weights of the first 25 layers" in out
+    assert "asked ctx=43000 is past the 4096 tokens the model was trained on" in out

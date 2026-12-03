@@ -532,10 +532,11 @@ def _inference_runtime_lines() -> str:
         # is backwards here, there's no rest left off the GPU.
         _experts_gb = snap.get("moe_experts_gb")
         _resident_gb = snap.get("moe_resident_gb")
+        _kept = snap.get("moe_experts_in_ram_layers")
         lines.append(
             "  (mixture-of-experts: every layer's attention/shared weights are on the GPU"
             + (f" (~{_resident_gb}GB VRAM)" if _resident_gb is not None else "")
-            + "; the expert weights"
+            + (f"; the expert weights of the first {_kept} layers" if _kept else "; the expert weights")
             + (f" (~{_experts_gb}GB)" if _experts_gb is not None else "")
             + " stay in system RAM and are processed by the CPU during generation — "
               "that is the dominant cost of a slower reply, not a layer count)"
@@ -545,6 +546,8 @@ def _inference_runtime_lines() -> str:
                      f"dominant cost of a slow reply)")
     lines.append(f"- batch: {pick('n_batch')}   threads: {pick('n_threads')}")
     lines.append(f"- load mode: {snap.get('load_mode', 'unknown')}")
+    # why the load is what it is, from the load plan's own notes ("asked ctx=... is past ...")
+    lines += [f"- load plan: {n}" for n in ((snap.get("load_plan") or {}).get("notes") or []) if str(n).strip()]
     return "\n".join(lines)
 
 

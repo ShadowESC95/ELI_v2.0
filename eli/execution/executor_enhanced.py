@@ -663,11 +663,12 @@ def _gpu_status_report() -> Dict[str, Any]:
             )
             _experts_gb = _gap.get("moe_experts_gb")
             _resident_gb = _gap.get("moe_resident_gb")
+            _kept = _gap.get("moe_experts_in_ram_layers")
             _reading.append(
                 f"- Loaded with mixture-of-experts offload ({_detail}): every layer's "
                 f"attention/shared weights are on the GPU"
                 + (f" (~{_resident_gb}GB VRAM)" if _resident_gb is not None else "")
-                + ", the expert weights"
+                + (f", the expert weights of the first {_kept} layers" if _kept else ", the expert weights")
                 + (f" (~{_experts_gb}GB)" if _experts_gb is not None else "")
                 + " stay in system RAM and are processed by the CPU during generation."
             )
