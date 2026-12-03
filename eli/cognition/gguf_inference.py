@@ -1144,7 +1144,7 @@ def load_model(force_reload: bool = False, *, request=None):
         except Exception as err:
             try:
                 _remember_load_failure(target or get_model_path() or "", str(err))
-            except Exception:
+            except (OSError, ValueError):
                 log.debug("[GGUF] the model that failed could not be remembered", exc_info=True)
             raise
         _loaded_path = str((globals().get("_live_runtime_params") or {}).get("model_path") or "")

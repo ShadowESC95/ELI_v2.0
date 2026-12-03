@@ -391,7 +391,7 @@ def watching_the_load(plan: "Plan"):
         try:
             from eli.core.secure_io import secure_write_text
             secure_write_text(_headroom_file(), json.dumps(table, indent=1))
-        except Exception:
+        except OSError:
             log.debug("[LOAD_PLAN] what the load took was not recorded", exc_info=True)
 
 

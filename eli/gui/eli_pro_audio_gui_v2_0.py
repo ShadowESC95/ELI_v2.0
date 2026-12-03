@@ -7655,7 +7655,7 @@ class EliMainWindow(QMainWindow):
             try:
                 self._runtime_stats_sig.emit(stats)
             except RuntimeError:
-                pass        # the window is gone: nothing to show it in
+                log.debug("the window is gone: nothing to show it in")
 
         import threading
         threading.Thread(target=_read, name="eli-runtime-stats", daemon=True).start()

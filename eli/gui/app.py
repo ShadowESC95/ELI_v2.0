@@ -212,7 +212,7 @@ def main():
     try:
         from eli.utils.log import keep_crash_record
         keep_crash_record()
-    except Exception:
+    except (ImportError, OSError):
         log.debug("crash record not kept", exc_info=True)
     # ── First-run/boot DB + machine-inventory bootstrap (idempotent) ─────────
     # The `eli`/`eli-gui` console scripts enter here directly (bypassing

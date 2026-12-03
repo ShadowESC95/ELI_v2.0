@@ -160,6 +160,7 @@ def _think_control(source: str, bos: str, eos: str, messages) -> Optional[Tuple[
     a switch is one whose two values render differently; an effort level one whose least value
     renders differently from the template's own. A template that prints any effort it is given
     (gpt-oss) takes the lowest of the names in use; one that checks it takes the first it accepts."""
+    from jinja2.exceptions import TemplateError
     read = _variables_read(source)
 
     def _head(control, think):
@@ -170,7 +171,7 @@ def _think_control(source: str, bos: str, eos: str, messages) -> Optional[Tuple[
             try:
                 if _head((name, False), True) != _head((name, False), False):
                     return name, False
-            except Exception:
+            except (TemplateError, TypeError, ValueError):
                 log.debug("chat_template: %s does not switch this template", name, exc_info=True)
     for name in _THINK_EFFORTS:
         if name not in read:
@@ -187,7 +188,7 @@ def _think_control(source: str, bos: str, eos: str, messages) -> Optional[Tuple[
             try:
                 if _head((name, off), False) != own:
                     return name, off
-            except Exception:
+            except (TemplateError, TypeError, ValueError):
                 log.debug("chat_template: %s=%r refused", name, off, exc_info=True)
     return None
 

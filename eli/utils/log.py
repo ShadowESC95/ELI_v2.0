@@ -120,7 +120,7 @@ def _start_fresh_if_full(path) -> None:
         if path.stat().st_size > shutil.disk_usage(str(path.parent)).free * _LOG_SHARE_OF_FREE_DISK:
             os.replace(path, path.with_name(path.name + ".1"))
     except OSError:
-        pass
+        logging.getLogger(__name__).debug("crash record not started afresh", exc_info=True)
 
 
 def _native_output_to(path) -> bool:
@@ -189,12 +189,12 @@ def end_crash_record() -> None:
     try:
         _crash["mark"].unlink()
     except OSError:
-        pass
+        logging.getLogger(__name__).debug("crash record mark not cleared", exc_info=True)
     try:
         faulthandler.disable()
         _crash["record"].close()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("crash record not closed", exc_info=True)
     _crash.clear()
 
 
