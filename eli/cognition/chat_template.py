@@ -12,7 +12,11 @@ by rendering it around sentinel text, so they come from the model as well:
     reasoning open / close   Gemma 4 `<|channel>thought` / `<channel|>`, Qwen3 `<think>` / `</think>`
     end of turn              Gemma 4 `<turn|>`, ChatML `<|im_end|>`, Llama 3 `<|eot_id|>`
 
-Thinking is switched through the template's own `enable_thinking` variable where it has one.
+Thinking is switched through the template's own control where it has one: `enable_thinking`, or a
+reasoning effort (a template may read `reasoning_effort` as a number and think at a high one unless told,
+gpt-oss reads low, medium or high). With thinking off, the prompt also opens the model's answer
+where its template writes the answer apart from the reasoning (a channel or a content marker,
+gpt-oss `<|channel|>final<|message|>`), so the reply is the answer.
 """
 from __future__ import annotations
 
@@ -37,6 +41,13 @@ _SENT_ANSWER = "⁣ELI-ANSWER-7f3a⁣"
 # Gemma 4 read reasoning_content or reasoning; gpt-oss reads thinking).
 _REASONING_KEYS = ("reasoning_content", "reasoning", "thinking")
 
+# The template variables that switch reasoning, in the forms in use: a switch (on or off), or an effort
+# level whose least is the off value (tried in this order where the template checks the value it gets).
+_THINK_SWITCHES = ("enable_thinking", "enable_reasoning")
+_THINK_EFFORTS = ("reasoning_effort", "thinking_effort")
+_EFFORT_OFF = (0, "none", "minimal", "low")
+_SENT_EFFORT = "\u2063ELI-EFFORT-7f3a\u2063"
+
 # Reasoning markers of templates that write the reasoning into the reply instead of rendering a
 # field (DeepSeek-R1 and its distills open `<think>` in the prompt itself), and of files with no
 # template. A template's own pair comes first wherever both apply.
@@ -57,6 +68,9 @@ class Template:
     reasoning: Optional[Tuple[str, str]]
     turn_end: str
     content_parts: bool = False       # the template reads content as a list of parts, not a string
+    think_control: Optional[Tuple[str, Any]] = None   # (variable, its off value); thinking_switch says one exists
+    answer_opener: str = ""           # what the template writes between the model's turn and its answer
+    hidden_markers: bool = False      # its reasoning markers are control tokens: gone from text read plainly
 
 
 _lock = threading.Lock()
@@ -117,13 +131,83 @@ def _compile(source: str):
 
 
 def _render(tpl_source: str, messages: List[Dict[str, Any]], *, bos: str, eos: str,
-            add_generation_prompt: bool, think: Optional[bool]) -> str:
+            add_generation_prompt: bool, think: Optional[bool],
+            control: Optional[Tuple[str, Any]] = ("enable_thinking", False)) -> str:
     # what a chat template is rendered with everywhere: some test `tools is none`, and fail undefined
     variables: Dict[str, Any] = dict(messages=messages, bos_token=bos, eos_token=eos, tools=None, documents=None,
                                      add_generation_prompt=add_generation_prompt)
-    if think is not None:
-        variables["enable_thinking"] = bool(think)
+    if think is not None and control:
+        name, off = control
+        if isinstance(off, bool):
+            variables[name] = bool(think)
+        elif think is False:
+            variables[name] = off            # an effort level: its least when off, the template's own when on
     return _compile(tpl_source).render(**variables)
+
+
+def _variables_read(source: str) -> set:
+    """The variables a template reads that it does not set first."""
+    try:
+        from jinja2 import meta
+        return set(meta.find_undeclared_variables(_environment().parse(source)))
+    except Exception:
+        log.debug("chat_template: variables not read", exc_info=True)
+        return set()
+
+
+def _think_control(source: str, bos: str, eos: str, messages) -> Optional[Tuple[str, Any]]:
+    """The variable that switches this template's reasoning, and its off value, found by rendering:
+    a switch is one whose two values render differently; an effort level one whose least value
+    renders differently from the template's own. A template that prints any effort it is given
+    (gpt-oss) takes the lowest of the names in use; one that checks it takes the first it accepts."""
+    read = _variables_read(source)
+
+    def _head(control, think):
+        return _render(source, messages, bos=bos, eos=eos, add_generation_prompt=True, think=think, control=control)
+
+    for name in _THINK_SWITCHES:
+        if name in read:
+            try:
+                if _head((name, False), True) != _head((name, False), False):
+                    return name, False
+            except Exception:
+                log.debug("chat_template: %s does not switch this template", name, exc_info=True)
+    for name in _THINK_EFFORTS:
+        if name not in read:
+            continue
+        try:
+            own = _head(None, None)
+        except Exception:
+            continue
+        try:
+            prints_any = _SENT_EFFORT in _head((name, _SENT_EFFORT), False)
+        except Exception:
+            prints_any = False
+        for off in (("low",) if prints_any else _EFFORT_OFF):
+            try:
+                if _head((name, off), False) != own:
+                    return name, off
+            except Exception:
+                log.debug("chat_template: %s=%r refused", name, off, exc_info=True)
+    return None
+
+
+def _answer_opener(source: str, bos: str, eos: str, messages, control) -> str:
+    """What the template writes between the end of the prompt and a reply with no reasoning: the
+    opening of the answer itself where the model writes its answer apart from its reasoning. Only
+    where the prompt is how such a reply begins; '' otherwise."""
+    try:
+        head = _render(source, messages, bos=bos, eos=eos, add_generation_prompt=True, think=False, control=control)
+        full = _render(source, messages + [{"role": "assistant", "content": _SENT_ANSWER}], bos=bos, eos=eos,
+                       add_generation_prompt=False, think=False, control=control)
+    except Exception:
+        log.debug("chat_template: answer opening not found", exc_info=True)
+        return ""
+    at = full.find(_SENT_ANSWER)
+    if at < 0 or not full.startswith(head) or _SENT_USER in full[len(head):at]:
+        return ""
+    opener = full[len(head):at]
+    return opener if opener.strip() else ""
 
 
 def _token_text(llm, token_id) -> str:
@@ -210,9 +294,12 @@ def _discover(source: str, bos: str, eos: str) -> Optional[Template]:
     except Exception:
         log.debug("chat_template: markers not found by rendering", exc_info=True)
 
+    plain = _messages("", _SENT_USER, fold=False, parts=parts)
+    control = _think_control(source, bos, eos, plain)
     return Template(source=source, bos=bos, eos=eos, strip_bos=False,
-                    thinking_switch="enable_thinking" in source, folds_system=folds,
-                    reasoning=reasoning, turn_end=turn_end, content_parts=parts)
+                    thinking_switch=control is not None, folds_system=folds,
+                    reasoning=reasoning, turn_end=turn_end, content_parts=parts, think_control=control,
+                    answer_opener=_answer_opener(source, bos, eos, plain, control))
 
 
 def _common_prefix(a: str, b: str) -> str:
@@ -253,24 +340,49 @@ def for_model(llm, metadata: Optional[Dict[str, Any]] = None) -> Optional[Templa
         tpl = _discover(source, bos, eos)
         if tpl is not None:
             tpl = Template(**{**tpl.__dict__, "strip_bos": strip_bos})
-            log.debug("chat_template: the model's own template is in use (reasoning markers %s, "
-                      "end of turn %r, thinking switch %s, system turn %s)", tpl.reasoning,
-                      tpl.turn_end, tpl.thinking_switch, "folded" if tpl.folds_system else "kept")
+            log.debug("chat_template: the model's own template is in use (reasoning markers %s, end of turn %r, "
+                      "thinking switch %s, answer opened with %r, system turn %s)", tpl.reasoning, tpl.turn_end,
+                      tpl.think_control, tpl.answer_opener, "folded" if tpl.folds_system else "kept")
         with _lock:
             _cache[key] = tpl
+    if tpl is not None and llm is not None and tpl.reasoning:
+        # read from the model's own vocabulary, so not from the cache: the template may first have been read
+        # from a file's metadata alone
+        hidden = _markers_hidden(llm, tpl.reasoning[0])
+        if hidden != tpl.hidden_markers:
+            tpl = Template(**{**tpl.__dict__, "hidden_markers": hidden})
     _active = tpl
     return tpl
+
+
+def _markers_hidden(llm, opener: str) -> bool:
+    """The reasoning opener is made of control tokens, which a reply read plainly leaves out: the
+    reasoning and the answer then reach the reply as one run of words."""
+    try:
+        tokens = llm.tokenize(opener.encode("utf-8"), add_bos=False, special=True)
+        plain = llm.detokenize(tokens).decode("utf-8", "replace")
+        return bool(tokens) and opener.strip() not in plain
+    except Exception:
+        log.debug("chat_template: markers not tokenised", exc_info=True)
+        return False
+
+
+def _control_of(tpl: Template) -> Optional[Tuple[str, Any]]:
+    if tpl.think_control:
+        return tpl.think_control
+    return ("enable_thinking", False) if tpl.thinking_switch else None
 
 
 def render_prompt(tpl: Template, system: str, user: str, *, think: Optional[bool]) -> Optional[str]:
     """The prompt for one system + user exchange, ending where the model's reply starts; None
     when the template does not render it. `think` switches reasoning through the template's own
-    variable; a model whose template forces reasoning open gets it closed when it is not wanted."""
+    control; with thinking off, the answer is opened where the template has an opening for it, and a
+    model whose template forces reasoning open gets it closed."""
     try:
         text = _render(tpl.source, _messages(str(system or "").strip(), str(user or "").strip(),
                                              fold=tpl.folds_system, parts=tpl.content_parts),
                        bos=tpl.bos, eos=tpl.eos, add_generation_prompt=True,
-                       think=think if tpl.thinking_switch else None)
+                       think=think if tpl.thinking_switch else None, control=_control_of(tpl))
     except Exception:
         if think is False and tpl.thinking_switch:      # one that refuses to think less still answers
             return render_prompt(tpl, system, user, think=None)
@@ -278,6 +390,8 @@ def render_prompt(tpl: Template, system: str, user: str, *, think: Optional[bool
         return None
     if tpl.strip_bos and tpl.bos and text.startswith(tpl.bos):
         text = text[len(tpl.bos):]
+    if think is False and tpl.answer_opener:
+        return text if text.endswith(tpl.answer_opener) else text + tpl.answer_opener
     if think is False and not tpl.thinking_switch:
         # No switch to turn reasoning off: close the block the model would open, empty.
         for opener, closer in _pairs(tpl):
@@ -304,9 +418,15 @@ def reasoning_markers() -> List[Tuple[str, str]]:
 
 
 def stop_markers() -> List[str]:
-    """Text that ends the active model's turn, from its template."""
+    """Text that ends the active model's turn, from its template. Not where that text also closes the
+    reasoning (a template that ends each part of its turn with the same marker): the reply would stop at the
+    end of its reasoning, and the model's end-of-generation token ends the turn."""
     tpl = _active
-    return [tpl.turn_end] if tpl is not None and tpl.turn_end else []
+    if tpl is None or not tpl.turn_end:
+        return []
+    if tpl.reasoning and tpl.turn_end in tpl.reasoning[1]:
+        return []
+    return [tpl.turn_end]
 
 
 def scaffold_markers() -> List[str]:

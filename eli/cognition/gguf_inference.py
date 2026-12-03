@@ -1424,10 +1424,31 @@ def _model_template():
     carries none that renders."""
     try:
         from eli.cognition import chat_template
-        return chat_template.for_model(globals().get("_llm"), _gguf_model_metadata())
+        llm = globals().get("_llm")
+        tpl = chat_template.for_model(llm, _gguf_model_metadata())
+        if tpl is not None and tpl.hidden_markers:
+            _show_control_tokens(llm)
+        return tpl
     except Exception:
         _SWLOG.debug("model template unavailable", exc_info=True)
         return None
+
+
+def _show_control_tokens(llm) -> None:
+    """Read this model's replies with its control tokens in them. Where its reasoning markers are
+    control tokens, llama-cpp-python leaves them out of a reply's text: the reasoning and the answer
+    came back as one run of words, and the reasoning could not be told from the answer. With them in,
+    the reasoning is taken out by its markers (_strip_think_text, _strip_think_stream) and the rest by
+    output cleaning (model_output_tokens)."""
+    if llm is None or getattr(llm, "_eli_shows_control_tokens", False):
+        return
+    plain = llm.detokenize
+
+    def detokenize(tokens, prev_tokens=None, special=False):
+        return plain(tokens, prev_tokens=prev_tokens, special=True)
+
+    llm.detokenize = detokenize
+    llm._eli_shows_control_tokens = True
 
 
 def _prompt_for_call(system: Optional[str], prompt: str, *, structured: bool, max_tokens) -> str:
