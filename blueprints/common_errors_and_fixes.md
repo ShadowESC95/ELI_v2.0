@@ -1239,3 +1239,70 @@ is compacted after every forget and in the daily upkeep, and the keyword fallbac
 depth, TON 618, SQLite table counts) were answered with pre-written scripts chosen by keywords.
 **Fix (v2.5.36):** removed; every script is written for the request, and generated scripts are still
 checked and quarantined when they are templates.
+
+---
+
+## A model was placed badly on the cards, or not at all, after a failed load
+
+**Cause:** the load plan read a card's headroom from a one-layer load and used it for a thirty-layer
+one, never saw what a card takes while a model loads, cut layers for one full card while the other had
+room, planned a model's MTP prediction block onto a card although llama.cpp never loads it, and planned
+the next attempt while a failed one still held the cards. A switch planned the next model with the old
+one still loaded, and the start-up window's plan counted the loaded model as taking memory.
+**Fix (v2.5.42):** headroom is kept per card and per model, including what a card takes while a model
+loads; a card that takes more than predicted gives layers back to one with room; the MTP block counts
+as holding no weights; a failed attempt and the old model are closed before the next plan, and the
+start-up window plans as the cards will be once the loaded model is closed. A plan that cannot fit says
+so instead of falling back to a processor plan that needs more RAM still, and is not retried as it was.
+
+---
+
+## The MoE option "On" put every expert in RAM
+
+**Cause:** "On" kept every layer's experts in RAM, while its label promised all layers on the GPU and
+more speed.
+**Fix (v2.5.42):** a saved "on" is read as auto (every layer on the GPUs, the experts of only as many
+layers in RAM as the cards need); every layer's experts go to RAM only under the option named for it.
+
+---
+
+## Packaged and source builds ran slower or without the GPU
+
+**Cause:** the Linux and Windows apps' engine was built with SSE2 only (an embedding about 15 times
+slower than with AVX2), the Mac app's for plain ARMv8.0; AMD source installs asked llama.cpp for
+GGML_HIPBLAS, a name it renamed, so the ROCm build came out processor-only; the Vulkan pack check passed
+a processor-only build; a GPU pack holding each library under three names had all three opened.
+**Fix (v2.5.42):** the Linux and Windows apps carry a CPU backend for each level of x86 instructions
+and load the best the processor runs; the Mac app is built for Apple M1; AMD builds ask for GGML_HIP;
+the Vulkan check asks for the Vulkan backend library; one file of each library is opened.
+
+---
+
+## Windows: volume, keys, text, folders, audio output, Wi-Fi and media did not work
+
+**Cause:** the pinned pycaw hands back a device with no Activate, so volume, mute and the wake word's
+duck did nothing; key combinations went through press(), which knows no "ctrl+l"; clip.exe and
+PowerShell output were read in the wrong code page; Desktop, Documents and Pictures were assumed under
+%USERPROFILE%; "use X for audio" said it was done with nothing done; netsh joins a password network only
+from a profile file; media playing was asked of playerctl, which Windows does not have; a PowerShell past
+its limit raised out of open, close and focus.
+**Fix (v2.5.42):** each now uses what Windows provides: the endpoint volume, hotkey(), UTF-8 throughout,
+the folders Windows has on record, the render endpoints and their default mark, a WPA2-Personal profile,
+the system media session; a tool past its limit is ended and reported.
+
+---
+
+## A crash left nothing behind
+
+**Cause:** a fault in native code ended the window with no record, and on Windows with nothing on screen.
+**Fix (v2.5.42):** every thread's stack goes to logs/eli-crash.log as it happens, and the next start
+says the last session ended without closing.
+
+---
+
+## A model that reasons by an effort level kept reasoning
+
+**Cause:** ELI switched reasoning only through a template's `enable_thinking`; templates that take an
+effort level (gpt-oss reads low, medium or high) went on reasoning on every call.
+**Fix (v2.5.42):** a template's effort level is its thinking switch, set to its least when a reply
+should not reason, and the reply then opens in the template's answer channel.
