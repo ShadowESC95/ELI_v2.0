@@ -96,9 +96,17 @@ def _ggml():
         return reg, base
 
 
+# The import's failure in this process (its native library refused or missing): it is not tried again,
+# since a library that would not load does not load later in the same process, and on Windows each refused
+# attempt can put up its own "blocked" notification.
+_runtime_failed: List[str] = []
+
+
 def _runtime_ready() -> bool:
     """llama_cpp can be asked about devices: imported, after the GPU pack had its chance to load
     (importing it first would pin the bundled processor-only build)."""
+    if _runtime_failed and "llama_cpp" not in sys.modules:
+        return False
     if "llama_cpp" not in sys.modules:
         try:
             from eli.core.gpu_pack_runtime import try_activate_gpu_pack
@@ -107,7 +115,8 @@ def _runtime_ready() -> bool:
             log.debug("load_plan: GPU pack activation skipped", exc_info=True)
     try:
         import llama_cpp
-    except Exception:
+    except Exception as err:
+        _runtime_failed.append(f"{type(err).__name__}: {err}")
         log.debug("load_plan: llama_cpp not importable", exc_info=True)
         return False
     # a stand-in (tests mock the native library) is not llama.cpp: calling it with real pointers crashes

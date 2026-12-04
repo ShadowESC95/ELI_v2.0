@@ -126,3 +126,60 @@ def test_the_gguf_loader_raises_instead_of_crashing(_preflight_env, monkeypatch,
     with _pytest.raises(ModelLoadError) as ei:
         gi.load_model(force_reload=True)
     assert "missing an instruction" in str(ei.value)
+
+
+# What Windows reported on a PC whose CPU runs the engine: Smart App Control refused llama.dll.
+_BLOCKED_BY_WINDOWS = ("RuntimeError: Failed to load shared library 'C:\\ELI\\_internal\\llama_cpp\\lib\\llama.dll': "
+                       "OSError: [WinError 4551] An Application Control policy has blocked this file")
+
+
+def test_the_cause_is_told_from_what_loading_reported():
+    assert lcc.runtime_failure(_BLOCKED_BY_WINDOWS) == "blocked"
+    assert lcc.runtime_failure("OSError: [WinError 126] The specified module could not be found") == "missing"
+    assert lcc.runtime_failure("OSError: [WinError 193] %1 is not a valid Win32 application") == "machine"
+    assert lcc.runtime_failure("illegal instruction (prebuilt wheel CPU backend incompatible)") == "cpu"
+    assert lcc.runtime_failure("timeout") == "other"
+    # Windows' own code for an instruction the processor lacks counts as one, signed or not
+    assert 0xC000001D in lcc._ILLEGAL_INSTRUCTION_EXITS and -1073741795 in lcc._ILLEGAL_INSTRUCTION_EXITS
+    title, text = lcc.runtime_failure_notice(_BLOCKED_BY_WINDOWS)
+    assert "Windows blocked" in title and "processor" not in (title + text).lower()
+    assert "Smart App Control" in text and "WinError 4551" in text
+    assert "processor" in " ".join(lcc.runtime_failure_notice("illegal instruction")).lower()
+
+
+def test_a_blocked_library_is_said_and_never_kept(_preflight_env, monkeypatch):
+    """Allowing the file ends it with nothing about the build or the CPU changed, so the verdict is not cached."""
+    monkeypatch.setattr(lcc, "runtime_smoke_test", lambda **k: (False, _BLOCKED_BY_WINDOWS))
+    assert "Windows blocked" in (lcc.preflight_runtime() or "")
+    monkeypatch.setattr(lcc, "runtime_smoke_test", lambda **k: (True, "ok"))
+    assert lcc.preflight_runtime() is None
+
+
+def test_eli_opens_when_the_engines_library_will_not_load(tmp_path):
+    """The window imports gguf_inference; a refused llama.dll raised from its import and ELI never opened,
+    though the notice before it said ELI would. Now it imports, and a load says why it cannot."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    stub = tmp_path / "llama_cpp"
+    stub.mkdir()
+    (stub / "__init__.py").write_text(f"raise RuntimeError({_BLOCKED_BY_WINDOWS!r})\n", encoding="utf-8")
+    repo = Path(__file__).resolve().parents[1]
+    probe = (
+        "import eli.cognition.gguf_inference as g\n"
+        "assert g.Llama is None and 'WinError 4551' in g.RUNTIME_ERROR\n"
+        "from eli.cognition.model_load_diagnostics import ModelLoadError\n"
+        "import pathlib\n"
+        f"m = pathlib.Path({str(tmp_path / 'm.gguf')!r}); m.write_bytes(b'GGUF' + bytes(64))\n"
+        "g.get_model_path = lambda: m\n"
+        "try:\n"
+        "    g.load_model(force_reload=True)\n"
+        "except ModelLoadError as e:\n"
+        "    print('SAID', e)\n"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), str(repo)])}
+    out = subprocess.run([sys.executable, "-c", probe], cwd=str(repo), env=env, capture_output=True, text=True,
+                         timeout=300)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "SAID Windows blocked ELI's inference engine" in out.stdout

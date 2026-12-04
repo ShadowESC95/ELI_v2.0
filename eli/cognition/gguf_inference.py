@@ -81,7 +81,16 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Optional, Dict, Any, Generator, Union
 
-from llama_cpp import Llama, LlamaGrammar
+# The engine's native library may not load: Windows refuses a file it does not trust (Smart App Control,
+# an Application Control policy), a library beside it is missing, or it was built for another processor.
+# ELI still opens; no model loads, and a load says why (core/llama_cpu_compat.runtime_failure_notice).
+try:
+    from llama_cpp import Llama, LlamaGrammar
+    RUNTIME_ERROR = ""
+except Exception as _runtime_err:
+    Llama = LlamaGrammar = None
+    RUNTIME_ERROR = f"{type(_runtime_err).__name__}: {_runtime_err}"
+    _SWLOG.warning("llama.cpp's library did not load; ELI runs without a model: %s", RUNTIME_ERROR)
 
 
 def _env_int(name: str, default: Optional[int] = None) -> Optional[int]:
@@ -1251,7 +1260,10 @@ def _load_model_now(request=None):
         ModelLoadError as _ModelLoadError,
         preflight_gguf_model as _preflight_gguf_model,
     )
-    _preflight_msg = _preflight_gguf_model(model_path)
+    # a runtime that did not load in this process is said as it is, with its remedy
+    from eli.core.llama_cpu_compat import runtime_failure_notice
+    _preflight_msg = (". ".join(runtime_failure_notice(RUNTIME_ERROR)) if RUNTIME_ERROR
+                      else _preflight_gguf_model(model_path))
     if _preflight_msg:
         globals()["_last_load_error"] = _preflight_msg
         _pe = _ModelLoadError(_preflight_msg)
@@ -2334,7 +2346,7 @@ def _generate_legacy(
         yield {"response": _clean_eli_output(_raw_text)}
 
 
-_json_grammar = LlamaGrammar.from_string(
+_json_grammar = None if LlamaGrammar is None else LlamaGrammar.from_string(
     r"""
 root   ::= object
 value  ::= object | array | string | number | ("true" | "false" | "null") ws

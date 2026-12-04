@@ -854,7 +854,7 @@ def _verify_cpu_runtime() -> None:
         print("[cpu-check] could not read the cached runtime verdict; re-measuring")
 
     try:
-        from eli.core.llama_cpu_compat import runtime_smoke_test
+        from eli.core.llama_cpu_compat import runtime_failure, runtime_failure_notice, runtime_smoke_test
     except Exception:
         # The check itself is unavailable; that is no evidence against the CPU.
         print("[cpu-check] llama_cpu_compat unavailable — skipping runtime probe")
@@ -897,9 +897,10 @@ def _verify_cpu_runtime() -> None:
             try:
                 _message_box_warning(
                     "GPU acceleration disabled",
-                    "The downloaded GPU pack was built for a newer processor than "
-                    "this one and could not start.\n\n"
-                    "ELI has switched to the bundled CPU runtime and will keep "
+                    ("The downloaded GPU pack was built for a newer processor than "
+                     "this one and could not start.\n\n" if runtime_failure(detail) == "cpu" else
+                     f"The downloaded GPU pack could not start:\n\n{detail}\n\n")
+                    + "ELI has switched to the bundled CPU runtime and will keep "
                     "working. Replies will be slower.",
                 )
             except Exception:
@@ -908,20 +909,12 @@ def _verify_cpu_runtime() -> None:
         # The pack was not the problem — do not leave it disabled.
         os.environ.pop("ELI_DISABLE_GPU_PACK", None)
 
+    # The notice names what stopped it: Windows refusing the file is not the processor (an Application
+    # Control policy blocked llama.dll on a PC whose CPU runs it, and this said "not supported").
     try:
-        _message_box_warning(
-            "This processor is not supported by the bundled runtime",
-            "ELI's inference engine could not start on this CPU:\n\n"
-            f"{detail}\n\n"
-            "The bundled build needs instructions this processor does not have. "
-            "ELI will open, but it cannot load a model until a compatible runtime "
-            "is installed.\n\n"
-            "Install from source on this machine (install.sh / install.ps1 build a "
-            "runtime tuned to this CPU), or run ELI in server mode against another "
-            "machine on your network.",
-        )
+        _message_box_warning(*runtime_failure_notice(detail))
     except Exception:
-        print("[cpu-check] could not show the unsupported-CPU notice")
+        print("[cpu-check] could not show the runtime notice")
 
 
 def _first_run_gpu_offer() -> None:

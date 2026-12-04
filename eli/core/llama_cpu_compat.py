@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -154,12 +155,76 @@ def runtime_smoke_test(*, timeout_s: float = 30.0) -> Tuple[bool, str]:
     if out.returncode == 0 and "llama-runtime-smoke-ok" in (out.stdout or ""):
         return True, "ok"
     detail = (out.stderr or out.stdout or "").strip()
-    if out.returncode in (132, -4):
+    if out.returncode in _ILLEGAL_INSTRUCTION_EXITS:
         return False, "illegal instruction (prebuilt wheel CPU backend incompatible)"
     return False, detail[-500:] if detail else f"exit {out.returncode}"
 
 
 _ILLEGAL_INSTRUCTION = "illegal instruction"
+# A process killed by an instruction its processor lacks: SIGILL on Linux and macOS (132 from a shell,
+# -4 from Python), STATUS_ILLEGAL_INSTRUCTION on Windows (0xC000001D, unsigned or signed).
+_ILLEGAL_INSTRUCTION_EXITS = (132, -4, 0xC000001D, 0xC000001D - (1 << 32))
+
+# Why the engine's native library would not start, by what loading it reported. Each is a different
+# remedy, and only the first is the processor's: a file Windows refused (Smart App Control or an
+# Application Control policy: the 455x/458x "system integrity" errors; a group policy, 1260; Defender,
+# 225), a library missing beside it or on the system, a build for another kind of machine.
+_BLOCKED = re.compile(r"WinError (?:45[5-8]\d|1260|225)\b|application control policy|blocked by group policy|"
+                      r"contains a virus", re.I)
+_MISSING = re.compile(r"WinError 126\b|specified module could not be found|cannot open shared object file|"
+                      r"library not loaded|image not found", re.I)
+_OTHER_MACHINE = re.compile(r"WinError 193\b|not a valid win32 application|wrong elf class|"
+                            r"incompatible architecture|have 'x86_64', need 'arm64|have 'arm64', need 'x86_64", re.I)
+
+
+def runtime_failure(detail: str) -> str:
+    """Why the engine's library did not start: 'cpu', 'blocked', 'missing', 'machine' or 'other'."""
+    said = str(detail or "")
+    if _ILLEGAL_INSTRUCTION in said.lower():
+        return "cpu"
+    for kind, pattern in (("blocked", _BLOCKED), ("missing", _MISSING), ("machine", _OTHER_MACHINE)):
+        if pattern.search(said):
+            return kind
+    return "other"
+
+
+def runtime_failure_notice(detail: str) -> Tuple[str, str]:
+    """(title, text) telling the user why the engine's library did not start and what each remedy is. The
+    text quotes what was reported; ELI opens either way, without a model."""
+    kind = runtime_failure(detail)
+    said = str(detail or "").strip()
+    after = "ELI will open, but it cannot load a model until "
+    if kind == "blocked":
+        return ("Windows blocked ELI's inference engine",
+                f"Windows did not let ELI load its inference library:\n\n{said}\n\n"
+                "Smart App Control, or an Application Control policy set by whoever manages this PC, lets only "
+                "files Windows already trusts run, and it does not trust this one yet. "
+                f"{after}Windows allows it.\n\n"
+                "On your own PC, Smart App Control is in Windows Security > App & browser control > Smart App "
+                "Control (read Windows' note there before switching it off: on some versions it can only be "
+                "switched on again by resetting Windows). On a PC your organisation manages, ask its "
+                "administrator to allow ELI. Or run ELI in server mode against another machine on your network.")
+    if kind == "missing":
+        return ("A library ELI's inference engine needs is missing",
+                f"ELI's inference library could not find a library it needs:\n\n{said}\n\n"
+                f"{after}it is there. Reinstalling ELI puts back the libraries it ships with.")
+    if kind == "machine":
+        return ("This copy of ELI was built for a different kind of computer",
+                f"ELI's inference library is not for this processor or system:\n\n{said}\n\n"
+                f"{after}the download for this computer is installed (x64 or ARM64).")
+    if kind == "cpu":
+        return ("This processor is not supported by the bundled runtime",
+                f"ELI's inference engine could not start on this CPU:\n\n{said}\n\n"
+                "The bundled build needs instructions this processor does not have. "
+                f"{after}a compatible runtime is installed.\n\n"
+                "Install from source on this machine (install.sh / install.ps1 build a runtime tuned to this "
+                "CPU), or run ELI in server mode against another machine on your network.")
+    return ("ELI's inference engine could not start",
+            f"ELI's inference library did not start:\n\n{said}\n\n"
+            f"{after}this is resolved. The same error is in ELI's log.")
+_memo: dict = {}
+
+
 _memo: dict = {}
 
 
@@ -207,9 +272,14 @@ def preflight_runtime() -> Optional[str]:
         log.debug("llama runtime smoke cache unreadable", exc_info=True)
 
     ok, detail = runtime_smoke_test()
+    kind = "" if ok else runtime_failure(detail)
+    if kind in ("blocked", "missing", "machine"):
+        # Said, not kept: allowing the file or putting the library back ends it with nothing else changed.
+        title, text = runtime_failure_notice(detail)
+        return f"{title}. {text}"
     if ok:
         message = None
-    elif _ILLEGAL_INSTRUCTION in (detail or "").lower():
+    elif kind == "cpu":
         message = (
             "This CPU is missing an instruction the bundled llama.cpp runtime needs "
             "(it crashed with 'illegal instruction'), so a model cannot be loaded with "
