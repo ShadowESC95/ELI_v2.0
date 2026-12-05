@@ -189,9 +189,14 @@ Unsigned builds work but trip OS trust prompts:
   with an **RSA** certificate from a provider Windows trusts (it does not count ECC signatures or
   self-signed certificates): Azure Artifact Signing (individual developers in the US or Canada,
   organisations in the regions Microsoft lists) or an OV code-signing certificate from a CA, whose key
-  is kept on a hardware token or a cloud HSM.
-* **macOS**: the .app is ad-hoc signed only; Gatekeeper requires
-  right-click → Open on first launch. Proper distribution needs an Apple
+  is kept on a hardware token or a cloud HSM. **v2 is set up for SignPath's open-source programme**
+  (certificate by SignPath Foundation): `release.yml` signs the bundle's program files before the
+  portable zip and the installer are made, then the installer, and `gpu-packs.yml` the Windows packs'
+  libraries, once the project is accepted and `SIGNPATH_API_TOKEN` is set; until then every signing step
+  is skipped. The policy and the owner's steps are in `docs/CODE_SIGNING.md`.
+* **macOS**: the .app is ad-hoc signed only; Gatekeeper stops it the first time, and from macOS 15 a
+  right-click → Open no longer lets it through: System Settings → Privacy & Security → Open Anyway (the
+  dmg carries "Read me first - opening ELI.txt" saying so). Proper distribution needs an Apple
   Developer ID Application certificate + `codesign --options runtime`, then
   `xcrun notarytool submit … --wait` and `xcrun stapler staple` on the dmg.
 * **Linux**: no signing required; verify via `SHA256SUMS.txt`.

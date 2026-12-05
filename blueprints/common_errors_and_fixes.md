@@ -217,6 +217,12 @@ binaries are not signed with a certificate Windows trusts.
 `runtime_failure`): Windows blocking the file, a missing library, a build for another kind of computer, a
 processor without an instruction, or anything else, quoted. ELI opens without the engine and a model load
 says why; a blocked verdict is never cached, and the library is not tried again in the same process.
+Windows' own "Bad Image" box no longer opens for each refused load (the loader reports the refusal to ELI
+instead), the notice says "Smart App Control is on on this PC" when Windows records it so, the GPU pack is
+not offered while it is on (its libraries would be refused the same way), a pack Windows refused is not
+called "fully functional on the CPU", and Setup says before it installs that Smart App Control is on.
+**The lasting fix** is code signing: v2's Windows builds are signed through SignPath's open-source
+programme once it is set up (`docs/CODE_SIGNING.md`).
 **What to do on that PC:** on your own PC, Smart App Control is in *Windows Security > App & browser
 control > Smart App Control* (on some versions it can only be switched on again by resetting Windows); on a
 managed PC, ask its administrator to allow ELI; or run ELI in server mode against another computer.

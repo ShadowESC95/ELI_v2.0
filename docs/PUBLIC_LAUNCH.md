@@ -46,7 +46,8 @@ browsers.
 ## Easiest install — macOS (Apple Silicon)
 
 1. Download `ELI_v2-2.5.43-macos-arm64.dmg`
-2. Drag to Applications → right-click → Open (unsigned)
+2. Drag to Applications and open it; macOS says it cannot verify ELI (not notarized): click Done, then
+   System Settings → Privacy & Security → Open Anyway
 3. Grant mic access when prompted; AirPods work when set as system input
 
 ## Hacker News / Reddit one-liner
