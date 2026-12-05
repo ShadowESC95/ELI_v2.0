@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "windows-bundle": the frozen app (dist/ELI, uploaded as one zip by
+     release.yml). Every program file in it is Authenticode-signed, as Smart App Control needs: ELI's own
+     executables and libraries and those of the packages it carries. Paste into the project's artifact
+     configuration of this name (docs/CODE_SIGNING.md); SignPath checks it when it is saved. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file-set>
+      <include path="**/*.exe" max-matches="unbounded" />
+      <include path="**/*.dll" max-matches="unbounded" />
+      <include path="**/*.pyd" min-matches="0" max-matches="unbounded" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

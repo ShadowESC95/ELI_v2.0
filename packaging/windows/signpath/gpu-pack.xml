@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "gpu-pack": one Windows GPU pack wheel (gpu-packs.yml uploads it as a
+     zip). Its libraries are signed inside the wheel; ELI unpacks a pack itself, so the wheel's RECORD hashes
+     are not checked. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <zip-file path="*.whl">
+      <pe-file-set>
+        <include path="**/*.dll" max-matches="unbounded" />
+        <for-each>
+          <authenticode-sign />
+        </for-each>
+      </pe-file-set>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>

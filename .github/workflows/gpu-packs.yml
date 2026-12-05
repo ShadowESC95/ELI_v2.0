@@ -30,6 +30,7 @@ on:
 
 permissions:
   contents: write
+  actions: read   # SignPath reads the uploaded build to sign it (docs/CODE_SIGNING.md)
 
 # one at a time: a second run plans after the first has published, so it never builds the same pack twice
 concurrency:
@@ -38,6 +39,8 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.12"   # must match the frozen app's interpreter (release.yml)
+  # set once the project is accepted for code signing (docs/CODE_SIGNING.md); without it packs are unsigned
+  SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
 
 jobs:
   plan:
@@ -146,6 +149,37 @@ jobs:
           print("vulkan backend in wheel:", hits or "NONE")
           sys.exit(0 if hits else 1)
           EOF
+
+      # A Windows pack is libraries Smart App Control checks like the app's own: signed through SignPath when
+      # the project has it (docs/CODE_SIGNING.md, packaging/windows/signpath/gpu-pack.xml), else as before.
+      - name: Upload the Windows pack for signing
+        id: unsigned-pack
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulkan-pack-unsigned
+          path: wheelhouse/vulkan-*.whl
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Sign the Windows pack's libraries (SignPath)
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: gpu-pack
+          github-artifact-id: ${{ steps.unsigned-pack.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: wheelhouse-signed
+
+      - name: The signed pack replaces the unsigned one
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
+        shell: bash
+        run: mv -f wheelhouse-signed/vulkan-*.whl wheelhouse/ && rm -rf wheelhouse-signed
 
       - name: Publish to the gpu-packs pre-release
         id: publish
@@ -310,6 +344,37 @@ jobs:
           # cuda- prefix; publishing it would silently disable acceleration.
           sys.exit(0 if hits else 1)
           EOF
+
+      # A Windows pack is libraries Smart App Control checks like the app's own: signed through SignPath when
+      # the project has it (docs/CODE_SIGNING.md, packaging/windows/signpath/gpu-pack.xml), else as before.
+      - name: Upload the Windows pack for signing
+        id: unsigned-pack
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuda-pack-unsigned
+          path: wheelhouse/cuda-*.whl
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Sign the Windows pack's libraries (SignPath)
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: gpu-pack
+          github-artifact-id: ${{ steps.unsigned-pack.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: wheelhouse-signed
+
+      - name: The signed pack replaces the unsigned one
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
+        shell: bash
+        run: mv -f wheelhouse-signed/cuda-*.whl wheelhouse/ && rm -rf wheelhouse-signed
 
       - name: Publish to the gpu-packs pre-release
         id: publish

@@ -36,6 +36,7 @@ on:
 
 permissions:
   contents: write
+  actions: read   # SignPath reads the uploaded build to sign it (docs/CODE_SIGNING.md)
 
 concurrency:
   group: release-${{ github.ref }}
@@ -111,6 +112,10 @@ jobs:
       ELI_REQUIRE_VOICES: "1"
       ELI_REQUIRE_EMBEDDER: "1"
       GH_TOKEN: ${{ github.token }}
+      # Code signing through SignPath (free for open source, certificate by SignPath Foundation): set once
+      # the project is accepted (docs/CODE_SIGNING.md). Without it every signing step below is skipped and
+      # the release is built unsigned.
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     name: windows (exe + installer)
     needs: guard
     runs-on: windows-latest
@@ -179,6 +184,41 @@ jobs:
         shell: bash
         run: rm -rf build/ELI tts_piper
 
+      # Windows' Smart App Control runs a file it does not already know only when it is code-signed: every
+      # program file in the bundle (exe, dll, pyd) is signed before the portable zip and the installer are
+      # made from it (packaging/windows/signpath/windows-bundle.xml says which files).
+      - name: Upload the bundle for signing
+        id: unsigned-bundle
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: eli-windows-bundle-unsigned
+          path: dist/ELI
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Sign the bundle's program files (SignPath)
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: windows-bundle
+          github-artifact-id: ${{ steps.unsigned-bundle.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: dist/ELI-signed
+
+      - name: The signed bundle replaces the unsigned one, and starts
+        if: env.SIGNPATH_API_TOKEN != ''
+        shell: bash
+        run: |
+          test -f dist/ELI-signed/ELI.exe || { echo "::error::the signed bundle has no ELI.exe"; exit 1; }
+          rm -rf dist/ELI && mv dist/ELI-signed dist/ELI
+          ./dist/ELI/ELI.exe --selftest || { echo "::error::the signed bundle failed its selftest"; exit 1; }
+
       - name: Portable zip
         shell: bash
         run: |
@@ -208,6 +248,34 @@ jobs:
           if (-not (Test-Path $iscc)) { Write-Error "Inno Setup 6 (ISCC.exe) not found and choco install failed"; exit 1 }
           & $iscc packaging\windows\installer.iss /DMyAppVersion=${{ needs.guard.outputs.version }}
           if ($LASTEXITCODE -ne 0) { Write-Error "ISCC failed with exit code $LASTEXITCODE"; exit 1 }
+
+      - name: Upload the installer for signing
+        id: unsigned-installer
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: eli-windows-setup-unsigned
+          path: dist/ELI-Setup-${{ needs.guard.outputs.version }}.exe
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Sign the installer (SignPath)
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: windows-installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/setup-signed
+
+      - name: The signed installer replaces the unsigned one
+        if: env.SIGNPATH_API_TOKEN != ''
+        shell: bash
+        run: mv -f dist/setup-signed/ELI-Setup-*.exe dist/ && rm -rf dist/setup-signed
 
       - name: Run the installer the way a user does (silent, time-limited)
         shell: pwsh
