@@ -204,6 +204,25 @@ that CUDA is impossible.
 
 ---
 
+## Windows: "Windows blocked ELI's inference engine" (`WinError 4551`), or ELI did not open at all
+
+**Symptoms:** at start-up, `Failed to load shared library ... llama_cpp\lib\llama.dll` and
+`OSError: [WinError 4551] An Application Control policy has blocked this file`. Up to 2.5.42 the notice
+said *"This processor is not supported by the bundled runtime"*, and ELI then stopped with an unhandled
+exception (`gguf_inference.py` importing `llama_cpp`).
+**Cause:** Windows refused the file, not the processor: **Smart App Control**, or an **Application
+Control** policy set by whoever manages the PC, lets only files Windows already trusts run, and ELI's
+binaries are not signed with a certificate Windows trusts.
+**Fix (v2.5.43):** the notice names what stopped the engine (`eli/core/llama_cpu_compat.py`,
+`runtime_failure`): Windows blocking the file, a missing library, a build for another kind of computer, a
+processor without an instruction, or anything else, quoted. ELI opens without the engine and a model load
+says why; a blocked verdict is never cached, and the library is not tried again in the same process.
+**What to do on that PC:** on your own PC, Smart App Control is in *Windows Security > App & browser
+control > Smart App Control* (on some versions it can only be switched on again by resetting Windows); on a
+managed PC, ask its administrator to allow ELI; or run ELI in server mode against another computer.
+
+---
+
 ## Windows: two ELI windows after Setup.exe
 
 **Symptom:** Finish the installer and two GUI windows appear (or desktop has ELI + ELI Server).

@@ -90,7 +90,13 @@ path is hardware-adaptive. Files in `eli/cognition/` and `eli/core/`.
 - **CPU runtime preflight (`core/llama_cpu_compat.py`)**: before the first native load, a cached
   smoke test (once per llama.cpp build and CPU) checks the runtime starts on this CPU. Prebuilt
   wheels assume AVX-VNNI and SIGILL on older chips; the loader now reports that plainly instead of
-  crashing. Only a definitive illegal-instruction blocks a load. `ELI_CPU_PREFLIGHT=0` disables it.
+  crashing. Only a definitive verdict blocks a load: an illegal instruction (SIGILL, or Windows'
+  `0xC000001D`), cached; or, said and never cached, a file Windows refused (Smart App Control or an
+  Application Control policy, `WinError 4551`), a missing library, or a build for another kind of
+  computer (`runtime_failure`, with a notice per cause in `runtime_failure_notice`, which the packaged
+  app's start-up check shows too). `ELI_CPU_PREFLIGHT=0` disables it. When the library does not load
+  at all, ELI still opens: `gguf_inference` keeps the reason (`RUNTIME_ERROR`), a load says it, and
+  the load planner does not try the library again in that process.
 
 ## Hardware profiling (`core/hardware_profile.py`, about 3.3k lines)
 

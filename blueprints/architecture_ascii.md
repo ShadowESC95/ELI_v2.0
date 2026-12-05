@@ -14,7 +14,7 @@ pipeline/memory/gating close-ups). Every layer and box maps to a real path.
 ╔══════════════════════════════════════════════════════════════════════════════════╗
 ║                                ELI — FULL ARCHITECTURE                             ║
 ║                100% local  ·  offline-by-default  ·  model-agnostic                ║
-║               209,211 LOC · 451 files · desktop GUI + web app server               ║
+║               211,065 LOC · 451 files · desktop GUI + web app server               ║
 ╚══════════════════════════════════════════════════════════════════════════════════╝
 
 ┌─ PRESENTATION ────────────────────────────────────────────────────────────────────┐
@@ -134,7 +134,7 @@ pipeline/memory/gating close-ups). Every layer and box maps to a real path.
 ## C. Module tree (LOC · key files · role)
 
 ```
-eli/  (209,211 LOC, 451 files)  ·  api/server.py  (FastAPI web app + dashboard, 2.4k)
+eli/  (211,065 LOC, 451 files)  ·  api/server.py  (FastAPI web app + dashboard, 2.4k)
 │
 ├── __main__.py ················ entry dispatch (GUI | --headless | --mcp-server | --license)
 │

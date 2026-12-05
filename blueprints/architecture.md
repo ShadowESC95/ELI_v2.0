@@ -11,7 +11,7 @@ source tree on 2026-11-20; where something is only true at runtime it is marked 
 > ELI is a **local-first, offline-by-default, model-agnostic** cognitive runtime and
 > assistant GUI, and also a self-hosted web app (`api/server.py`, described in
 > `ELI_USER_MANUAL.md`). No cloud on the inference path, no hardcoded model.
-> **209,211 lines across 451 Python files in `eli/`**, plus `api/server.py` (2,400 lines).
+> **211,065 lines across 451 Python files in `eli/`**, plus `api/server.py` (2,400 lines).
 > 232 capabilities in `capability_manifest.json`, 193 of them routable and 208 in the
 > executor's supported list.
 
@@ -519,7 +519,7 @@ tts_piper/  Piper voice settings (.onnx.json); the voices themselves are fetched
 ## 20. Known seams and weak points
 
 1. **Large files.** `engine.py`, `executor_enhanced.py`, the main GUI file and the router
-   hold about a quarter of the code in `eli/` (55,371 of 209,211 lines). The executor is an
+   hold about a quarter of the code in `eli/` (55,371 of 211,065 lines). The executor is an
    action ladder with a high regression surface.
 2. **Internal state → spoken output.** The recurring failure class. The grounding gate and
    escalation defend it; they do not close it on the plain CHAT path.
@@ -558,15 +558,15 @@ tts_piper/  Piper voice settings (.onnx.json); the voices themselves are fetched
 
 | Module | Lines | Role |
 |---|---:|---|
-| `manager.py` | 660 | discovery, enable and disable, install and uninstall |
+| `manager.py` | 692 | discovery, enable and disable, install and uninstall |
 | `permissions.py` | 395 | capability vocabulary, consent decisions, grants, audit ledger |
-| `manifest.py` | 302 | manifest schema and static capability verification against source |
-| `integrity.py` | 291 | sha256 pinning, ed25519 signatures, operator-trusted publishers |
+| `manifest.py` | 301 | manifest schema and static capability verification against source |
+| `integrity.py` | 335 | sha256 pinning, ed25519 signatures, operator-trusted publishers |
 | `security_scan.py` | 547 | multi-engine malware scanner |
-| `marketplace.py` | 793 | federated registries, preview and install, licence keys |
+| `marketplace.py` | 878 | federated registries, preview and install, licence keys |
 | `sandbox.py` | 283 | audit-hook enforcement of each loaded plugin's declared capabilities |
 | `subprocess_sandbox.py` | 349 | bubblewrap / `unshare` containment for MCP server processes |
-| `mcp.py` | 481 | MCP server config, runtime preflight, handshake verification |
+| `mcp.py` | 483 | MCP server config, runtime preflight, handshake verification |
 
 `_plugins_dir()` resolves through `paths.plugins_dir()`, and `_plugin_search_dirs()` scans
 bundled built-ins and user installs, so a downloaded plugin is never written into a
@@ -576,7 +576,7 @@ read-only installation.
 
 | Module | Lines | Role |
 |---|---:|---|
-| `agent_spec.py` | 436 | `AgentSpec`: objective, prompt, triggers, success criteria, examples |
+| `agent_spec.py` | 380 | `AgentSpec`: objective, prompt, triggers, success criteria, examples |
 | `agent_trust.py` | 262 | path-keyed trust with provenance, scanning, revocation |
 
 `agent_bus.SpecAgent` runs a spec against the local model and scores the output against the

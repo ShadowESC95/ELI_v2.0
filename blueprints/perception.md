@@ -15,7 +15,7 @@ subsystem, and OS control. All local, no APIs, no third-party accounts.
 | `voice_profile.py` | ~410 | **prosody + labelled-emotion** (tone/question detection) |
 | `tts_router.py` | ~1.4k | Piper (a program, or its library in-process)/pyttsx3 router + `char:`/`clone:`/`natural:` voice resolution; `neural_fallback_state()` makes a neural→Piper fallback observable |
 | `voice_fx.py` | 252 | **voice styles** (calm / robotic / energetic / synthetic / refined) — base voice + ffmpeg effect chain; user preset store |
-| `tts_xtts.py` | 394 | **voice cloning** from a reference sample (Coqui XTTS-v2). Zero-shot: `add_clone()` only registers a reference clip, conditioning happens at synthesis. Not in the packaged app, whose engine is Piper (see `voice_cloning_pipeline.md`); a source install adds it with the `natural`/`clone` extra. When absent the voice still registers and synthesis falls back to Piper — **loudly**, not silently, which was a live fault |
+| `tts_xtts.py` | 395 | **voice cloning** from a reference sample (Coqui XTTS-v2). Zero-shot: `add_clone()` only registers a reference clip, conditioning happens at synthesis. Not in the packaged app, whose engine is Piper (see `voice_cloning_pipeline.md`); a source install adds it with the `natural`/`clone` extra. When absent the voice still registers and synthesis falls back to Piper — **loudly**, not silently, which was a live fault |
 | `vision.py` | ~710 | local vision-language models (any GGUF with its projector): hot-swap and co-resident glance |
 | `os_controller.py` | ~670 | screenshots, volume, keys, mouse, clipboard on each OS |
 | `screen_locator.py` | 497 | locate UI elements on screen (AT-SPI → local VL-ground → OCR) |
@@ -23,7 +23,7 @@ subsystem, and OS control. All local, no APIs, no third-party accounts.
 | `screen_analysis.py` | ~190 | depth modes, prior-screen memory, research-context prompts |
 | `ui_ground.py` | ~320 | local GGUF precision click + computer-use agent (no HTTP) |
 | `desktop_capabilities.py` | ~190 | cross-OS input/screenshot/locate probe; feeds the awareness briefing and SELF_TEST |
-| `gaze_engine.py` | 350 | webcam gaze/eye tracking daemon — see below |
+| `gaze_engine.py` | 384 | webcam gaze/eye tracking daemon — see below |
 | `log_rotation.py` | 224 | log housekeeping |
 | `analyze_pdfs/image/csv.py` | ~390 | file-type analysers |
 | `ambient_vision.py` | 239 | periodic screen glances (off by default) |

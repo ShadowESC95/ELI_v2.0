@@ -63,7 +63,7 @@ Proactive's sub-tabs are Suggestions, Summaries, Insights, Habits, Self-Improve 
 | `panels/settings.py` | 818 | the Advanced Settings dialog: Agents, Models, Cognition, Plugins, Marketplace, Self-Upgrade |
 | `widgets/ollama_model_selector.py` | 494 | optional Ollama model picker |
 | `panels/agent_wizard.py` | 415 | agent edit dialog + the `AgentSpec` authoring dialog |
-| `app.py` | 325 | launcher / entry `main()` / terminal model setup |
+| `app.py` | 375 | launcher / entry `main()` / terminal model setup |
 | `tabs/tasks_tab.py` | 307 | Tasks — background jobs and scheduled or overnight tasks |
 | `docks/operator_console_dock.py` | 303 | operator console dock |
 | `widgets/voice_downloader.py` | 282 | Piper voice library browser |

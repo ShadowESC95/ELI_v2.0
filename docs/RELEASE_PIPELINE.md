@@ -7,8 +7,8 @@ test suite against the real libraries, and attaches everything to the GitHub
 Release for that tag once all of it has passed.
 
 ```
-git tag v2.5.42
-git push origin v2.5.42
+git tag v2.5.43
+git push origin v2.5.43
 ```
 
 produces on the Release page:
@@ -45,7 +45,7 @@ The bundles and the packs are built from one llama-cpp-python source,
 version in `packaging/llama_cpp_constraints.txt`. To change it, change those two
 files, run the `gpu-packs` workflow, and tag once the packs are published. An app
 only takes a pack of its own version, so apps already installed keep the packs
-they have and the old assets stay on the release. At v2.5.42 that version is
+they have and the old assets stay on the release. At v2.5.43 that version is
 0.3.36.1. Installs from source (`install.sh`, `install.ps1`) still take upstream's
 release from PyPI, 0.3.35 or newer.
 
@@ -181,11 +181,15 @@ bash packaging/linux/build-appimage-pyinstaller.sh              # Linux AppImage
 
 Unsigned builds work but trip OS trust prompts:
 
-* **Windows**: SmartScreen shows "unknown publisher". To sign: buy an
-  OV/EV code-signing certificate, then `signtool sign /fd SHA256 /a
-  dist\ELI\ELI.exe` before ISCC and the produced `ELI-Setup-*.exe` after
-  (store the cert as a GitHub secret and add a signing step to
-  `release.yml`).
+* **Windows**: SmartScreen shows "unknown publisher", and **Smart App Control** (or an organisation's
+  Application Control policy) refuses unsigned files outright: a tester's PC refused
+  `llama_cpp\lib\llama.dll` with `WinError 4551`, so no model could load. Smart App Control checks every
+  file a process loads, so signing has to cover **every unsigned PE in the bundle** (`ELI.exe`, each
+  `.dll` and `.pyd` under `dist\ELI\`, the GPU packs' libraries), then the produced `ELI-Setup-*.exe`,
+  with an **RSA** certificate from a provider Windows trusts (it does not count ECC signatures or
+  self-signed certificates): Azure Artifact Signing (individual developers in the US or Canada,
+  organisations in the regions Microsoft lists) or an OV code-signing certificate from a CA, whose key
+  is kept on a hardware token or a cloud HSM.
 * **macOS**: the .app is ad-hoc signed only; Gatekeeper requires
   right-click → Open on first launch. Proper distribution needs an Apple
   Developer ID Application certificate + `codesign --options runtime`, then
