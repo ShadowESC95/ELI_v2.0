@@ -23,6 +23,8 @@
 #define MyServerExeName "ELI-Server.exe"
 #define MyAppPublisher "ShadowESC95"
 #define MyAppURL "https://github.com/ShadowESC95/ELI_v2.0"
+; the website, linked from every page of the wizard and from Windows' list of installed programs
+#define MyWebsite "https://geteli.tech/eli-v2/"
 #define BundleDir "..\..\dist\ELI"
 
 #if !FileExists(BundleDir + "\" + MyAppExeName)
@@ -59,8 +61,9 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-AppPublisherURL={#MyAppURL}
+AppPublisherURL={#MyWebsite}
 AppSupportURL={#MyAppURL}
+AppUpdatesURL={#MyAppURL}/releases
 AppCopyright=Copyright (C) 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) <jaybridgeman0095@gmail.com>
 LicenseFile=LICENSE.txt
 DefaultDirName={localappdata}\Programs\ELI
@@ -118,6 +121,56 @@ Source: "{#VCRedist}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: VCRun
 
 var
   VCRuntimeRestart: Boolean;
+  SmartAppControlPage: TOutputMsgWizardPage;
+
+{ Smart App Control as Windows records it: 0 off, 1 on, 2 evaluating. When it is on, Windows runs a program
+  only when it already trusts it or the program is code-signed. }
+function SmartAppControlOn: Boolean;
+var
+  State: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKLM64, 'SYSTEM\CurrentControlSet\Control\CI\Policy',
+    'VerifiedAndReputablePolicyState', State) and (State = 1);
+end;
+
+procedure WebsiteClick(Sender: TObject);
+var
+  ErrorCode: Integer;
+begin
+  ShellExec('open', '{#MyWebsite}', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+end;
+
+procedure InitializeWizard;
+var
+  Link: TNewStaticText;
+begin
+  { the website, at the foot of every page }
+  Link := TNewStaticText.Create(WizardForm);
+  Link.Parent := WizardForm;
+  Link.Caption := '{#MyWebsite}';
+  Link.Cursor := crHand;
+  Link.Font.Style := Link.Font.Style + [fsUnderline];
+  Link.Font.Color := clHotLight;
+  Link.OnClick := @WebsiteClick;
+  Link.Left := ScaleX(16);
+  Link.Top := WizardForm.CancelButton.Top + (WizardForm.CancelButton.Height - Link.Height) div 2;
+  Link.Anchors := [akLeft, akBottom];
+
+  SmartAppControlPage := CreateOutputMsgPage(wpWelcome, 'Smart App Control is on',
+    'Windows may refuse to run ELI on this PC.',
+    'Smart App Control lets a program run only when Windows already trusts it or the program is ' +
+    'code-signed, and Windows may not trust this build of ELI yet. It may refuse ELI''s programs and its ' +
+    'inference engine; ELI says so when it opens.' + #13#10#13#10 +
+    'If it does, Smart App Control has to be off for ELI to run here: Windows Security > App & browser ' +
+    'control > Smart App Control. Read Windows'' note there before you switch it: on some versions of ' +
+    'Windows it can only be switched on again by resetting Windows.' + #13#10#13#10 +
+    'Click Next to install anyway, or Cancel to stop.');
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (SmartAppControlPage <> nil) and (PageID = SmartAppControlPage.ID) and not SmartAppControlOn;
+end;
 
 { True unless the x64 Visual C++ 14 runtime is registered at the bundled version or newer.
   /VCRUNTIME=force on Setup's command line runs it regardless (CI uses it to exercise this path). }

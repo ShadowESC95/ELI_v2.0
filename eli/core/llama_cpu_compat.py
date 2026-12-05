@@ -176,6 +176,38 @@ _MISSING = re.compile(r"WinError 126\b|specified module could not be found|canno
 _OTHER_MACHINE = re.compile(r"WinError 193\b|not a valid win32 application|wrong elf class|"
                             r"incompatible architecture|have 'x86_64', need 'arm64|have 'arm64', need 'x86_64", re.I)
 
+# Smart App Control's state, as Windows records it (0 off, 1 on, 2 evaluating).
+_SAC_STATES = {0: "off", 1: "on", 2: "evaluation"}
+
+
+def smart_app_control() -> str:
+    """'on', 'evaluation' or 'off' as Windows records Smart App Control; '' off Windows or when unreadable.
+    When it is on, Windows runs only files it already trusts or that are code-signed."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\CI\Policy") as key:
+            value, _ = winreg.QueryValueEx(key, "VerifiedAndReputablePolicyState")
+        return _SAC_STATES.get(int(value), "")
+    except Exception:
+        log.debug("llama_cpu_compat: Smart App Control's state is not readable", exc_info=True)
+        return ""
+
+
+def quiet_loader_errors() -> None:
+    """Windows shows its own "Bad Image" box for every library it refuses to load, one per attempt, over
+    ELI's own notice of the same thing. Loading failures are reported to the caller instead, in this process
+    and the ones it starts (they inherit the mode); a crash is still reported by Windows."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        k32.SetErrorMode(k32.GetErrorMode() | 0x0001 | 0x8000)  # SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX
+    except Exception:
+        log.debug("llama_cpu_compat: the loader's error mode could not be set", exc_info=True)
+
 
 def runtime_failure(detail: str) -> str:
     """Why the engine's library did not start: 'cpu', 'blocked', 'missing', 'machine' or 'other'."""
@@ -195,11 +227,14 @@ def runtime_failure_notice(detail: str) -> Tuple[str, str]:
     said = str(detail or "").strip()
     after = "ELI will open, but it cannot load a model until "
     if kind == "blocked":
+        who = ("Smart App Control is on on this PC: it lets a program run only when Windows already trusts it or "
+               "it is code-signed, and this build's files are not code-signed. "
+               if smart_app_control() == "on" else
+               "Smart App Control, or an Application Control policy set by whoever manages this PC, lets only "
+               "files Windows already trusts run, and it does not trust this one yet. ")
         return ("Windows blocked ELI's inference engine",
                 f"Windows did not let ELI load its inference library:\n\n{said}\n\n"
-                "Smart App Control, or an Application Control policy set by whoever manages this PC, lets only "
-                "files Windows already trusts run, and it does not trust this one yet. "
-                f"{after}Windows allows it.\n\n"
+                f"{who}{after}Windows allows it.\n\n"
                 "On your own PC, Smart App Control is in Windows Security > App & browser control > Smart App "
                 "Control (read Windows' note there before switching it off: on some versions it can only be "
                 "switched on again by resetting Windows). On a PC your organisation manages, ask its "

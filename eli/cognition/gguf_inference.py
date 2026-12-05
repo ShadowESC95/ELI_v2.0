@@ -85,6 +85,11 @@ from typing import Optional, Dict, Any, Generator, Union
 # an Application Control policy), a library beside it is missing, or it was built for another processor.
 # ELI still opens; no model loads, and a load says why (core/llama_cpu_compat.runtime_failure_notice).
 try:
+    from eli.core.llama_cpu_compat import quiet_loader_errors
+    quiet_loader_errors()
+except Exception:
+    _SWLOG.debug("the loader's error mode was left as it was", exc_info=True)
+try:
     from llama_cpp import Llama, LlamaGrammar
     RUNTIME_ERROR = ""
 except Exception as _runtime_err:

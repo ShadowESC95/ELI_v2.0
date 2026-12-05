@@ -97,6 +97,16 @@ def _fail(msg: str) -> int:
     return 1
 
 
+def _windows_refused(detail: str) -> str:
+    """The loader's line saying Windows refused a file (Smart App Control, an Application Control policy),
+    or '' when it did not."""
+    try:
+        from eli.core.llama_cpu_compat import runtime_failure
+    except Exception:
+        return ""
+    return next((ln.strip() for ln in str(detail or "").splitlines() if runtime_failure(ln) == "blocked"), "")
+
+
 def last_failure() -> str:
     """The most recent recorded ERROR line, for the GUI to show the user."""
     p = _log_path()
@@ -732,11 +742,15 @@ def _activate_staged_gpu_pack(
     if not ok:
         shutil.rmtree(dest, ignore_errors=True)
         _no_offload = "gpu-pack-verify-no-offload" in (detail or "")
+        refused = _windows_refused(detail)
         return _fail(
             ("the GPU build loaded but reports NO GPU offload on this machine — "
              "removed it rather than letting it shadow the bundled CPU runtime. "
              "ELI stays on CPU (fully functional)."
              if _no_offload else
+             # on the first line, which is what the window shows (last_failure)
+             f"Windows refused to load the GPU build ({refused}) — removed it."
+             if refused else
              "the GPU build failed to load on this machine — removed it; "
              "ELI stays on CPU (fully functional).")
             + f"\nLoader said: {detail}"

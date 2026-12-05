@@ -183,3 +183,58 @@ def test_eli_opens_when_the_engines_library_will_not_load(tmp_path):
                          timeout=300)
     assert out.returncode == 0, out.stderr[-2000:]
     assert "SAID Windows blocked ELI's inference engine" in out.stdout
+
+
+def test_smart_app_control_is_named_when_windows_records_it_on(monkeypatch):
+    """Windows records Smart App Control's state; when it is on, the notice says that is what refused the
+    engine rather than leaving the person to guess between it and a policy someone else set."""
+    import sys
+    import types
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    class _Key:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    for value, state in ((1, "on"), (2, "evaluation"), (0, "off")):
+        reg = types.SimpleNamespace(HKEY_LOCAL_MACHINE=0, OpenKey=lambda *a: _Key(),
+                                    QueryValueEx=lambda key, name, v=value: (v, 4))
+        monkeypatch.setitem(sys.modules, "winreg", reg)
+        assert lcc.smart_app_control() == state
+    monkeypatch.setattr(lcc, "smart_app_control", lambda: "on")
+    assert "Smart App Control is on on this PC" in lcc.runtime_failure_notice(_BLOCKED_BY_WINDOWS)[1]
+    monkeypatch.setattr(lcc, "smart_app_control", lambda: "")
+    assert "or an Application Control policy" in lcc.runtime_failure_notice(_BLOCKED_BY_WINDOWS)[1]
+
+
+def test_windows_refusals_are_not_also_shown_as_bad_image_boxes(monkeypatch):
+    """Windows put up a "Bad Image" box for every attempt to load a library it refused, over ELI's own notice;
+    the loader is told to report it to ELI instead, keeping the flags already set."""
+    import sys
+    import types
+    calls = []
+    k32 = types.SimpleNamespace(GetErrorMode=lambda: 0x0002, SetErrorMode=lambda mode: calls.append(mode))
+    monkeypatch.setattr(sys, "platform", "win32")
+    import ctypes
+    monkeypatch.setattr(ctypes, "windll", types.SimpleNamespace(kernel32=k32), raising=False)
+    lcc.quiet_loader_errors()
+    assert calls == [0x0002 | 0x0001 | 0x8000]
+
+
+def test_a_gpu_pack_windows_refused_is_not_called_fully_functional_on_the_processor():
+    """The pack's refusal was shown as "ELI stays on CPU (fully functional)" on a PC that refused the processor
+    build too. The first line, which the window shows, says Windows refused it."""
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "packaging" / "pyinstaller" / "eli_gpu_pack.py"
+    spec = importlib.util.spec_from_file_location("_gp_for_test", path)
+    gp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gp)
+    said = gp._windows_refused("Traceback ...\n" + _BLOCKED_BY_WINDOWS + "\nmore")
+    assert "WinError 4551" in said
+    assert gp._windows_refused("ggml_cuda_init: no device") == ""
+    entry = (path.parent / "eli_entry.py").read_text(encoding="utf-8")
+    assert 'runtime_failure(reason) == "blocked"' in entry and 'smart_app_control() == "on"' in entry

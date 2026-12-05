@@ -64,6 +64,14 @@ try:
 except Exception as _host_env_exc:
     print(f"[ELI] host environment for child programs not installed: {_host_env_exc}", file=sys.stderr)
 
+# A library Windows refuses is reported to ELI, which says why, not by a "Bad Image" box per attempt; before
+# -c/-m, so the probes ELI starts are covered.
+try:
+    from eli.core.llama_cpu_compat import quiet_loader_errors as _quiet_loader_errors
+    _quiet_loader_errors()
+except Exception as _loader_exc:
+    print(f"[ELI] loader error mode left as it was: {_loader_exc}", file=sys.stderr)
+
 # Interpreter switches a helper may put first, as `python` takes them (-I, -u, -B, -X utf8, ...). In a
 # frozen app only -u changes anything; -I and -P also keep the script's folder off sys.path.
 _PY_SWITCHES = re.compile(r"-[IuBEsSOqbdvxRP]+")
@@ -970,6 +978,12 @@ def _first_run_gpu_offer() -> None:
                      f"(llama.cpp {old} → {_gp.bundled_runtime_version()})…")
         else:
             from eli.core.hardware_profile import detect_hardware, integrated_gpu_label
+            from eli.core.llama_cpu_compat import smart_app_control
+            if smart_app_control() == "on":
+                # Windows refuses a library it does not already trust unless it is code-signed, and the pack's
+                # are not: no download that cannot be used. Offered again once it is off; no choice recorded.
+                print("[gpu-pack] Smart App Control is on; the GPU pack is not offered")
+                return
             hp = detect_hardware()
             runtime.mkdir(parents=True, exist_ok=True)
             backend = _gp.pack_backend_for(hp)
@@ -1037,13 +1051,20 @@ def _first_run_gpu_offer() -> None:
                 if vulkan
                 else "ELI --install-gpu-pack --force"
             )
-            body = (
-                "ELI could not update the GPU pack for this version and runs on CPU for now "
-                f"(fully functional). It tries again at the next start, or now with: {retry}"
-                if old else
-                "ELI could not install a GPU acceleration pack for this machine "
-                f"and will run on CPU (fully functional). Retry with: {retry}"
-            )
+            from eli.core.llama_cpu_compat import runtime_failure
+            if runtime_failure(reason) == "blocked":
+                # Not "fully functional on the processor": that build is ELI's own too, and Windows may refuse
+                # it the same way; the check that follows says so if it does.
+                body = ("Windows did not let the GPU acceleration pack load. ELI runs on its processor build if "
+                        f"Windows allows that one; if not, the next notice says what to do. Retry with: {retry}")
+            else:
+                body = (
+                    "ELI could not update the GPU pack for this version and runs on CPU for now "
+                    f"(fully functional). It tries again at the next start, or now with: {retry}"
+                    if old else
+                    "ELI could not install a GPU acceleration pack for this machine "
+                    f"and will run on CPU (fully functional). Retry with: {retry}"
+                )
             if reason:
                 body += f"\n\nReason: {reason}"
             if log_path:
