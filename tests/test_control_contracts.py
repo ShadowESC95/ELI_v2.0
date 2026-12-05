@@ -150,3 +150,14 @@ def test_a_diagnostic_is_told_in_words_unless_the_raw_trace_is_asked_for():
         assert asks_for_raw(wanted), wanted
     for not_wanted in ("why was that so difficult?", "what went wrong there", "are all my searches going to be like this?"):
         assert not asks_for_raw(not_wanted), not_wanted
+    # "never send me a raw data diagnostic or dump unless i specifically mention that i want the raw logs/data
+    # dump": the runtime report reached the person whole when they asked why replies were slow
+    for wanted in ("give me the raw data", "i want the data dump", "show me the raw logs", "full report please"):
+        assert asks_for_raw(wanted), wanted
+    assert not asks_for_raw("why exactly is your response time up to 2 minutes now?")
+    import inspect
+    from eli.kernel import engine
+    from eli.runtime.deterministic_introspection import DIAGNOSTIC_ACTIONS
+    assert {"EXPLAIN_COGNITION_RUNTIME", "EXPLAIN_LAST_RESPONSE", "RUNTIME_STATUS"} <= DIAGNOSTIC_ACTIONS
+    assert "_action_upper in DIAGNOSTIC_ACTIONS" in inspect.getsource(engine), \
+        "every diagnostic of ELI's own is told in words, not only the two above"

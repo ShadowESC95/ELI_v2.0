@@ -13807,10 +13807,14 @@ Answer:"""
                         # Non-quick may synthesise on a compact evidence-only context to avoid prompt overflow, except
                         # the verbatim-always introspection family. The gpu_layers/batch/n_ctx diagnostic subset no
                         # longer forces the raw dump, since quote-exact-from-evidence guards those numbers.
-                        # A diagnostic of ELI's own behaviour is told in words in every mode: in Quick its raw
-                        # packet (JSON) and routing trace reached the person as the answer.
+                        # A diagnostic of ELI's own behaviour (runtime/deterministic_introspection's family) is
+                        # told in words in every mode, unless the person asks for the raw data: in Quick its raw
+                        # packet, routing trace and runtime figures reached the person as the answer ("why is your
+                        # reply slow?" got the runtime report's every number).
                         from eli.runtime.control_contracts import EXPLAINED_IN_WORDS, asks_for_raw
-                        _explain_in_words = _action_upper in EXPLAINED_IN_WORDS and not asks_for_raw(user_input)
+                        from eli.runtime.deterministic_introspection import DIAGNOSTIC_ACTIONS
+                        _explain_in_words = (_action_upper in EXPLAINED_IN_WORDS or _action_upper in DIAGNOSTIC_ACTIONS) \
+                            and not asks_for_raw(user_input)
                         _bypass_persona = bool(
                             kwargs.get("bypass_persona")
                             or intent.get("bypass_persona")
