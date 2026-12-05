@@ -118,3 +118,14 @@ def test_windows_record_of_the_crash_names_the_module_and_what_its_code_means():
     said = L.describe_session_end({"started": None, "fault": [], "native": [], "windows": got})
     assert said.startswith("ELI's last session ended without closing.")
     assert "Windows recorded a crash in ggml-cpu.dll (exception 0xc000001d: the processor met an instruction" in said
+
+
+def test_a_crash_record_not_written_yet_is_not_a_failure(tmp_path, caplog):
+    """The first start of an install has no crash record yet; checking its size printed a traceback to the
+    console ("crash record not started afresh", FileNotFoundError) on every such start."""
+    import logging
+    from eli.utils import log as eli_log
+    with caplog.at_level(logging.DEBUG):
+        eli_log._start_fresh_if_full(tmp_path / "eli-crash.log")
+    assert "not started afresh" not in caplog.text
+    assert not (tmp_path / "eli-crash.log").exists()

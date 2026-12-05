@@ -117,7 +117,13 @@ def _start_fresh_if_full(path) -> None:
     (the previous one kept once beside it)."""
     import shutil
     try:
-        if path.stat().st_size > shutil.disk_usage(str(path.parent)).free * _LOG_SHARE_OF_FREE_DISK:
+        size = path.stat().st_size
+    except FileNotFoundError:
+        return                           # nothing recorded yet: it starts with the first line written
+    except OSError:
+        size = 0
+    try:
+        if size > shutil.disk_usage(str(path.parent)).free * _LOG_SHARE_OF_FREE_DISK:
             os.replace(path, path.with_name(path.name + ".1"))
     except OSError:
         logging.getLogger(__name__).debug("crash record not started afresh", exc_info=True)
