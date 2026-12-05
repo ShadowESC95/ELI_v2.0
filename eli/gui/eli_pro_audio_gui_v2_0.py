@@ -12179,6 +12179,13 @@ class EliMainWindow(QMainWindow):
             return
         self.status_label.setText(message)
 
+    @staticmethod
+    def _new_plain_block(cursor) -> None:
+        """A new paragraph in no list: after a reply whose Markdown laid out a list the cursor stands in its
+        last item, and a plain insertBlock() continued the list, so every later message and blank line was
+        a bullet."""
+        cursor.insertBlock(QTextBlockFormat(), QTextCharFormat())
+
     def _append_chat_response(self, text: str):
         """Handle streamed tokens and complete responses (always on GUI thread)."""
         _ELI_HEADER_COLOR = "#88c0d0"   # nordic blue for ELI's name
@@ -12190,13 +12197,13 @@ class EliMainWindow(QMainWindow):
             ts = datetime.now().strftime("%H:%M:%S")
             cursor = self.chat_display.textCursor()
             cursor.movePosition(cursor.MoveOperation.End)
-            cursor.insertBlock()
+            self._new_plain_block(cursor)
             header_fmt = QTextCharFormat()
             header_fmt.setFontWeight(QFont.Weight.Bold)
             header_fmt.setForeground(QColor(_ELI_HEADER_COLOR))
             cursor.setCharFormat(header_fmt)
             cursor.insertText(f"🤖 ELI [{ts}]:")
-            cursor.insertBlock()
+            self._new_plain_block(cursor)
             body_fmt = QTextCharFormat()
             body_fmt.setFontWeight(QFont.Weight.Normal)
             body_fmt.setForeground(QColor(_ELI_BODY_COLOR))
@@ -12211,7 +12218,7 @@ class EliMainWindow(QMainWindow):
             self._render_rich_reply(getattr(self, "_stream_body_start", None), _ELI_BODY_COLOR)
             cursor = self.chat_display.textCursor()
             cursor.movePosition(cursor.MoveOperation.End)
-            cursor.insertBlock()
+            self._new_plain_block(cursor)
             self.chat_display.setTextCursor(cursor)
             self.chat_display.ensureCursorVisible()
             return
@@ -12226,7 +12233,7 @@ class EliMainWindow(QMainWindow):
             stop_fmt.setForeground(QColor("#bf616a"))
             cursor.setCharFormat(stop_fmt)
             cursor.insertText("\n[Generation stopped.]")
-            cursor.insertBlock()
+            self._new_plain_block(cursor)
             self.chat_display.setTextCursor(cursor)
             self.chat_display.ensureCursorVisible()
             return
@@ -12274,13 +12281,13 @@ class EliMainWindow(QMainWindow):
         ts = datetime.now().strftime("%H:%M:%S")
         cursor = self.chat_display.textCursor()
         cursor.movePosition(cursor.MoveOperation.End)
-        cursor.insertBlock()
+        self._new_plain_block(cursor)
         header_fmt = QTextCharFormat()
         header_fmt.setFontWeight(QFont.Weight.Bold)
         header_fmt.setForeground(QColor(_ELI_HEADER_COLOR))
         cursor.setCharFormat(header_fmt)
         cursor.insertText(f"🤖 ELI [{ts}]:")
-        cursor.insertBlock()
+        self._new_plain_block(cursor)
         body_fmt = QTextCharFormat()
         body_fmt.setFontWeight(QFont.Weight.Normal)
         body_fmt.setForeground(QColor(_ELI_BODY_COLOR))
@@ -12290,7 +12297,7 @@ class EliMainWindow(QMainWindow):
         self._render_rich_reply(_start, _ELI_BODY_COLOR)
         cursor = self.chat_display.textCursor()
         cursor.movePosition(cursor.MoveOperation.End)
-        cursor.insertBlock()
+        self._new_plain_block(cursor)
         self.chat_display.setTextCursor(cursor)
         self.chat_display.ensureCursorVisible()
 

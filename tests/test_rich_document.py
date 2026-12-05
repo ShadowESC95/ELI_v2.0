@@ -147,3 +147,22 @@ def test_a_fraction_standing_in_a_displayed_formula_is_full_size():
 def test_items_the_model_indents_three_spaces_are_nested_not_run_together():
     body, _ = _html("1. **Scalar fields:**\n   - Horndeski class\n   - units listed\n2. **Action:**\n   - total")
     assert body.count("<ul>") == 2 and "<li>Horndeski class</li>" in body and "- units" not in body
+
+
+def test_a_reply_with_a_list_does_not_turn_what_follows_into_bullets():
+    """After a reply laid out as a list, every later message and blank line in the chat was a bullet: the
+    next paragraph was made inside the list's last item. A new paragraph after a reply is in no list."""
+    pytest.importorskip("PySide6")
+    from PySide6.QtGui import QTextCursor, QTextDocument
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from eli.gui.eli_pro_audio_gui_v2_0 import EliMainWindow
+    doc = QTextDocument()
+    cursor = QTextCursor(doc)
+    body, images = _html("Measured:\n\n- one\n- two\n")
+    rd.put_html(doc, f"<div>{body}</div>", images, cursor)
+    cursor.movePosition(QTextCursor.MoveOperation.End)
+    assert cursor.currentList() is not None, "the reply's list is where the cursor stands"
+    EliMainWindow._new_plain_block(cursor)
+    cursor.insertText("You: next message")
+    assert cursor.block().textList() is None and cursor.block().text() == "You: next message"
