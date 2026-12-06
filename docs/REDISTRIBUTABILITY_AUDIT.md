@@ -20,7 +20,7 @@
 | Crisis resources | **FIXED** | International options (988, 116 123, 112, findahelpline.com) |
 | Generated script DB path | **GONE** | v2.5.36 removed the pre-written scripts `generated_script_guard.py` used to return, the SQLite helper template among them; it now only validates and quarantines generated scripts |
 | Silent exceptions | **IMPROVED** | 646 → 163 (`tests/claims/test_no_silent_swallow.py`, ceiling 163) |
-| Licences of what ships | **DOCUMENTED** | ELI's code is Apache-2.0; bundles also carry LGPL, GPL and non-commercial third-party parts — see [Licences of what is redistributed](#licences-of-what-is-redistributed-v2536) |
+| Licences of what ships | **DOCUMENTED** | ELI's code is AGPL-3.0-only; bundles also carry LGPL, GPL and non-commercial third-party parts — see [Licences of what is redistributed](#licences-of-what-is-redistributed-v2536) |
 
 ---
 
@@ -81,16 +81,18 @@ These files exist on the dev machine but are **excluded from `git archive`** rel
 
 ## Licences of what is redistributed (v2.5.39)
 
-From v2.5.36 ELI's own code is **Apache-2.0** (`LICENSE`, `NOTICE`); v2.5.35 and
-earlier were PolyForm Noncommercial. Apache-2.0 lets anyone use, change and
-redistribute that code, commercially too, as long as the licence and `NOTICE` go
-with it and changed files say so. It does not relicense anything else in a
+From v2.5.43 ELI's own code is **AGPL-3.0-only** with the additional terms in `NOTICE`
+(`LICENSE`, `NOTICE`); v2.5.36 to v2.5.42 were Apache-2.0 and v2.5.35 and earlier PolyForm
+Noncommercial. The AGPL lets anyone use, change and redistribute that code, commercially too, as long
+as the source of what they convey (or let people use over a network) goes with it under the same
+licence, with the `NOTICE`, the author's attributions, changed versions marked and named as their
+own. It does not relicense anything else in a
 download. Each redistributed part keeps its own terms:
 
 | Part | Where it ships | Licence | What a redistributor has to do |
 |------|----------------|---------|--------------------------------|
-| ELI's own code | every artifact | Apache-2.0 | Keep `LICENSE` and `NOTICE`; mark changed files |
-| PySide6 / shiboken6 (Qt) | frozen builds | LGPL-3.0 | Loaded as separate shared libraries (dynamic linking), which the LGPL allows from Apache code; keep them replaceable and pass on the LGPL terms and the directions to their source: `LGPL_SOURCES.md` in each release's `ELI_v2-<version>-gpl-sources.tar.gz` names the PySide6 and Qt versions the builds carry and where each version's source is |
+| ELI's own code | every artifact | AGPL-3.0-only (+ `NOTICE` terms) | Offer the source under the same licence; keep `LICENSE` and `NOTICE`; mark changed versions and rename them |
+| PySide6 / shiboken6 (Qt) | frozen builds | LGPL-3.0 | Loaded as separate shared libraries (dynamic linking), which the LGPL allows from AGPL code; keep them replaceable and pass on the LGPL terms and the directions to their source: `LGPL_SOURCES.md` in each release's `ELI_v2-<version>-gpl-sources.tar.gz` names the PySide6 and Qt versions the builds carry and where each version's source is |
 | piper-tts 1.4 + espeak-ng | frozen builds | GPL-3.0-or-later | ELI imports it in-process. From v2.5.39 each release attaches `ELI_v2-<version>-gpl-sources.tar.gz`, the exact source of every GPL package the builds carry (`packaging/gpl_sources.py`); pass it on with any bundle you redistribute. On the FSF's reading the bundle as a whole is then under GPL-3.0's terms, which Apache-2.0 code permits |
 | MouseInfo, PyMsgBox, python3-Xlib (via PyAutoGUI) | frozen builds | GPLv3+ / GPLv3+ classifier with BSD text / GPLv2, per their metadata | As for piper-tts |
 | zeroconf, chardet, python-xlib | frozen builds | LGPL-2.1-or-later | Pass on the LGPL terms; `LGPL_SOURCES.md` (as above) gives each version's source on PyPI |

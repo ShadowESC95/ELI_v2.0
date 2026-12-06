@@ -4,7 +4,7 @@
 > Releases: https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.43  
 > Full guide: **`first time Installation/INSTALLATION_GUIDE.md`**
 
-**Version:** 2.5.36 · open source under the Apache License 2.0
+**Version:** 2.5.36 · open source under the GNU AGPL 3.0 (from v2.5.43)
 
 ## What the wizard installs (core)
 

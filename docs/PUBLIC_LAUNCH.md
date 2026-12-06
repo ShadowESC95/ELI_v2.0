@@ -1,7 +1,7 @@
 # ELI v2 — public launch copy-paste
 
-> **Current release: v2.5.43 (November 2026).** ELI v2 is now open source under the Apache
-> License 2.0 (v2.5.35 and earlier were PolyForm Noncommercial). Forgetting something now removes
+> **Current release: v2.5.43 (November 2026).** ELI v2 is open source under the GNU AGPL
+> 3.0 with the terms in NOTICE (v2.5.35 and earlier: PolyForm Noncommercial; v2.5.36 to v2.5.42: Apache-2.0). Forgetting something now removes
 > it from the vector index files and deletes the claims that rested only on it; long messages are
 > fitted to the loaded model's context instead of cut at 8,192 characters; the shell gate judges
 > every command in a line; the LAN server refuses tokenless access to names that are not this
@@ -11,7 +11,7 @@
 
 - **Repo:** https://github.com/ShadowESC95/ELI_v2.0
 - **Release v2.5.43:** https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.43
-- **License:** Apache-2.0 (open source; models and voices keep their own licences — see `models/MODEL_LICENSES.md`)
+- **License:** AGPL-3.0-only with the NOTICE's terms (open source; models and voices keep their own licences — see `models/MODEL_LICENSES.md`)
 
 ## Easiest install — Linux
 
@@ -52,7 +52,7 @@ browsers.
 
 ## Hacker News / Reddit one-liner
 
-> **ELI v2.5.43.** Open-source (Apache-2.0), local-first AI assistant (~209k lines of Python, 232 capabilities, GGUF, PySide6 GUI, offline-by-default). https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.43
+> **ELI v2.5.43.** Open-source (AGPL-3.0), local-first AI assistant (~209k lines of Python, 232 capabilities, GGUF, PySide6 GUI, offline-by-default). https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.43
 
 ## What to say it is
 

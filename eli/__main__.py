@@ -10,7 +10,7 @@ Flags:
   --mcp-config [--allow-control]
                    Print the mcpServers entry to paste into another app's config.
   --license, --licence
-                   Print the Apache-2.0 terms ELI ships under, then exit. Same
+                   Print the licence (AGPL-3.0 and its NOTICE) ELI ships under, then exit. Same
                    command in every download.
   --setup          Open the GUI with the model setup first.
   --help, -h       Print this, then exit.

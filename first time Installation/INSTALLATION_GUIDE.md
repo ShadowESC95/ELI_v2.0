@@ -5,7 +5,7 @@
 
 This guide answers: **which download, which first click, and what the wizard actually installs.**
 
-ELI is **local-first**. Inference stays on your machine. Offline-by-default after setup; model / voice / embedder downloads are deliberate one-time steps. From v2.5.36 ELI v2 is open source under the Apache License 2.0 (`LICENSE`, `NOTICE`).
+ELI is **local-first**. Inference stays on your machine. Offline-by-default after setup; model / voice / embedder downloads are deliberate one-time steps. ELI v2 is open source under the GNU AGPL 3.0 with the terms in `NOTICE` (`LICENSE`, `NOTICE`) (v2.5.35 and earlier: PolyForm Noncommercial; v2.5.36 to v2.5.42: Apache-2.0).
 
 ---
 

@@ -3,7 +3,7 @@
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org).
 
-ELI v2 is open source (Apache-2.0). Its Windows builds are signed so that Windows' Smart App Control, which
+ELI v2 is open source (GNU AGPL 3.0). Its Windows builds are signed so that Windows' Smart App Control, which
 runs a program it does not already know only when it is code-signed, lets ELI run.
 
 ## What is signed

@@ -31,7 +31,7 @@
   #pragma error "dist\ELI\ELI.exe not found - run `pyinstaller --noconfirm ELI.spec` first"
 #endif
 
-; ELI is open source under the Apache License 2.0, and the installer puts
+; ELI is open source under the GNU AGPL 3.0 (with the terms in NOTICE), and the installer puts
 ; the terms in front of the user before anything is written to disk. LICENSE.txt
 ; is a generated UTF-8+BOM copy of LICENSE - Inno decodes a BOM-less UTF-8 file
 ; as ANSI and mangles the (c), em-dash and rule characters.

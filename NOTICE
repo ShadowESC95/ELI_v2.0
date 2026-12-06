@@ -1,12 +1,35 @@
 ELI v2.0
 Copyright © 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) <jaybridgeman0095@gmail.com>
 
-Licensed under the Apache License, Version 2.0 (see the LICENSE file). You may
-use, modify and distribute ELI, commercially or not, under those terms; keep
-this notice with any copy or derived work you distribute.
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU
+Affero General Public License as published by the Free Software Foundation, version 3 only
+(AGPL-3.0-only; see the LICENSE file), with the additional terms below.
 
-Releases up to and including v2.5.35 were published under the PolyForm
-Noncommercial License 1.0.0. From v2.5.36 the code is under Apache-2.0.
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
+the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General
+Public License for more details.
+
+Anyone who conveys ELI v2, changed or not, or lets people use a changed copy over a network, must offer
+its complete corresponding source under the same licence (sections 6 and 13).
+
+Additional terms (section 7 of the licence)
+
+  a. Attribution (7(b)). Every copy, and every work based on ELI v2, keeps this NOTICE, the copyright
+     line above and the author attributions in the program's About and licence screens
+     (`ELI --license`).
+  b. Modified versions (7(c)). A modified version is marked as changed, in its name and in its About
+     and licence screens, and is not presented as ELI, as made or endorsed by the author, or as the
+     original.
+  c. Names and marks (7(e)). The licence grants no rights to the names "ELI" and "ELI v2", the ELI logo
+     or icon, or any other name or mark of the author; a modified version is given a name and icon of
+     its own.
+
+Licence history: releases up to and including v2.5.35 were published under the PolyForm Noncommercial
+License 1.0.0; v2.5.36 to v2.5.42 under the Apache License 2.0 (those releases stay under it); from
+v2.5.43 ELI v2 is under the GNU AGPL, version 3 only, with the terms above.
+
+ELI v2 is separate from the author's other ELI products (ELI v3 and later, ELI VR, ELI Creation Station,
+ELI Legal), which are proprietary and are not covered by this licence.
 
 Third-party runtime components: see THIRD_PARTY_NOTICES.md in the repository root.
 Model/voice asset licenses: see models/MODEL_LICENSES.md.

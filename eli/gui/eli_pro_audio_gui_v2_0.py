@@ -12133,6 +12133,13 @@ class EliMainWindow(QMainWindow):
             f"<li>File browser</li>"
             f"<li>Habits scheduler</li>"
             f"</ul>"
+            f"<hr>"
+            # the licence's appropriate legal notices: copyright, no warranty, the licence and the source
+            f"<p>© 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) &lt;jaybridgeman0095@gmail.com&gt;</p>"
+            f"<p>Free software under the GNU Affero General Public License, version 3 only, with the "
+            f"additional terms in its NOTICE (the full text: <code>ELI --license</code>). It comes with "
+            f"ABSOLUTELY NO WARRANTY. Source: "
+            f'<a href="https://github.com/ShadowESC95/ELI_v2.0">github.com/ShadowESC95/ELI_v2.0</a></p>'
         )
 
     def _append_log(self, message: str):

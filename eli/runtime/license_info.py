@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Locate and print ELI's licence, wherever ELI happens to be running from.
 
-ELI is open source under the Apache License 2.0, and every artifact can put the
+ELI v2 is open source under the GNU AGPL, version 3 only, with the additional terms in its NOTICE, and
+every artifact can put the
 terms in front of the user — not just the Windows installer, which is the only
 wrapper with a licence pane of its own. This module
 is the one place that knows where `LICENSE` lives in each shape ELI ships in:
@@ -24,12 +25,15 @@ from typing import Optional
 _COMPANIONS = ("NOTICE", "THIRD_PARTY_NOTICES.md", "models/MODEL_LICENSES.md")
 
 SUMMARY = (
-    "ELI v2.0 — open source under the Apache License, Version 2.0.\n"
+    "ELI v2.0 — open source under the GNU Affero General Public License, version 3 only.\n"
     "Copyright (c) 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95)\n"
     "<jaybridgeman0095@gmail.com>.\n"
     "\n"
-    "You may use, modify and distribute ELI, commercially or not, under the\n"
-    "Apache-2.0 terms; keep the NOTICE file with any copy you distribute.\n"
+    "You may use, study, change and share ELI under the AGPL-3.0 and the additional\n"
+    "terms in its NOTICE: a copy you give out, or let people use over a network, comes\n"
+    "with its full source under the same licence, keeps the NOTICE and the author's\n"
+    "attributions, and a changed copy is marked as changed and named as your own,\n"
+    "not ELI.\n"
 )
 
 
@@ -66,7 +70,8 @@ def license_path() -> Optional[Path]:
 
 
 def license_text() -> str:
-    """The full licence text, or the summary if the file didn't ship."""
+    """The NOTICE (the copyright and the licence's additional terms) and the full licence text, or the
+    summary if the licence didn't ship."""
     path = license_path()
     if path is None:
         return (
@@ -75,9 +80,14 @@ def license_text() -> str:
               "Read it at https://github.com/ShadowESC95/ELI_v2.0/blob/main/LICENSE\n"
         )
     try:
-        return path.read_text(encoding="utf-8", errors="replace")
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return SUMMARY
+    try:
+        notice = (path.parent / "NOTICE").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return text
+    return notice.rstrip() + "\n\n" + "=" * 72 + "\n\n" + text
 
 
 def made_by() -> str:

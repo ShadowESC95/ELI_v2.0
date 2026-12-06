@@ -5,7 +5,7 @@ Website: https://geteli.tech
 
 **A strictly local, private AI assistant and cognitive runtime.**
 
-![License](https://img.shields.io/badge/license-Apache%202.0-blue)
+![License](https://img.shields.io/badge/license-AGPL--3.0-blue)
 [![Release](https://img.shields.io/github/v/release/ShadowESC95/ELI_v2.0?label=release&color=success)](https://github.com/ShadowESC95/ELI_v2.0/releases/latest)
 ![Platform](https://img.shields.io/badge/platform-Linux%20·%20macOS%20·%20Windows-lightgrey)
 ![GPU](https://img.shields.io/badge/GPU-CUDA%20·%20Vulkan%20·%20Metal-76B900)
@@ -610,7 +610,7 @@ what works, what breaks, what's missing shapes future releases and tells me whet
   bugs, ideas, or a plain "I tried it and…" are all invaluable.
 - **Want to contribute code?** Pull requests are welcome — please read
   **[CONTRIBUTING.md](CONTRIBUTING.md)** first. Contributions are accepted under the same
-  **Apache License 2.0** as the rest of the project (its section 5).
+  **AGPL-3.0** terms as the rest of the project.
 - **Security issue?** See **[SECURITY.md](SECURITY.md)** — report it privately, not publicly.
 - **Want to support development?** ELI is free to use under the license below; if it helps you and
   you want to support my fridge, hardware upgrades for maintainability/upgrades.
@@ -618,15 +618,23 @@ what works, what breaks, what's missing shapes future releases and tells me whet
 
 ## License
 
-ELI v2.0 is **open source** under the **[Apache License 2.0](LICENSE)** — © 2026 Jason Fitzgibbon
-Bridgeman (GitHub: [ShadowESC95](https://github.com/ShadowESC95), <jaybridgeman0095@gmail.com>); the copyright notice is in **[NOTICE](NOTICE)**. You may use, modify and distribute it,
-commercially or not, under those terms: keep the licence and the NOTICE with any copy or derived
-work you distribute, and mark the files you changed. It is provided "as is", without warranty.
+ELI v2.0 is **open source** under the **[GNU Affero General Public License, version 3 only](LICENSE)**
+(AGPL-3.0-only), with the additional terms in **[NOTICE](NOTICE)** — © 2026 Jason Fitzgibbon Bridgeman
+(GitHub: [ShadowESC95](https://github.com/ShadowESC95), <jaybridgeman0095@gmail.com>). You may use,
+study, change and share it. Anyone who gives out a copy, changed or not, or lets people use a changed
+copy over a network, must offer its complete source under the same licence. The NOTICE's terms
+(the licence's section 7): keep the NOTICE and the author's attributions; a changed version is marked
+as changed and is not presented as ELI or as the author's; the licence grants no rights to the names
+"ELI" and "ELI v2" or the ELI logo, so a changed version takes a name and icon of its own. It is
+provided "as is", without warranty.
 
 Releases **v2.5.35 and earlier** were published under the **PolyForm Noncommercial License
-1.0.0**; **v2.5.36 onwards** is Apache-2.0.
+1.0.0**, **v2.5.36 to v2.5.42** under the **Apache License 2.0** (those releases stay under it), and
+**v2.5.43 onwards** under the AGPL-3.0-only. ELI v2 is separate from the author's other ELI products
+(ELI v3 and later, ELI VR, ELI Creation Station, ELI Legal), which are proprietary and not covered by
+this licence.
 
-The Apache licence covers ELI's own code. The third-party software, models and voices it uses
+The AGPL covers ELI's own code. The third-party software, models and voices it uses
 keep their own licences — some copyleft, some non-commercial — and those still apply when you
 use or pass them on:
 

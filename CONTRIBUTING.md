@@ -1,7 +1,9 @@
 # Contributing to ELI v2.0
 
 Thanks for your interest! ELI v2.0 is open source under the
-[Apache License 2.0](LICENSE) (copyright notice in [NOTICE](NOTICE)).
+[GNU Affero General Public License, version 3 only](LICENSE), with the additional terms in
+[NOTICE](NOTICE). ELI v2 is a project of its own: nothing contributed to it goes into the author's
+other ELI products.
 
 ## How you can help
 
@@ -11,11 +13,11 @@ Thanks for your interest! ELI v2.0 is open source under the
 
 ## Licence of contributions
 
-Contributions are accepted under the Apache License 2.0, as its section 5 sets
-out: anything you intentionally submit for inclusion (a pull request, patch or
-code suggestion) is licensed under the same terms as the rest of the project,
-with no further terms. By submitting, you confirm it is your own work, or that
-you have the right to submit it under that licence.
+Contributions are accepted under the same terms as the rest of the project, the
+AGPL-3.0-only with the additional terms in NOTICE: anything you intentionally
+submit for inclusion (a pull request, patch or code suggestion) is licensed
+under them. By submitting, you confirm it is your own work, or that you have
+the right to submit it under that licence.
 
 ## Practical notes
 

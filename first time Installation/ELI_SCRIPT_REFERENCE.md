@@ -1,6 +1,6 @@
 # ELI v2 Script & Setup Reference
 
-**Version:** 2.5.36 (open source under the Apache License 2.0 from this release)  
+**Version:** 2.5.36 (open source; under the GNU AGPL 3.0 from v2.5.43)  
 **Repository:** ELI_MKXI / ELI v2.0  
 **Last updated:** 2026-11-20
 
@@ -657,7 +657,7 @@ PyInstaller frozen entry. Modes:
 | (default) | GUI via `eli.gui.app:main`, after the one-instance check and the first-run offers (GPU pack, CPU-runtime check, a model, menu integration on Linux) |
 | `--server` | `api.server:main` (also the default for the `ELI-Server` / `ELI-Server.exe` executable) |
 | `--selftest` | Boot the real import stack (database bootstrap, GUI module, server, QR, formulas, llama_cpp from disk), verify mutable paths are outside the read-only bundle, report GPU offload; exit 0/1. CI runs it on every bundle |
-| `--license` / `--licence` | Print the Apache-2.0 terms ELI ships under (`eli.runtime.license_info`). Printed to stdout, so on Windows use `ELI-Server.exe --license`: `ELI.exe` has no console |
+| `--license` / `--licence` | Print the licence (AGPL-3.0 and its NOTICE) ELI ships under (`eli.runtime.license_info`). Printed to stdout, so on Windows use `ELI-Server.exe --license`: `ELI.exe` has no console |
 | `--install-gpu-pack [--vulkan] [--force]` | Install the GPU pack (`eli_gpu_pack.py`) |
 | `--remove-gpu-pack` | Delete `<ELI root>/runtime/gpu`; ELI runs on the CPU and offers the pack again |
 | `--fresh-start [--yes] [--purge-models]` | Wipe the per-user ELI data, keeping `models/` and `runtime/` (the GPU pack) unless `--purge-models` |

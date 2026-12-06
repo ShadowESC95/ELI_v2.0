@@ -22,9 +22,10 @@ form a complete **cognitive operating system for one person and one machine** �
 2026-06-28, a self-hosted **web app** that brings the same local brain (chat, a live
 dashboard, ELI's own smart-home, multi-user accounts, a tamper-evident audit trail, shared
 research, and browser voice) to any device on your network. It is **open source** under the
-**Apache License 2.0** (from v2.5.36): anyone may use, study, change and share it, for any
-purpose, under that licence's terms. Releases up to and including v2.5.35 were published under
-the PolyForm Noncommercial License 1.0.0.
+**GNU AGPL, version 3 only** (from v2.5.43), with the terms in its NOTICE: anyone may use, study,
+change and share it, for any purpose, under that licence's terms. Releases up to and including
+v2.5.35 were published under the PolyForm Noncommercial License 1.0.0, and v2.5.36 to v2.5.42 under
+the Apache License 2.0.
 
 ---
 
@@ -38,7 +39,7 @@ inverts every one of those assumptions, and that inversion is the whole point.
    hosts that only collect telemetry are refused even with the Net switch on. Your
    conversations, your memories, your files, your habits — all sit in SQLite databases
    on *your* drive. And the code is yours to read and change: it's open source under the
-   Apache License 2.0. The "offline" claim
+   GNU AGPL 3.0. The "offline" claim
    isn't marketing: there is a process-wide network guard (`netguard`) that
    **fail-closes at the socket layer** — when the Net switch is off, outbound
    connections physically cannot happen, even if some component tried. You hold

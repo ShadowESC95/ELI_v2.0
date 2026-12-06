@@ -566,7 +566,7 @@ is unique under `eli/`; recount the others with `wc -l`.
 | `home_mesh.py` | 432 | ELI home mesh — tiered brains with LAN failover. |
 | `inference_footprint.py` | 421 | Live inference RAM — read from the loaded llama.cpp model and this process, never guessed. |
 | `last_trace.py` | 62 | Persists the last response trace, keyed to the process id so a restart never reports a closed session's turn. |
-| `license_info.py` | 120 | Locate and print ELI's licence (Apache-2.0; `eli --license`), wherever ELI happens to be running from. |
+| `license_info.py` | 120 | Locate and print ELI's licence (AGPL-3.0 with its NOTICE; `eli --license`), wherever ELI happens to be running from. |
 | `live_reads.py` | 81 | Cheap reads of the present (ELI's own work, measured health, live facts) made for the turn that asks about them, so a fact one tool call away is not denied. |
 | `local_connectivity.py` | 852 | Local-only WiFi and audio routing — sovereign stack, no cloud. |
 | `memory_provenance.py` | 153 | Memory provenance and verification tier for grounded recall. |

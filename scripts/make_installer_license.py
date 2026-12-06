@@ -8,8 +8,9 @@ mojibake on the licence page ("Â©"). This writes a BOM-prefixed, CRLF copy tha
 Inno reads as UTF-8 — the same failure mode the shipped .ps1 files guard
 against, fixed the same way.
 
-The output is generated, never edited by hand, so LICENSE stays the single
-source of truth:
+The page shows NOTICE (the copyright and the licence's additional terms) above
+LICENSE (the AGPL itself), as `ELI --license` prints them. The output is
+generated, never edited by hand, so the two files stay the single source:
 
     python scripts/make_installer_license.py
 """
@@ -28,6 +29,9 @@ def main() -> int:
         print(f"error: {SRC} not found", file=sys.stderr)
         return 1
     text = SRC.read_text(encoding="utf-8")
+    notice = ROOT / "NOTICE"
+    if notice.exists():
+        text = notice.read_text(encoding="utf-8").rstrip() + "\n\n" + "=" * 72 + "\n\n" + text
     # Inno's licence pane is a plain RichEdit: CRLF keeps the wrapping sane on
     # Windows, and the BOM is what makes it decode as UTF-8 at all.
     body = text.replace("\r\n", "\n").replace("\n", "\r\n")

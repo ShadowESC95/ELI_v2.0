@@ -9,7 +9,7 @@ description = "ELI v2.0 — Local cognitive runtime, assistant GUI, memory, tool
 readme = "README.md"
 requires-python = ">=3.10"
 # Open source under the Apache License 2.0: LICENSE has the terms, NOTICE the copyright.
-license = "Apache-2.0"
+license = "AGPL-3.0-only"
 authors = [{ name = "Jason Fitzgibbon Bridgeman", email = "jaybridgeman0095@gmail.com" }]
 keywords = ["ai", "assistant", "llm", "local", "gpu", "gguf"]
 classifiers = [

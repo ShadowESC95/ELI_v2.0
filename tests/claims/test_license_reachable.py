@@ -1,6 +1,6 @@
 """CLAIM: every download can put the licence in front of its user.
 
-ELI is open source under the Apache License 2.0, and the terms (with the NOTICE
+ELI v2 is open source under the GNU AGPL 3.0 with the additional terms in its NOTICE, and the terms (with the NOTICE
 that names the copyright holder) have to be reachable from each shape it ships
 in — not just the Windows installer, which is the only wrapper with a licence
 pane of its own. These pin the surfaces:
@@ -29,13 +29,22 @@ def test_license_doc_present(name):
     assert path.stat().st_size > 200, f"{name} is suspiciously short"
 
 
-def test_license_is_apache_2_0():
+def test_license_is_the_agpl_3_0_with_the_notice_terms():
+    """From v2.5.43 ELI v2 is AGPL-3.0-only: the licence file is the GNU text as published, and the NOTICE
+    holds the copyright and the section-7 terms (attribution kept, changed versions marked and renamed, no
+    rights to the ELI names or logo)."""
+    import hashlib
     text = (REPO / "LICENSE").read_text(encoding="utf-8")
-    assert "Apache License" in text and "Version 2.0, January 2004" in text
-    assert "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION" in text
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in text and "Version 3, 19 November 2007" in text
+    assert hashlib.sha256((REPO / "LICENSE").read_bytes()).hexdigest() == \
+        "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0", "the licence text must be the GNU text unchanged"
     notice = (REPO / "NOTICE").read_text(encoding="utf-8")
-    assert "Apache License, Version 2.0" in notice and "Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) <jaybridgeman0095@gmail.com>" in notice
-    assert "Copyright 2026 Jason Fitzgibbon Bridgeman" in text
+    assert "Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) <jaybridgeman0095@gmail.com>" in notice
+    assert "version 3 only" in notice and "Additional terms (section 7" in notice
+    for term in ("7(b)", "7(c)", "7(e)"):
+        assert term in notice, term
+    import tomllib
+    assert tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["license"] == "AGPL-3.0-only"
 
 
 @pytest.mark.parametrize("name", DOCS + ("models/MODEL_LICENSES.md",))
@@ -76,7 +85,8 @@ def test_license_resolves_at_runtime():
 
     assert license_path() is not None, "LICENSE not resolvable from a source checkout"
     text = license_text()
-    assert "Apache License" in text
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in text and "Additional terms (section 7" in text, \
+        "--license shows the NOTICE's terms with the licence"
 
 
 def test_who_made_eli_is_read_from_the_licence_it_ships_with():

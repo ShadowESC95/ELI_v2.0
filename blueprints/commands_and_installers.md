@@ -294,10 +294,12 @@ bash eli_diagnose.sh                     # read-only router + capability-discove
 
 ### Reading the licence
 
-From v2.5.36 ELI v2 is **open source** under the **Apache License 2.0**: you may use, modify
-and distribute it, commercially or not, under those terms; keep the `NOTICE` file with any copy
-you distribute. Releases up to and including v2.5.35 were published under the PolyForm
-Noncommercial License 1.0.0. The terms are reachable identically from every download —
+From v2.5.43 ELI v2 is **open source** under the **GNU AGPL, version 3 only**, with the terms in
+`NOTICE`: anyone may use, study, change and share it; a copy given out, or a changed copy used over a
+network, comes with its full source under the same licence, keeps the `NOTICE` and the author's
+attributions, and a changed copy is marked as changed and takes a name of its own. Releases up to
+and including v2.5.35 were published under the PolyForm Noncommercial License 1.0.0, and v2.5.36 to
+v2.5.42 under the Apache License 2.0. The terms are reachable identically from every download —
 installed app, portable folder, AppImage or `.app`:
 
 ```bash
@@ -338,7 +340,7 @@ install from the Start Menu; your data stays in `%LOCALAPPDATA%\ELI_v2` until yo
 
 ---
 
-*ELI v2.0 — © 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95). Open source under the Apache License 2.0.
+*ELI v2.0 — © 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95). Open source under the GNU AGPL 3.0.
 Questions: jaybridgeman0095@gmail.com*
 
 

@@ -42,7 +42,7 @@ installs missing software for you. It learns your patterns and offers to automat
 them. It thinks harder when a question calls for it. And it does all of
 this **offline by default** — there's a single switch for going online, and you
 hold it. No account, no subscription, no telemetry, no cloud reading over your
-shoulder. And it's **open source** (Apache License 2.0): read it, change it, build on it.
+shoulder. And it's **open source** (GNU AGPL 3.0): read it, change it, build on it, and share what you build with its source.
 
 ---
 

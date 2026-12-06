@@ -81,7 +81,7 @@ The largest files: `eli/kernel/engine.py` (17,507 lines), `eli/execution/executo
 | `python -m eli --headless` | `eli.cli.headless` | terminal REPL, no Qt |
 | `python -m eli --mcp-server` / `--mcp-config` | `eli.integrations.mcp.server` | MCP server on stdin/stdout / print its `mcpServers` entry |
 | `python -m eli --trust-agent <path>` | `eli.cognition.agent_trust.grant` | scan and approve a custom agent file |
-| `python -m eli --license` | `eli.runtime.license_info` | print the Apache-2.0 terms |
+| `python -m eli --license` | `eli.runtime.license_info` | print the licence (AGPL-3.0 and its NOTICE) |
 | `./eli.sh` | `python -m eli` | venv launcher |
 | `bash install.sh` | | venv, dependencies, clean config seed, verification |
 

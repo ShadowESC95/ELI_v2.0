@@ -1,7 +1,7 @@
 # ELI v2.0 — The Complete Setup Guide (Plain English)
 
 > **Updated for v2.5.36 (November 2026).** Release **v2.5.43** on GitHub; open source
-> under the Apache License 2.0 from this release on.
+> under the GNU AGPL 3.0 (with the terms in NOTICE) from this release on.
 > Primary install: **prebuilt installers on GitHub Releases** — `ELI-Setup-<v>.exe`
 > (Windows), the `.dmg` (macOS, Apple Silicon), the `.AppImage` (Linux). Every packaged
 > app is started in CI before a release goes out, and the Windows installer is run first.
@@ -344,6 +344,6 @@ that folder.
 
 ---
 
-*ELI v2.0 — © 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95). Open source under the Apache License 2.0
+*ELI v2.0 — © 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95). Open source under the GNU AGPL 3.0
 (free to use, modify, and share, commercially or not; keep the NOTICE file with any copy you
 pass on). Questions: jaybridgeman0095@gmail.com*

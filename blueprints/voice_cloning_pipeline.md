@@ -209,8 +209,8 @@ XTTS-v2 is Coqui's model under the **CPML (Coqui Public Model License)** —
 non-commercial personal use, which is exactly what this feature is for (a local,
 personal voice, never redistributed by ELI). ELI answers the model's licence prompt with the
 non-commercial CPML on the user's behalf when it first downloads the weights
-(`COQUI_TOS_AGREED=1`, defect 4 above). ELI's own code is under the Apache License 2.0 from
-v2.5.36; that does not extend to the model, whose terms stay the CPML's. A commercial deployment
+(`COQUI_TOS_AGREED=1`, defect 4 above). ELI's own code is under the GNU AGPL 3.0 from
+v2.5.43; that does not extend to the model, whose terms stay the CPML's. A commercial deployment
 would need a paid licence from Coqui directly; that is a deployment decision, not something
 this pipeline enforces.
 
