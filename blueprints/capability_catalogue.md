@@ -269,7 +269,7 @@ layer that wraps the probabilistic model. Grouped by function:
 | `deterministic_grounding_gate.py` | 3292 | Renders control/status answers directly from live runtime (bypasses the model). One ordered `render_action` pipeline of layers composed by `_stack`; an unhandled action returns a `missing_deterministic_renderer` surface. |
 | `grounding_escalation.py` | 851 | When a **checkable factual** question is poorly grounded by the bus, escalates through tiers (the web, or local deepening at a higher reasoning mode with more evidence, then a hedge) instead of letting the model confabulate (a musician's real name, for example). A clarification of an earlier question (`clarifies_a_question`) and "the new one" of what the talk is about are looked up. |
 | `diagnostic_patterns.py` | 112 | Regexes that catch vague/dynamic status confabulation ("currently processing updates…") and image-status fabrication; user challenges; which turns to keep out of the prompt. |
-| `control_contracts.py` | 1334 | Control-action evidence contract: build evidence → validate the model's output doesn't violate it → finalise. `SELF_UPDATE` and `EXPLAIN_LAST_RESPONSE` answer from it. |
+| `control_contracts.py` | 1335 | Control-action evidence contract: build evidence → validate the model's output doesn't violate it → finalise. `SELF_UPDATE` and `EXPLAIN_LAST_RESPONSE` answer from it. |
 | `persistence_gate.py` | 208 | Gates what gets stored — refuses to persist internal report dumps, recall narration, chatter and error-pattern noise as memory. |
 
 ## Self-honesty / introspection / self-reporting
@@ -363,7 +363,7 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 ## Inference
 | Module | LOC | Role |
 |---|---|---|
-| `gguf_inference.py` | 3065 | Model-agnostic GGUF inference: model resolution (no baked model), the model's own chat template (`chat_template.py`; family formats only for a file without one), graceful GPU-layer fallback that stops on failures no setting can fix (a GPU the machine does not have, a file this runtime cannot read), streaming, output cleaning (only a closing "(Note: …)" is stripped), token budgeting, the fixed prompt prefix's model state kept for reuse. |
+| `gguf_inference.py` | 3070 | Model-agnostic GGUF inference: model resolution (no baked model), the model's own chat template (`chat_template.py`; family formats only for a file without one), graceful GPU-layer fallback that stops on failures no setting can fix (a GPU the machine does not have, a file this runtime cannot read), streaming, output cleaning (only a closing "(Note: …)" is stripped), token budgeting, the fixed prompt prefix's model state kept for reuse. |
 | `inference_broker.py` | 269 | Thin GGUF broker (`infer`, passing temperature and `top_p`) used by agents/coding/patching; tracks foreground activity so background calls yield. |
 
 ## Reasoning & engagement
@@ -405,7 +405,7 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 ## `kernel/` (the engine + boot) — 19.3k lines
 | Module | LOC | Role |
 |---|---|---|
-| `engine.py` | 17524 | `CognitiveEngine` — the conductor: persona, generation settings, the per-mode reasoning passes (`_run_chain_of_thought`, `_run_self_consistency`, `_run_tree_of_thoughts`, `_run_constitutional_ai`, chosen by `_run_mode_algorithm`), grounding overrides, synthesis prompt build + the context-bloat cap, fragment/placeholder guards, dispatch gate to bus vs orchestrator, startup loops (reflection/habit/scheduler/self-improve/proactive). Each message is fitted to the loaded model first (Part 5). |
+| `engine.py` | 17528 | `CognitiveEngine` — the conductor: persona, generation settings, the per-mode reasoning passes (`_run_chain_of_thought`, `_run_self_consistency`, `_run_tree_of_thoughts`, `_run_constitutional_ai`, chosen by `_run_mode_algorithm`), grounding overrides, synthesis prompt build + the context-bloat cap, fragment/placeholder guards, dispatch gate to bus vs orchestrator, startup loops (reflection/habit/scheduler/self-improve/proactive). Each message is fitted to the loaded model first (Part 5). |
 | `world_model.py` | 278 | Symbolic self-model: Identity/Runtime/Memory/Goal/Capability states + snapshot/merge. |
 | `pipeline_trace.py` | 85 | Canonical S01–S12 stage names and `log_pipeline_stage()` observability. |
 | `state.py` | 366 | User/runtime state + profile (active user id, name, profile text, communication style). |
@@ -511,7 +511,7 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 ## `gui/` (PySide6 desktop) — 26.7k lines
 | Module | LOC | Role |
 |---|---|---|
-| `eli_pro_audio_gui_v2_0.py` | 12508 | Main window: 17 top-level tabs (Chat, Proactive, Habits, Self-Improve, Quick Actions, Screen, IDE, Images, Eli's World, Labs, Coding, Tasks, Experimental, Report Builder, Files, Audit, Settings) + adapters (CentralMemory/LocalModel/Ollama/Executor bridges, the `_GUIEngineAdapter`), chat, drag-drop, reasoning-mode auto-select, all toggles. |
+| `eli_pro_audio_gui_v2_0.py` | 12515 | Main window: 17 top-level tabs (Chat, Proactive, Habits, Self-Improve, Quick Actions, Screen, IDE, Images, Eli's World, Labs, Coding, Tasks, Experimental, Report Builder, Files, Audit, Settings) + adapters (CentralMemory/LocalModel/Ollama/Executor bridges, the `_GUIEngineAdapter`), chat, drag-drop, reasoning-mode auto-select, all toggles. |
 | `labs_tab.py` | 5776 | Labs workspace: Notebook, Memory & Conversations, Jupyter, Calculator, Physics, File Chat, Workspaces, Sim / IDE, Orchestration, Test & Review and Training tabs; also the **Report Builder** (evidence-grounded docs) the main window shows as its own tab. |
 | `app.py` | 375 | Launcher: hardware-aware model selector with auto-tuned parameters (`main()`). |
 | `panels/startup.py` | 2204 | StartupModelSelectionDialog, FirstBootWizard, HardwareTuningDock. |
@@ -656,7 +656,7 @@ is unique under `eli/`; recount the others with `wc -l`.
 | `gpu_pack_runtime.py` | 85 | Activate the optional GPU pack before llama_cpp is imported (AppImage/portable). |
 | `host_env.py` | 141 | The environment a program ELI starts should see: the machine's own, not a frozen bundle's (`LD_LIBRARY_PATH`, `QT_PLUGIN_PATH`, `SSL_CERT_FILE` and friends). |
 | `init_data.py` | 284 | First-run data initialiser — build ELI's FULL database architecture up front. |
-| `llama_cpu_compat.py` | 327 | CPU compatibility for llama-cpp-python — parity with GPU probe/fallback policy. |
+| `llama_cpu_compat.py` | 362 | CPU compatibility for llama-cpp-python — parity with GPU probe/fallback policy. |
 | `load_plan.py` | 1242 | What a model loads with on this machine, and where each part goes, measured before it loads by llama.cpp's load simulation (llama-cpp-python 0.3.35 and later) on every GPU; a machine with no GPU gets processor-only arguments (`main_gpu=-1`). |
 | `mem_units.py` | 50 | One place to turn bytes into the GiB/MiB figures ELI reports and compares. |
 | `model_tier.py` | 141 | Model-capability tier — the single signal that lets ELI's cognition budgets auto-scale to whatever model is loaded. |
