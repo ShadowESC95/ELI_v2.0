@@ -92,11 +92,22 @@ def is_gpl(facts: List[str]) -> bool:
     return bool(_GPL.search(text)) and not _LGPL.search(text)
 
 
+def own_distribution() -> str:
+    """ELI's own distribution name, as pyproject.toml gives it: under the AGPL itself, its source is this
+    repository at the release's tag and the release's source tarball, not a package to fetch."""
+    text = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    m = re.search(r'^name\s*=\s*"([^"]+)"', text, re.M)
+    return m.group(1) if m else ""
+
+
 def gpl_distributions() -> List[Dict[str, str]]:
     found: Dict[str, Dict[str, str]] = {}
+    own = re.sub(r"[-_.]+", "-", own_distribution()).lower()
     for dist in metadata.distributions():
         name = str(dist.metadata.get("Name") or "").strip()
         facts = licence_facts(dist)
+        if name and re.sub(r"[-_.]+", "-", name).lower() == own:
+            continue
         if name and is_gpl(facts):
             found[name.lower()] = {"name": name, "version": str(dist.version),
                                    "licence": "; ".join(facts), "home": _home_page(dist),
@@ -295,7 +306,9 @@ def fetch_all(out_dir: Path) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     lines = ["# Source of the GPL components in this release's builds", "",
              "Each package under the GPL that the builds carry, at the version they carry, and the",
-             "source file here with where it came from. See THIRD_PARTY_NOTICES.md for the licences.", ""]
+             "source file here with where it came from. See THIRD_PARTY_NOTICES.md for the licences.",
+             "ELI's own source (AGPL-3.0-only) is the repository at this release's tag, and the release's",
+             "source tarball.", ""]
     failed = []
     for pkg in gpl_distributions():
         name, version = pkg["name"], pkg["version"]

@@ -391,3 +391,31 @@ def test_the_release_says_where_the_source_of_each_lgpl_package_it_carries_is(tm
     notices = (REPO / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
     lgpl = notices[notices.index("## Source code of the LGPL components"):]
     assert "LGPL_SOURCES.md" in lgpl and "gpl-sources.tar.gz" in lgpl and "packaging/gpl_sources.py" in lgpl
+
+
+def test_elis_own_package_is_not_a_gpl_source_to_fetch(monkeypatch):
+    """Under the AGPL from 2.5.43, ELI's own distribution matched the GPL source list, and the release tried to
+    fetch "eli-v2.0 2.5.43" from PyPI (HTTP 404): its source is the repository at the tag and the source
+    tarball. Another AGPL package the builds carry is still fetched."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("gpl_sources_own", REPO / "packaging" / "gpl_sources.py")
+    gs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gs)
+    assert gs.own_distribution() == "eli-v2.0"
+
+    from email.message import Message
+
+    class _Dist:
+        def __init__(self, name):
+            self.version = "1.0"
+            self.metadata = Message()
+            self.metadata["Name"] = name
+            self.metadata["License-Expression"] = "AGPL-3.0-only"
+            self.files = []
+
+    import types
+    fake = types.SimpleNamespace(distributions=lambda: [_Dist("eli-v2.0"), _Dist("some-agpl-tool")])
+    monkeypatch.setattr(gs, "metadata", fake)
+    monkeypatch.setattr(gs, "_home_page", lambda d: "")
+    monkeypatch.setattr(gs, "_compiled", lambda d: False)
+    assert [d["name"] for d in gs.gpl_distributions()] == ["some-agpl-tool"]
