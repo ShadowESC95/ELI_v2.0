@@ -108,7 +108,7 @@ existed, invisible precisely because nothing ever executed it:
    `tests/test_api_server.py` hit its own module-level skip guard, and the step reported "collected 0 items / 1 skipped" — pytest exit code 5.
    Locally the two differed starkly: `python -m pytest` → 78 passed (the file's count
    then); bare `pytest` → exit 5. The identical mistake once aborted a release from
-   `scripts/build_packages.sh`.
+   `build_packages.sh`.
 2. **Windows ran a bash heredoc through PowerShell.** The dashboard step is written as
    `python - <<'PY'`, which PowerShell cannot parse — a `.ps1` `ParserError`. That step
    could never have passed on Windows. The job now pins `shell: bash` so all three OSes
