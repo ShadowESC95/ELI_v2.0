@@ -31,7 +31,8 @@ like and it tunes itself to the hardware you've got, from a laptop to a multi-GP
 > **v2 is live software, not a polished product drop.** ELI touches real hardware, and
 > there will be rough edges — especially off the Linux + NVIDIA path I run daily. I'd rather get a
 > bug report than a compliment: **[open an issue](https://github.com/ShadowESC95/ELI_v2.0/issues)**.
-> ELI v3 is in active private development; this repo stays the public v2 line.
+> This repository is the open-source v2 line (GNU AGPL-3.0); ELI v3, the paid edition, is developed
+> separately ([geteli.tech](https://geteli.tech)).
 
 ## Contents
 - [What is ELI?](#what-is-eli)
@@ -468,7 +469,7 @@ SECURITY.md, not in a public issue.
 
 ## Tested on & known limitations
 
-*Last updated 2026-11-20 (v2.5.36).*
+*Last updated 2026-12-07 (v2.5.43).*
 
 I'd rather tell you exactly what I've run than pretend it's flawless everywhere.
 
@@ -476,7 +477,9 @@ I'd rather tell you exactly what I've run than pretend it's flawless everywhere.
 the full test suite (passing locally save a few machine-specific skips), voice (USB/Bluetooth headset
 auto-resolve verified on Linux), vision, the server, the AppImage with the CUDA GPU
 pack, all of it. **The Windows installer has also been field-run on real hardware** — install,
-first-boot GPU + model flow, voice and chat. On top of that, **every release is launch-tested in
+first-boot GPU + model flow, voice and chat — and testers ran v2.5.42 on a Windows PC with a 4 GB
+GPU and a laptop with none: Smart App Control refused its engine without a word, which v2.5.43 now
+says plainly, in Setup and when ELI opens. On top of that, **every release is launch-tested in
 CI on Windows, macOS and Linux**: the pipeline boots each built bundle and verifies the runtime
 stack, bundled voices and data paths before it may publish.
 
@@ -612,9 +615,10 @@ what works, what breaks, what's missing shapes future releases and tells me whet
   **[CONTRIBUTING.md](CONTRIBUTING.md)** first. Contributions are accepted under the same
   **AGPL-3.0** terms as the rest of the project.
 - **Security issue?** See **[SECURITY.md](SECURITY.md)** — report it privately, not publicly.
-- **Want to support development?** ELI is free to use under the license below; if it helps you and
-  you want to support my fridge, hardware upgrades for maintainability/upgrades.
-  **[ko-fi.com/shadowesc95](https://ko-fi.com/shadowesc95)** is optional and keeps me shipping, and to be honest, **Enjoy, use, and report!**
+- **Want to support development?** ELI is free to use under the license below. If it helps you and
+  you'd like to keep my fridge stocked and pay for the hardware ELI is tested on,
+  **[ko-fi.com/shadowesc95](https://ko-fi.com/shadowesc95)** is entirely optional and keeps me
+  shipping. Either way: **enjoy it, use it, and report what you find!**
 
 ## License
 
