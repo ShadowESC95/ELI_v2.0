@@ -147,4 +147,5 @@ Documentation and marketing must match this:
 
 ## Supported versions
 
-The latest commit on the `main` branch is supported.
+The latest release (see the [Releases page](https://github.com/ShadowESC95/ELI_v2.0/releases)) and the
+`main` branch are supported; fixes ship in the next 2.5.x release.
