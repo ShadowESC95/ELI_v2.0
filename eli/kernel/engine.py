@@ -10291,6 +10291,7 @@ Answer:"""
         # mustn't wander into diagnostics), but scope isn't amnesia: it needs the referent.
         _prior = ""
         _prev_user, _prev_eli = "", ""
+        _turns: list = []
         try:
             _turns = self.memory.get_recent_conversation(
                 limit=6, user_id=self.user_id, session_id=self.session_id) or []
@@ -10320,6 +10321,11 @@ Answer:"""
                 _prior = "The exchange you are correcting (oldest first):\n" + "\n".join(_lines) + "\n\n"
         except Exception:
             log.debug("[COGNITIVE] correction: prior turn lookup failed", exc_info=True)
+        if not _prev_eli and str(getattr(self, "_last_response", "") or "").strip():
+            # the reply this turn corrects, as this engine last gave it, when the stored turns do not hold it yet:
+            # without it the repair saw only the complaint (264 tokens) and apologised for nothing in particular
+            _prev_eli = str(self._last_response).strip()
+            _prior = f"The exchange you are correcting:\nYou: {_prev_eli[:900]}\n\n"
 
         _low_corr = (user_input or "").lower()
 
@@ -10464,6 +10470,20 @@ Answer:"""
                 "and answer with full awareness of what was already said — last turn or "
                 "several turns back."
             )
+        if _corr_target != user_input:
+            # A quote is what the correction is about, never the whole of it. Quoting ELI's own words disputes
+            # them: given only the quote, a model told "that is not true" about its own claim answered the claim
+            # and agreed with it. Quoting anything else names what was asked for.
+            def _plain(t):
+                return " ".join(re.sub(r"[^\w\s]", " ", str(t or "").lower()).split())
+            _eli_words = _plain(" ".join(
+                [_prev_eli] + [str(_t.get("content") or "") for _t in _turns
+                               if str(_t.get("role") or "").strip().lower() in ("assistant", "eli")]))
+            if _plain(_corr_target) and _plain(_corr_target) in _eli_words:
+                _corr_system += (f' The words they quote, "{_corr_target}", are yours from the exchange above: '
+                                 "that is what they dispute. Do not stand by it unless it is true; say what is.")
+            else:
+                _corr_system += f' The words they quote, "{_corr_target}", are what they asked for.'
         if _prior:
             _corr_system = _prior + _corr_system
         _corr_system = _time_line + _corr_system
@@ -10507,7 +10527,7 @@ Answer:"""
                 with _fnt_corr():
                     if broker and broker.gguf_ready:
                         _corr_response = broker.infer(
-                            _corr_target,
+                            user_input,
                             system=_corr_system,
                             max_tokens=_corr_max,
                             temperature=0.35,
@@ -10515,7 +10535,7 @@ Answer:"""
                     else:
                         with self._gguf_lock:
                             _corr_response = gguf_inference.chat_completion(
-                                _corr_target,
+                                user_input,
                                 system=_corr_system,
                                 max_tokens=_corr_max,
                                 temperature=0.35,
@@ -10530,7 +10550,7 @@ Answer:"""
                 _corr_response = _clean_corr(_corr_response.strip())
             except Exception:
                 _corr_response = (_corr_response or "").strip()
-            _corr_response = _normalize_assistant_text(_corr_target, (_corr_response or "").strip())
+            _corr_response = _normalize_assistant_text(user_input, (_corr_response or "").strip())
             try:
                 from eli.cognition.model_output_tokens import is_persona_drift
                 if is_persona_drift(_corr_response or ""):

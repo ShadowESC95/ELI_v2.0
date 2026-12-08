@@ -116,7 +116,7 @@ _NEWS = ("The harbour council has opened an independent review into the ferry co
 _CORRECTION = "I never wanted headlines. You asked what I was up to and I showed you."
 
 
-def _repair(monkeypatch, model_reply):
+def _repair(monkeypatch, model_reply, *, turns=None, said=_CORRECTION, last_response=None):
     import threading
     turns = [
         {"role": "assistant", "content": "Slightly better, thanks. What's new with you?"},
@@ -125,7 +125,7 @@ def _repair(monkeypatch, model_reply):
         {"role": "user", "content": "well, that is what's new with me"},
         {"role": "assistant", "content": _NEWS},
         {"role": "user", "content": _CORRECTION},
-    ]
+    ] if turns is None else turns
     asked_for = {}
 
     class _Memory:
@@ -146,10 +146,12 @@ def _repair(monkeypatch, model_reply):
     eng._gguf_lock = threading.Lock()
     stored = []
     eng._store_assistant_turn = stored.append
+    if last_response is not None:
+        eng._last_response = last_response
     monkeypatch.setattr(engine, "_get_inference_broker", None)
     monkeypatch.setattr(engine, "get_self_improvement", lambda: None)
     monkeypatch.setattr(engine.gguf_inference, "chat_completion", _chat)
-    out = eng._correction_repair(_CORRECTION, {})
+    out = eng._correction_repair(said, {})
     return out, seen, asked_for, stored
 
 
@@ -170,3 +172,37 @@ def test_a_repair_that_serves_the_rejected_reply_again_is_not_served(monkeypatch
     out, _seen, _asked, stored = _repair(monkeypatch, again)
     assert out is None, "the same news went out again as the repair"
     assert not stored
+
+
+# ── a quote of ELI's own words is what is disputed ──────────────────────────────
+# Live (v2.5.43): told '"we keep the big model for accuracy and swap in small ones for speed." that is not true, you
+# use one model as chosen at startup', the repair was given only the quoted words and answered "Exactly. That is the
+# pragmatic reality..." - it agreed with the claim it was told was false.
+_CLAIM = "we keep the big model for accuracy and swap in small ones for speed."
+_DISPUTE = f'"{_CLAIM}" that is not true, you use one model as chosen at startup'
+
+
+def test_quoting_eli_s_own_words_disputes_them_and_the_whole_message_is_answered(monkeypatch):
+    turns = [{"role": "user", "content": "why not run a model per task?"},
+             {"role": "assistant", "content": "Good question. In practice " + _CLAIM + " It works well."}]
+    _out, seen, _asked, _stored = _repair(monkeypatch, "You're right: one model, chosen at startup.",
+                                         turns=turns, said=_DISPUTE)
+    assert seen["prompt"] == _DISPUTE, "the quote alone was answered, without the words disputing it"
+    assert "that is what they dispute" in seen["system"]
+
+
+def test_quoting_what_the_user_asked_for_names_the_request(monkeypatch):
+    turns = [{"role": "user", "content": "play the evening news"},
+             {"role": "assistant", "content": "Playing an evening playlist."}]
+    said = 'no, I said "the evening news", the broadcast'
+    _out, seen, _asked, _stored = _repair(monkeypatch, "The broadcast, then.", turns=turns, said=said)
+    assert seen["prompt"] == said
+    assert "are what they asked for" in seen["system"]
+
+
+def test_the_reply_being_corrected_is_seen_when_the_stored_turns_do_not_hold_it_yet(monkeypatch):
+    """Live: one correction prompt was 264 tokens, the complaint and the instructions and nothing it complained of."""
+    earlier = "It is not about my head, it is the model's limits."
+    _out, seen, _asked, _stored = _repair(monkeypatch, "I meant the model, not me.", turns=[],
+                                         said="what are you talking about?", last_response=earlier)
+    assert earlier in seen["system"]
