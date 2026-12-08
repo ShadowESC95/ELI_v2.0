@@ -73,6 +73,32 @@ def text_key(text: str) -> str:
     return hashlib.sha1(n.encode("utf-8")).hexdigest()[:20] if n else ""
 
 
+# Subjects a friend does not bring up unasked: a death or a loss, self-harm, serious illness, abuse. A memory about
+# one is the person's to raise. Live (v2.5.43): asked what had been going on in the last few hours, a model brought
+# up such a memory from months before, because keyword retrieval had put it in the prompt.
+_SENSITIVE = re.compile(
+    r"\b(?:suicid\w*|self[- ]harm\w*|overdos\w*|died|passed\s+away|funeral\w*|grie(?:f|ving|ves?)|bereave\w*|"
+    r"mourn\w*|miscarr\w*|cancer|chemo\w*|hospice|abus(?:e|ed|ive)|assault\w*|raped?|trauma\w*|ptsd|"
+    r"depress(?:ed|ion)|panic\s+attacks?)\b", re.I)
+_NAME = re.compile(r"\b[A-Z][a-z]{2,}\b")
+
+
+def held_back(text: str, asked: str) -> str:
+    """How a remembered `text` may reach the prompt for a message `asked`: "" as it is (not a sensitive subject,
+    or the message itself touches one), "note" with a note not to raise it (the message names someone the memory
+    names: told nothing, ELI might ask after someone who has died), "drop" otherwise."""
+    if not _SENSITIVE.search(str(text or "")) or _SENSITIVE.search(str(asked or "")):
+        return ""
+    from eli.cognition.scoring import STOPWORDS
+    low = f" {' '.join(re.findall(r'[a-z]+', str(asked or '').lower()))} "
+    # a name the memory gives: a capitalised word that is not a common one opening a sentence ("The", "User")
+    names = {n.lower() for n in _NAME.findall(str(text or ""))} - STOPWORDS - {"user", "eli"}
+    return "note" if any(f" {n} " in low for n in names) else "drop"
+
+
+HELD_BACK_NOTE = "(a sensitive subject: do not raise it unless the user does) "
+
+
 def wants_vector_index(origin: str) -> bool:
     return origin != ORIGIN_TELEMETRY
 

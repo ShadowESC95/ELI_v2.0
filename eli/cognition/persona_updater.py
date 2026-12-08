@@ -521,8 +521,11 @@ def _read_user_patterns(memory: Any) -> Dict[str, List[str]]:
         now = _time.time()
         groups: Dict[str, List[str]] = {}
         seen: set = set()
+        from eli.runtime.profile_extractor import split_evidence
         for (ptype, pdata, pts) in rows:
-            pdata = (pdata or "").strip()
+            # the fact without the user's words kept as its evidence: quoted into the prompt, an old message
+            # read as a topic of now, and small models brought weeks-old subjects up as current
+            pdata = split_evidence(pdata or "")[0]
             key = pdata.lower()[:120]
             if not pdata or key in seen:
                 continue

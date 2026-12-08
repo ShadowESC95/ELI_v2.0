@@ -116,3 +116,21 @@ def test_a_merge_keeps_the_first_date_and_counts_every_sighting():
     assert m["seen_count"] == 4
     assert m["importance"] == 0.9
     assert m["recall_count"] == 3 and m["last_recalled"] == 250.0
+
+
+def test_a_sensitive_memory_is_the_users_to_raise():
+    """Live (v2.5.43): asked what had been going on in the last few hours, a model brought up such a memory
+    from months before: keyword retrieval had put it in the prompt. Such a memory reaches the prompt when
+    the message raises the subject; when it names someone the memory names, it goes in with a note not to raise
+    it (told nothing, ELI might ask after someone who has died); otherwise it stays out."""
+    from eli.memory import policy
+    from eli.memory.unified_retrieval import _as_the_user_raises
+    loss = "Robin's brother Alex passed away in the spring; the funeral was hard."
+    assert policy.held_back(loss, "do you know what has been going on the past couple of hours?") == "drop"
+    assert policy.held_back(loss, "I keep thinking about the funeral") == ""
+    assert policy.held_back(loss, "alex would have loved this game") == "note"
+    assert policy.held_back("Robin likes jazz and long walks.", "what's been going on?") == ""
+    hits = [{"text": loss}, {"text": "Robin likes jazz."}]
+    assert [h["text"] for h in _as_the_user_raises(hits, "what's new?")] == ["Robin likes jazz."]
+    noted = _as_the_user_raises(hits, "alex would have loved this")
+    assert noted[0]["text"].startswith(policy.HELD_BACK_NOTE) and noted[1]["text"] == "Robin likes jazz."

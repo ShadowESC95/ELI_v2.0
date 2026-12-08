@@ -138,7 +138,22 @@ def orchestrator_retrieve(
             **_row_fields(h),
         })
 
+    keyword_hits = _as_the_user_raises(keyword_hits, user_input)
+    semantic_hits = _as_the_user_raises(semantic_hits, user_input)
     return keyword_hits[:kw_limit], semantic_hits[:sem_limit], tr
+
+
+def _as_the_user_raises(hits: List[Dict[str, Any]], asked: str) -> List[Dict[str, Any]]:
+    """The hits as they may reach the prompt: one about a sensitive subject the message does not raise is left out,
+    or kept with a note not to raise it when the message names someone it names (eli.memory.policy.held_back)."""
+    from eli.memory.policy import HELD_BACK_NOTE, held_back
+    out = []
+    for hit in hits:
+        how = held_back(str(hit.get("text") or ""), asked)
+        if how == "drop":
+            continue
+        out.append(dict(hit, text=HELD_BACK_NOTE + str(hit["text"])) if how == "note" else hit)
+    return out
 
 
 def format_verified_memory_block(

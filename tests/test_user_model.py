@@ -116,3 +116,12 @@ def test_user_model_row_is_user_scoped(db):
     # the synthesized ROW for alice exists; bob has no row of his own
     assert um._read_row("alice", db_path=db) is not None
     assert um._read_row("bob", db_path=db) is None
+
+
+def test_the_brief_carries_the_fact_not_the_old_words_kept_as_its_evidence(db):
+    """A preference is stored with the user's words as its evidence (`… Said: "…"`). In the brief those words read as
+    a topic of now: small models brought a weeks-old request up as current. The brief says the fact only."""
+    _seed(db, "preference.depth", 'User prefers depth. Said: "go deeper on the lighthouse history"')
+    brief = um.refresh_user_model_brief(db_path=db)
+    assert "User prefers depth" in brief
+    assert "lighthouse" not in brief and "Said:" not in brief

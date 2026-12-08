@@ -121,13 +121,15 @@ def _read_patterns_grouped(db_path: Optional[Path | str] = None) -> Dict[str, Li
             con.close()
     except Exception:
         return out
+    from eli.runtime.profile_extractor import split_evidence
     seen = set()
     taken_single: set = set()
     for ptype, pdata in rows:
         ptype_l = str(ptype or "").strip().lower()
         pfx = ptype_l.split(".", 1)[0]
         col = _PREFIX_TO_COL.get(pfx)
-        data = (pdata or "").strip()
+        # the fact, not the user's words kept as its evidence (persona_updater._read_user_patterns says why)
+        data = split_evidence(pdata or "")[0]
         if not col or not data:
             continue
         # A raw user utterance that leaked into a profile slot is not a fact
