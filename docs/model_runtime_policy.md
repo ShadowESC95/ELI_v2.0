@@ -83,7 +83,8 @@ measures on the loaded model:
 
 `packaging/llama_source.py` builds every bundle and GPU pack from upstream llama-cpp-python with a
 newer llama.cpp, so architectures upstream's release cannot load do load. Its version is in
-`packaging/llama_cpp_constraints.txt` (0.3.36.1). A model newer than the runtime fails with an
+`packaging/llama_cpp_constraints.txt` (0.3.38.2: llama.cpp v1.1.1, which reads Inkling 2, Qwen4, MiniCPM5 MoE
+and qwen35 files with fused tensors). A model newer than the runtime fails with an
 explanation from `explain_load_failure`, which names the architecture. Installs from source take
 upstream's release from PyPI, so they load fewer of the newest architectures until upstream catches
 up. Every install source asks for 0.3.35 or later (the `requirements*.txt` files, the

@@ -1341,7 +1341,7 @@ llama.cpp, the answer was that "an ELI release with a newer llama.cpp may run it
 window's preview said "No plan could be made: 'NoneType' object has no attribute 'describe'".
 **Cause:** the check that tells a chat model from a file that is not one was not asked before the load,
 and the preview had no answer for a file whose layers it could not read.
-**Fix (v2.5.44):** what the file is comes from its own metadata (no tokenizer, its keys and the model
+**Fix (v2.5.45):** what the file is comes from its own metadata (no tokenizer, its keys and the model
 classes its configuration names; pooling; `clip.*`) and is said before anything is loaded, in the
 preview and at load.
 
@@ -1354,7 +1354,7 @@ preview and at load.
 with lines of the conversation's record ("[20:19] You: …"), or with "END OF THINKING" alone.
 **Cause:** a streamed reply was shown as it came, and the check for a reply that reads its prompt back
 caught a sentence only when it was a line of the prompt word for word.
-**Fix (v2.5.44):** a streamed reply's start is held until it is plainly a reply, and the model is asked
+**Fix (v2.5.45):** a streamed reply's start is held until it is plainly a reply, and the model is asked
 again when it is not (`reply_check`); a sentence mostly made of the prompt's wording, telling of the user
 or of ELI in the third person, or copying the record's lines is not served (`self_claims`).
 
@@ -1366,7 +1366,7 @@ or of ELI in the third person, or copying the record's lines is not served (`sel
 "Exactly …". Another correction got a generic apology about nothing in particular.
 **Cause:** the correction was answered from the quoted words alone, and once from a prompt that held
 only the complaint.
-**Fix (v2.5.44):** the correction is answered as written, a quote of ELI's own words is named as what
+**Fix (v2.5.45):** the correction is answered as written, a quote of ELI's own words is named as what
 is disputed, and the reply being corrected is seen even before it is stored.
 
 ---
@@ -1375,7 +1375,7 @@ is disputed, and the reply being corrected is seen even before it is stored.
 
 **Symptom (v2.5.43):** the button showed ON, the model did not think, and it then said it was thinking.
 **Cause:** Quick mode switched thinking off whatever the button showed.
-**Fix (v2.5.44):** the button decides in every mode; choosing Quick switches it off where it is seen.
+**Fix (v2.5.45):** the button decides in every mode; choosing Quick switches it off where it is seen.
 
 ---
 
@@ -1385,7 +1385,7 @@ is disputed, and the reply being corrected is seen even before it is stored.
 on in the last few hours, a model raised a sensitive memory from months before.
 **Cause:** profile facts reached the prompt with the user's old words kept as their evidence, and
 keyword retrieval put any matching memory in the prompt.
-**Fix (v2.5.44):** profile facts reach the prompt without those words, and a memory of a death,
+**Fix (v2.5.45):** profile facts reach the prompt without those words, and a memory of a death,
 self-harm, illness or abuse reaches it only when the user's own words touch the subject, or with a note
 not to raise it when they name someone it names.
 
@@ -1396,4 +1396,4 @@ not to raise it when they name someone it names.
 **Symptom (v2.5.43):** the status line showed ctx=30208 for a model trained on 4096, while every
 prompt was cut to 4096.
 **Cause:** the load took the context asked for, past what the model was trained on.
-**Fix (v2.5.44):** a model loads no further than its trained context, and the plan says so.
+**Fix (v2.5.45):** a model loads no further than its trained context, and the plan says so.

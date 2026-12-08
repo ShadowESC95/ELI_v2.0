@@ -229,7 +229,7 @@ bundled copy via `sys.path`.
 - **One source for the runtime**: the bundled `llama-cpp-python` and every pack are built from
   `packaging/llama_source.py`: pinned llama-cpp-python and llama.cpp archives checked against their
   SHA-256, the binding changes a newer llama.cpp needs, and the version in
-  `packaging/llama_cpp_constraints.txt` (0.3.36.1: upstream's 0.3.36 with a newer llama.cpp, under
+  `packaging/llama_cpp_constraints.txt` (0.3.38.2: upstream's 0.3.38 with llama.cpp v1.1.1, under
   a label of its own so installed packs are replaced when it moves). A pack of a different build
   than the llama.cpp already running in the process is left for the next start: the two share
   library names, and two builds in one process freed each other's memory. An install from source

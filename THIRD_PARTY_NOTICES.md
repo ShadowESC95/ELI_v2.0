@@ -69,7 +69,7 @@ package whose source it cannot find is not released.
 | Component | License | Notes |
 |---|---|---|
 | **PySide6** / **shiboken6** (Qt GUI) | LGPL-3.0 (also offered under GPL-2.0/3.0) | Canonical Qt binding for packaged ELI; see the note above |
-| **llama-cpp-python** | MIT | GGUF inference. Releases bundle 0.3.36.1: upstream's 0.3.36 with a newer llama.cpp (MIT) swapped in by `packaging/llama_source.py` |
+| **llama-cpp-python** | MIT | GGUF inference. Releases bundle 0.3.38.2: upstream's 0.3.38 with llama.cpp v1.1.1 (MIT) swapped in by `packaging/llama_source.py` |
 | **faiss-cpu** | MIT (with BSD-3-Clause parts) | Vector memory index |
 | **faster-whisper** / **ctranslate2** | MIT | Local speech-to-text |
 | **piper-tts** | GPL-3.0-or-later (espeak-ng inside) | Local text-to-speech; see the note above |

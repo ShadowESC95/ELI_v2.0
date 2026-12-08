@@ -1,14 +1,14 @@
 # ELI v2.0 — Commands & Installers Reference
 
 > **Updated for v2.5.36 (November 2026).** One hardware-aware GUI wizard. Prebuilt installers on
-> [GitHub Releases](https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.44). Full beginner map:
+> [GitHub Releases](https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.45). Full beginner map:
 > `first time Installation/INSTALLATION_GUIDE.md`.
 
 
 *Every install path and command in one place. Copy-paste ready. Run everything from
 inside the ELI folder unless noted.*
 
-Canonical version: **2.5.44**. Best-tested platform: **Linux x86_64 + NVIDIA**. Windows,
+Canonical version: **2.5.45**. Best-tested platform: **Linux x86_64 + NVIDIA**. Windows,
 macOS, AMD, Intel Arc, and Apple Silicon ship supported paths; Iris Xe / ≤8 GB use CPU policy.
 
 ---
@@ -95,7 +95,7 @@ On Iris Xe / ≤8 GB prefer `./scripts/eli_setup.sh` or `bash install.sh --yes
 | `--skip-torch` | Skip the PyTorch step (smaller install; self-training and the other PyTorch features are unavailable until it is installed) |
 
 The inference engine is llama-cpp-python 0.3.35 or newer from PyPI (the release packages bundle
-0.3.36.1). On NVIDIA the prebuilt CUDA wheel index is used only when it has a new enough build for
+0.3.38.2, with llama.cpp v1.1.1). On NVIDIA the prebuilt CUDA wheel index is used only when it has a new enough build for
 your Python; otherwise `install.sh` builds it with CUDA from source, which needs the CUDA toolkit
 (`nvcc`), and without one builds it for the CPU and says so.
 
