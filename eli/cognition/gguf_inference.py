@@ -354,25 +354,18 @@ def force_no_think():
 def _thinking_wanted(*, structured: bool, max_tokens) -> bool:
     """Whether this call may reason before it answers.
 
-    Never for structured/JSON calls, small-budget calls (< 1024 tokens: judge, summary, routing),
-    Quick mode (a "hey" once thought for 316 s) or inside a `force_no_think()` scope, whatever the
-    Think toggle says; otherwise the Think toggle (ELI_MODEL_THINK) decides. This turn's mode
-    first: the env var is process-global, so under concurrent API requests it holds whichever
-    turn wrote last and only counts for calls made outside a turn."""
+    Never for structured/JSON calls, small-budget calls (< 1024 tokens: judge, summary, routing) or
+    inside a `force_no_think()` scope; otherwise the Think button (ELI_MODEL_THINK) decides, in every
+    reasoning mode. Quick mode once forced it off whatever the button showed, so "Think: ON" did nothing
+    and the model said it was thinking when it was not; choosing Quick now switches the button off
+    where it is seen, and turning it back on is obeyed."""
     if _force_no_think_active():
         return False
     try:
         _small = 0 < int(max_tokens or 0) < 1024
     except Exception:
         _small = False
-    try:
-        from eli.kernel.request_context import reasoning_mode_var as _turn_mode
-        _mode = _turn_mode.get()
-    except Exception:
-        _mode = None
-    if _mode is None:
-        _mode = os.environ.get("ELI_CURRENT_REASONING_MODE", "")
-    if structured or _small or str(_mode).strip().lower() == "quick":
+    if structured or _small:
         return False
     return os.environ.get("ELI_MODEL_THINK", "").strip().lower() not in ("0", "false", "no", "off")
 

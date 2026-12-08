@@ -134,28 +134,25 @@ def thinking_model(monkeypatch):
 _CLOSED = "<think>\n\n</think>\n\n"
 
 
-def test_the_turn_mode_beats_a_stale_global_env_var(thinking_model, monkeypatch):
+def test_the_think_button_decides_in_every_mode_whatever_another_request_set(thinking_model, monkeypatch):
+    """Quick once forced thinking off whatever the button showed: "Think: ON" did nothing and the model then
+    said it was thinking. The button decides now, in Quick too, and another request's mode changes nothing."""
     monkeypatch.setenv("ELI_CURRENT_REASONING_MODE", "constitutional_ai")  # another request's
-    token = rc.reasoning_mode_var.set("quick")
-    try:
-        assert thinking_model._no_think_prefill(structured=False, max_tokens=4096) == _CLOSED
-    finally:
-        rc.reasoning_mode_var.reset(token)
+    for mode in ("quick", "constitutional_ai"):
+        token = rc.reasoning_mode_var.set(mode)
+        try:
+            monkeypatch.setenv("ELI_MODEL_THINK", "1")
+            assert thinking_model._no_think_prefill(structured=False, max_tokens=4096) == ""
+            monkeypatch.setenv("ELI_MODEL_THINK", "0")
+            assert thinking_model._no_think_prefill(structured=False, max_tokens=4096) == _CLOSED
+        finally:
+            rc.reasoning_mode_var.reset(token)
 
 
-def test_a_deep_turn_is_not_silenced_by_someone_elses_quick(thinking_model, monkeypatch):
-    monkeypatch.setenv("ELI_CURRENT_REASONING_MODE", "quick")  # another request's
-    token = rc.reasoning_mode_var.set("constitutional_ai")
-    try:
-        assert thinking_model._no_think_prefill(structured=False, max_tokens=4096) == ""
-    finally:
-        rc.reasoning_mode_var.reset(token)
-
-
-def test_outside_a_turn_the_env_var_fallback_still_works(thinking_model, monkeypatch):
-    monkeypatch.setenv("ELI_CURRENT_REASONING_MODE", "quick")
-    assert rc.reasoning_mode_var.get() is None
-    assert thinking_model._no_think_prefill(structured=False, max_tokens=4096) == _CLOSED
+def test_utility_calls_never_think_whatever_the_button_says(thinking_model, monkeypatch):
+    monkeypatch.setenv("ELI_MODEL_THINK", "1")
+    assert thinking_model._no_think_prefill(structured=True, max_tokens=4096) == _CLOSED
+    assert thinking_model._no_think_prefill(structured=False, max_tokens=200) == _CLOSED
 
 
 # ── AgentBus: agent threads see the request's context ───────────────────────
@@ -184,3 +181,34 @@ def test_agent_threads_see_the_requests_mode_and_identity():
 
     assert results and results[0].ok
     assert results[0].data == {"mode": "tree_of_thoughts", "user": "user-from-request"}
+
+
+def test_choosing_quick_switches_the_think_button_off_where_it_is_seen():
+    """What the button shows is what the model does: Quick is the fast mode, so choosing it turns thinking
+    off on the button itself; another mode leaves the button as the user set it."""
+    import importlib
+    window = importlib.import_module("eli.gui.eli_pro_audio_gui_v2_0").EliMainWindow
+
+    class _Button:
+        def __init__(self):
+            self.on = True
+
+        def isChecked(self):
+            return self.on
+
+        def setChecked(self, on):
+            self.on = on
+
+    class _Display:
+        def append(self, _html):
+            pass
+
+    w = type("W", (), {"_REASONING_MODE_LABELS": window._REASONING_MODE_LABELS,
+                       "change_reasoning_mode": window.change_reasoning_mode})()
+    w.thinking_btn, w.chat_display = _Button(), _Display()
+    quick = next(k for k, v in w._REASONING_MODE_LABELS.items() if v == "quick")
+    other = next(k for k, v in w._REASONING_MODE_LABELS.items() if v != "quick")
+    w.change_reasoning_mode(other)
+    assert w.thinking_btn.on is True
+    w.change_reasoning_mode(quick)
+    assert w.thinking_btn.on is False
