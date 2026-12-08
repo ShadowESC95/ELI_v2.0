@@ -635,14 +635,82 @@ def _put_nowhere(sentence: str, evidence_low: str) -> Optional[str]:
     return _invented_path(sentence, evidence_low)
 
 
+def _plain_line(text: str) -> str:
+    return re.sub(r"[\W_]+", " ", str(text or "").lower()).strip()
+
+
+def _prompt_lines(instructions: Any) -> frozenset:
+    """The prompt's lines and sentences, each as plain words: what a reply that reads its prompt back
+    repeats."""
+    out = set()
+    for line in str(instructions or "").splitlines():
+        for part in [line] + re.split(r"(?<=[.!?])\s+", line):
+            plain = _plain_line(part)
+            if plain:
+                out.add(plain)
+    return frozenset(out)
+
+
+# A section tag of ELI's prompt, alone or opening a line: "[CONTINUITY GUARD]", "[frequent_behavior] ..."
+_PROMPT_TAG = re.compile(r"^\s*\[([^\]\n]{2,80})\]")
+
+
+def _reads_a_prompt_line(said: str, lines: frozenset, instructions: str) -> bool:
+    """`said` (lower case, spaces collapsed) is a line of the prompt said back: a whole line of it of three
+    words or more, a line opening with one of the prompt's own section tags, or a long line of it with a word or two
+    changed (the model wrote "behavior" for the prompt's "behaviour")."""
+    import difflib
+    plain = _plain_line(said)
+    if not plain:
+        return False
+    # three words at least: a two-word line ("Saved it.") may be the reply's own, and in the history too
+    if len(plain.split()) >= 3 and plain in lines:
+        return True
+    tag = _PROMPT_TAG.match(said)
+    if tag and f"[{tag.group(1)}]" in instructions:
+        return True
+    if len(plain) >= 30:
+        near = [ln for ln in lines if abs(len(ln) - len(plain)) <= max(4, len(plain) // 10)]
+        return any(difflib.SequenceMatcher(None, plain, ln).ratio() >= 0.92 for ln in near)
+    return False
+
+
+def _word_runs(text: Any, n: int = 4) -> set:
+    """Every run of `n` words in `text`, lower case: what two texts share when one is stitched from the other."""
+    words = re.findall(r"[a-z0-9'’]+", str(text or "").lower())
+    return {" ".join(words[i:i + n]) for i in range(len(words) - n + 1)}
+
+
+def _mostly_from(said: str, runs: set) -> bool:
+    """Most of a sentence's runs of words are the prompt's: a reply stitched from fragments of its prompt
+    ("User is named …; User prefers …; Said: …"), which no line of the prompt matches whole."""
+    mine = _word_runs(said)
+    return bool(runs) and len(mine) >= 4 and len(mine & runs) * 2 > len(mine)
+
+
+# A line of the conversation as the prompt lays it out, a speaker after its time ("[20:19] You: …"), or the time
+# alone on a line ("[today 20:21]"). A record line that says what was done ("[today 18:34] “…” -> CHAT") is a report.
+_TRANSCRIPT_LINE = re.compile(
+    r"^\W*\[(?:(?:today|yesterday)\s+)?\d{1,2}:\d{2}\d*\]?\s*(?:(?:you|user|eli|me|assistant)\s*:|\W*$)", re.I)
+# A message about the conversation itself, whose answer may quote it.
+_ASKS_OF_THE_CONVERSATION = re.compile(
+    r"\b(?:said|say|told|tell|asked|earlier|before|history|transcript|conversation|messages?|talk(?:ed)?|"
+    r"discuss(?:ed)?|recap|summar\w*|quote)\b", re.I)
+
+
 class _Check:
     """One turn's claim check, fed a reply one unit (sentence or line) at a time."""
 
     def __init__(self, evidence: str = "", instructions: str = ""):
         self._instructions = " ".join(str(instructions or "").lower().split())
+        # The prompt line by line, for a short line read back whole (a section's tag, "Use the name freely."),
+        # and its runs of words, for a sentence stitched from its fragments
+        self._instruction_lines = _prompt_lines(instructions)
+        self._instruction_runs = _word_runs(instructions)
         facts = _turn_context()
         self._facts = facts
         asked = str(facts.get("user_input") or "")
+        self._asked = asked
         self.about_self = asks_about_own_behaviour(asked)
         self._writing = bool(_ASKED_TO_WRITE.search(asked))
         # Whether the user asked ELI to do something: only then is "nothing was carried out" news.
@@ -711,6 +779,21 @@ class _Check:
             return None
         return maker
 
+    def _narrates(self, sentence: str) -> str:
+        """Why a sentence tells of the conversation instead of taking part in it, or "": it speaks of the
+        person as "the user" or of ELI by name in the third person (the prompt's register), or it is a line of
+        the conversation's record as the prompt lays it out. Not when the message itself speaks of users or of
+        ELI, asks about the conversation, or asks for writing (a story or a spec may tell of a user)."""
+        asked = self._asked.lower()
+        if self._writing:
+            return ""
+        if _TRANSCRIPT_LINE.match(sentence) and not _ASKS_OF_THE_CONVERSATION.search(asked):
+            return "reads its context back"
+        from eli.cognition.reply_check import tells_of_the_conversation
+        if tells_of_the_conversation(sentence, asked):
+            return "talks about the conversation instead of taking part in it"
+        return ""
+
     def why(self, unit: str) -> str:
         s = str(unit or "")
         if not s.strip() or is_settled(s):
@@ -722,6 +805,13 @@ class _Check:
         said = " ".join(s.lower().split())
         if self._instructions and len(said) >= 30 and said in self._instructions:
             return "reads its own instructions back"
+        if self._instruction_lines and _reads_a_prompt_line(said, self._instruction_lines, self._instructions):
+            return "reads its own instructions back"
+        if _mostly_from(said, self._instruction_runs):
+            return "reads its own instructions back"
+        narrated = self._narrates(s)
+        if narrated:
+            return narrated
         if _DENIES_A_READ.search(s):
             return "says it cannot read something it can"
         if self._period_window:

@@ -476,6 +476,40 @@ def test_a_reply_that_reads_its_instructions_back_is_not_served():
     assert "weekday" not in out and "The field is soft" in out
 
 
+def test_a_reply_stitched_from_its_prompt_or_telling_of_the_conversation_is_not_served():
+    """Seen with v2.5.43 on small models: a reply made of the profile's fragments joined up ("User manages the
+    model settings; User is named Sam; …"), one that narrated its prompt ("It appears you are asking for a
+    response to the user's greeting. Keep in mind that ELI is designed to respond naturally"), and one that
+    copied the conversation's record ("[20:19] You: …"). None was a line of the prompt word for word."""
+    from eli.cognition import self_claims as sc
+    prompt = ("User profile:\nUser manages the model settings and switches between models often.\n"
+              "User prefers direct answers over long explanations.\nUser is named Sam.\n"
+              "Respond naturally and with continuity, in your own voice.\n"
+              "[20:19] You: tell me more about the garden plan\n")
+    stitched = ("Sam: User manages the model settings and switches between models often; "
+                "User prefers direct answers over long explanations.")
+    narrated = "It appears you are asking for a response to the user's greeting."
+    third = "Keep in mind that ELI is designed to respond naturally."
+    record = '[20:19] You: "tell me more about the garden plan"'
+    for reply in (stitched, narrated, third, record):
+        check = sc._Check("", prompt)
+        assert check.why(reply), reply
+    # a reply in its own voice is untouched, and so is one the message asks for in those terms
+    for reply, asked in (("Head's fine. The model is loaded and answering.", "how's the head?"),
+                         ("The user guide is in the docs folder.", "where is the user guide?"),
+                         ("At 20:19 you asked about the garden plan.", "what did I ask earlier?")):
+        check = sc._Check("", prompt)
+        check._asked = asked
+        assert not check.why(reply), reply
+
+
+def test_a_record_line_that_says_what_was_done_is_a_report_not_a_copied_transcript():
+    from eli.cognition import self_claims as sc
+    check = sc._Check("", "")
+    assert not check.why("- [today 18:34] “what has been going on?” -> CHAT (quick, 1 s): ok")
+    assert check.why("[today 20:21]") and check.why("[today 20:498657")
+
+
 def test_a_template_that_refuses_to_think_less_still_answers():
     source = ("{% if enable_thinking is defined and not enable_thinking %}{{ raise_exception('no') }}{% endif %}"
               "{% for m in messages %}<{{ m['role'] }}>{{ m['content'] }}{% endfor %}<a>")
