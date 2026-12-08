@@ -321,7 +321,11 @@ def parse_with_llm(text: str) -> Dict[str, Any]:
                 log.debug("llm_intent: grammar-constrained decode over %d actions", len(catalogue))
             except TypeError:
                 response = None  # backend does not accept a grammar kwarg
-            except Exception:
+            except Exception as exc:
+                # A stopped decode (llama.cpp's "aborted", code 2: ELI's own abort, as at shutdown) is not a grammar
+                # failure: no traceback, and no second call that is stopped too; the caller says it in one line.
+                if re.search(r"llama_decode returned 2\b", str(exc)):
+                    raise
                 log.debug("llm_intent: grammar decode failed — falling back", exc_info=True)
                 response = None
         if response is None:

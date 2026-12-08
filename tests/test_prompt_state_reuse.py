@@ -178,3 +178,23 @@ def test_the_resolver_keeps_its_action_list_in_the_fixed_part(monkeypatch):
     llm_intent.parse_with_llm("could you sort my downloads by date")
     assert "ACTIONS (choose exactly one, or CHAT)" in seen["system"] and "EXAMPLES" in seen["system"]
     assert seen["prompt"] == 'USER: "could you sort my downloads by date"\nJSON:'
+
+
+def test_a_stopped_decode_is_one_line_and_no_second_call(monkeypatch, caplog):
+    """At shutdown the resolver's call was aborted (llama.cpp's code 2, ELI's own stop): it logged a full
+    traceback as a grammar failure, then made a second call that was stopped too."""
+    import logging
+    from eli.cognition import llm_intent
+    calls = []
+
+    def chat(prompt, system=None, **kw):
+        calls.append(kw)
+        raise RuntimeError("llama_decode returned 2")
+    monkeypatch.setattr(llm_intent, "gguf_inference", SimpleNamespace(chat_completion=chat))
+    monkeypatch.setattr(llm_intent, "_GRAMMAR_CACHE", {})
+    monkeypatch.setattr(llm_intent, "_action_grammar", lambda catalogue: "root ::= \"{}\"")
+    with caplog.at_level(logging.DEBUG):
+        out = llm_intent.parse_with_llm("could you sort my downloads by date")
+    assert len(calls) == 1
+    assert out["meta"]["matched_by"] == "llm_intent.failed"
+    assert not any(r.exc_info for r in caplog.records)
