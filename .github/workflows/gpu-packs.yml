@@ -251,13 +251,15 @@ jobs:
       # prefix (hence non-cuda-sub-packages), and visual_studio_integration
       # exists only on Windows. A single shared list fails with
       # "Unable to locate package cuda-cublas-12-6".
+      # NVML's header (nvml-dev / nvml_dev) is needed since llama.cpp v1.1.0: ggml-cuda.cu includes
+      # <nvml.h> and opens the driver's libnvidia-ml.so.1 / nvml.dll at run time, so nothing links it.
       - name: CUDA toolkit (Linux)
         if: runner.os == 'Linux'
         uses: Jimver/cuda-toolkit@v0.2.29
         with:
           cuda: '12.6.3'
           method: 'network'
-          sub-packages: '["nvcc", "cudart", "thrust", "nvtx"]'
+          sub-packages: '["nvcc", "cudart", "thrust", "nvtx", "nvml-dev"]'
           non-cuda-sub-packages: '["libcublas", "libcublas-dev"]'
 
       - name: CUDA toolkit (Windows)
@@ -266,7 +268,7 @@ jobs:
         with:
           cuda: '12.6.3'
           method: 'network'
-          sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "thrust", "visual_studio_integration"]'
+          sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "thrust", "nvml_dev", "visual_studio_integration"]'
 
       # CMake's default Windows generator is MSBuild, which needs CUDA's
       # .props/.targets copied into the Visual Studio BuildCustomizations

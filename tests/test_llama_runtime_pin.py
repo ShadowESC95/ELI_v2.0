@@ -198,7 +198,8 @@ def test_a_binding_change_that_no_longer_applies_stops_the_build(tmp_path):
         path.write_text((path.read_text() if path.exists() else "") + old)
     source.apply_binding_changes(tmp_path)
     text = (tmp_path / "llama_cpp" / "llama_cpp.py").read_text()
-    assert '("moe_cache_size", ctypes.c_size_t)' in text and "LLAMA_STATE_SEQ_VERSION = 4" in text
+    # two of what llama.cpp v1.1.1's headers changed: a ggml type, and the sequence-state version a saved state carries
+    assert "GGML_TYPE_F8_E4M3 = 43" in text and "LLAMA_STATE_SEQ_VERSION = 4" in text
     with pytest.raises(SystemExit):
         source.apply_binding_changes(tmp_path)
 
@@ -243,12 +244,16 @@ def test_the_version_is_stamped_on_the_source(tmp_path):
     assert '__version__ = "9.9.9.1"' in (tmp_path / "llama_cpp" / "__init__.py").read_text()
 
 
-def test_offline_fallback_assets_include_the_pinned_version():
+def test_offline_fallback_assets_are_the_packs_of_this_runtime(monkeypatch):
+    """The names were a hand-kept list of every version ever built, which the move to a new runtime left
+    behind; they are this runtime's, and none when its version is not known."""
     sys.path.insert(0, str(ROOT / "packaging" / "pyinstaller"))
     import eli_gpu_pack as gp
-    for kind in ("cuda", "vulkan"):
-        for plat in ("linux_x86_64", "win_amd64"):
-            assert f"{kind}-llama_cpp_python-{_pinned()}-py3-none-{plat}.whl" in gp._GPU_PACK_FALLBACK_ASSETS
+    assert sorted(gp._fallback_assets(_pinned())) == sorted(
+        f"{kind}-llama_cpp_python-{_pinned()}-py3-none-{plat}.whl"
+        for kind in ("cuda", "vulkan") for plat in ("linux_x86_64", "win_amd64"))
+    monkeypatch.setattr(gp, "_wanted_pack_version", lambda: None)
+    assert gp._fallback_assets() == []
 
 
 # ── the runtime guard ────────────────────────────────────────────────────────

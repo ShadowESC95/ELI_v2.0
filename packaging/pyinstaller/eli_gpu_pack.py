@@ -43,18 +43,7 @@ GPU_PACKS_DOWNLOAD = (
 )
 # Newest-first. ``py3-none`` wheels work on every CPython 3.x; cp311 tags are
 # legacy fallbacks from older CI builds.
-_GPU_PACK_FALLBACK_ASSETS: tuple[str, ...] = (
-    "vulkan-llama_cpp_python-0.3.36.1-py3-none-linux_x86_64.whl",
-    "vulkan-llama_cpp_python-0.3.36.1-py3-none-win_amd64.whl",
-    "cuda-llama_cpp_python-0.3.36.1-py3-none-linux_x86_64.whl",
-    "cuda-llama_cpp_python-0.3.36.1-py3-none-win_amd64.whl",
-    "vulkan-llama_cpp_python-0.3.36-py3-none-linux_x86_64.whl",
-    "vulkan-llama_cpp_python-0.3.36-py3-none-win_amd64.whl",
-    "cuda-llama_cpp_python-0.3.36-py3-none-linux_x86_64.whl",
-    "cuda-llama_cpp_python-0.3.36-py3-none-win_amd64.whl",
-    "vulkan-llama_cpp_python-0.3.19-cp311-cp311-linux_x86_64.whl",
-    "vulkan-llama_cpp_python-0.3.19-cp311-cp311-win_amd64.whl",
-)
+_PACK_PLATFORMS = ("linux_x86_64", "win_amd64")   # the runners gpu-packs.yml builds on
 
 
 def _log_path() -> "Path | None":
@@ -846,6 +835,17 @@ def _wanted_pack_version() -> str | None:
     return bundled_runtime_version()
 
 
+def _fallback_assets(version: str | None = None) -> list[str]:
+    """The pack files gpu-packs.yml publishes for this runtime version (none when the version is not
+    known: a pack of another version would mix two builds in one process). They were a hand-kept list
+    of every version ever built, which a new runtime left behind."""
+    version = version or _wanted_pack_version()
+    if not version:
+        return []
+    return [f"{backend}-llama_cpp_python-{version}-py3-none-{plat}.whl"
+            for backend in ("vulkan", "cuda") for plat in _PACK_PLATFORMS]
+
+
 def gpu_pack_operational(dest: Path | None = None) -> bool:
     """True when a verified pack loads and reports GPU offload in THIS environment.
 
@@ -1132,7 +1132,7 @@ def _pick_vulkan_wheel(*, prefer_cuda: bool = False) -> tuple[str, str] | None:
     # 103 MB vulkan-0.3.35 asset is sitting on the same tag.
     fallback = [
         (name, f"{GPU_PACKS_DOWNLOAD}/{name}")
-        for name in _GPU_PACK_FALLBACK_ASSETS
+        for name in _fallback_assets()
     ]
     picked = _best_from_names(fallback)
     if picked:
