@@ -95,3 +95,39 @@ def test_a_bad_start_stops_the_model_instead_of_reading_it_to_the_end(monkeypatc
     monkeypatch.setattr(eng, "_get_chat_response", lambda *a, **k: "Fine, you?")
     assert "".join(eng._stream_model_response("tell me about tides", "")) == "Fine, you?"
     assert len(read) < 5
+
+
+def test_the_start_is_judged_against_the_persons_message_not_the_prompt_built_around_it(monkeypatch):
+    """With earlier turns in the session, the prompt is rebuilt with them before the model is asked. The
+    reply's start was judged against that prompt, and a word in it ("user") stood the check down: in the
+    release's test run the narrated start below was shown."""
+    import time
+    from eli.kernel import engine as engine_mod
+
+    now = time.time()
+    turns = [{"role": "user", "content": "my user settings are fine", "timestamp": now - 60},
+             {"role": "assistant", "content": "Good to hear.", "timestamp": now - 50}]
+
+    class _Memory:
+        def get_recent_conversation(self, *a, **k):
+            return list(turns)
+
+        def __getattr__(self, name):
+            return lambda *a, **k: None
+
+    eng = _engine(monkeypatch, ["It appears you are asking for a response to ", "the user's greeting. ", "Keep"],
+                  retried="Tides follow the moon.")
+    eng.memory = _Memory()
+    asked_with = []
+    real = engine_mod.gguf_inference.generate
+
+    def _recording(prompt, *a, **k):
+        asked_with.append(str(prompt))
+        return real(prompt, *a, **k)
+
+    monkeypatch.setattr(engine_mod.gguf_inference, "generate", _recording, raising=False)
+    # a loaded model's context, so the rebuilt prompt is not cut back to the message to fit none
+    monkeypatch.setattr(engine_mod.gguf_inference, "current_context_limit", lambda: 32768, raising=False)
+    shown = "".join(eng._stream_model_response("tell me about tides", ""))
+    assert any("my user settings are fine" in p for p in asked_with), "the prompt was not rebuilt with the session"
+    assert shown == "Tides follow the moon."

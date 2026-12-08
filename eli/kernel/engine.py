@@ -7496,6 +7496,7 @@ Answer:"""
         When provided it replaces the raw memory_context in the system prompt.
         """
         # TRUE STREAMING: use generate() directly
+        _asked = str(prompt or "")  # the person's message, before the prompt is built around it
         provider = self._current_provider()
         gen = self._generation_settings()
         if gen_overrides:
@@ -7704,7 +7705,6 @@ Answer:"""
                     # THINKING", markup alone, the model's working or its prompt read out stop the model, and it is
                     # asked again. Shown as it came, a reply that was only "END OF THINKING" reached the screen.
                     from eli.cognition import reply_check as _reply_check
-                    _asked = str(prompt or "")  # the person's message, before the prompt is built around it
                     _head, _shown, _wrong, _stopped_by_user = "", False, None, False
                     with self._gguf_lock, _stream_think_ctx:
                         for chunk in generate(
