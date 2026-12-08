@@ -99,9 +99,15 @@ class _PlanPreviewThread(QThread):
     def run(self):
         try:
             from eli.cognition.gguf_inference import load_request
+            from eli.cognition.model_load_diagnostics import preflight_gguf_model
             from eli.core import load_plan
-            plan = load_plan.plan(load_request(self._model_path, **self._overrides))
-            if getattr(plan, "cannot_fit", False):
+            # what the file is when it is no model to talk to, or what this llama.cpp cannot run, instead of a plan
+            why = preflight_gguf_model(self._model_path)
+            plan = None if why else load_plan.plan(load_request(self._model_path, **self._overrides))
+            if why or plan is None:
+                # no plan (the file's layers could not be read): it was "'NoneType' object has no attribute 'describe'"
+                text = why or "The model file's layers could not be read; it loads with the settings as given."
+            elif getattr(plan, "cannot_fit", False):
                 text = "\n".join(plan.notes)
             else:
                 text = plan.describe() + "".join(f"\n{note}" for note in plan.notes)

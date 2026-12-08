@@ -7,6 +7,17 @@ from eli.cognition import model_load_diagnostics as mld
 from eli.runtime import gguf_runtime_report as grr
 
 
+def _language_model(p, arch):
+    """A GGUF header of a language model: its architecture and a tokenizer (a file without one is no chat model)."""
+    import struct
+    kv = {"general.architecture": arch, "tokenizer.ggml.model": "gpt2"}
+    with open(p, "wb") as f:
+        f.write(b"GGUF" + struct.pack("<I", 3) + struct.pack("<Q", 0) + struct.pack("<Q", len(kv)))
+        for k, v in kv.items():
+            f.write(struct.pack("<Q", len(k)) + k.encode() + struct.pack("<I", 8) + struct.pack("<Q", len(v)) + v.encode())
+    return p
+
+
 def test_architecture_requires_modern_runtime_nemotron():
     assert mld.architecture_requires_modern_runtime("nemotron_h_moe") is True
 
@@ -17,19 +28,7 @@ def test_architecture_requires_modern_runtime_llama_legacy():
 
 
 def test_preflight_blocks_nemotron_on_old_runtime(monkeypatch, tmp_path):
-    p = tmp_path / "hybrid.gguf"
-    arch = b"nemotron_h_moe"
-    key = b"general.architecture"
-    with open(p, "wb") as f:
-        f.write(b"GGUF")
-        f.write(__import__("struct").pack("<I", 3))
-        f.write(__import__("struct").pack("<Q", 0))
-        f.write(__import__("struct").pack("<Q", 1))
-        f.write(__import__("struct").pack("<Q", len(key)))
-        f.write(key)
-        f.write(__import__("struct").pack("<I", 8))
-        f.write(__import__("struct").pack("<Q", len(arch)))
-        f.write(arch)
+    p = _language_model(tmp_path / "hybrid.gguf", "nemotron_h_moe")
     monkeypatch.setattr(mld, "installed_llama_version_tuple", lambda: (0, 3, 16))
     msg = mld.preflight_gguf_model(p)
     assert msg is not None
@@ -38,19 +37,7 @@ def test_preflight_blocks_nemotron_on_old_runtime(monkeypatch, tmp_path):
 
 
 def test_preflight_passes_on_modern_runtime(monkeypatch, tmp_path):
-    p = tmp_path / "hybrid.gguf"
-    arch = b"nemotron_h_moe"
-    key = b"general.architecture"
-    with open(p, "wb") as f:
-        f.write(b"GGUF")
-        f.write(__import__("struct").pack("<I", 3))
-        f.write(__import__("struct").pack("<Q", 0))
-        f.write(__import__("struct").pack("<Q", 1))
-        f.write(__import__("struct").pack("<Q", len(key)))
-        f.write(key)
-        f.write(__import__("struct").pack("<I", 8))
-        f.write(__import__("struct").pack("<Q", len(arch)))
-        f.write(arch)
+    p = _language_model(tmp_path / "hybrid.gguf", "nemotron_h_moe")
     monkeypatch.setattr(mld, "installed_llama_version_tuple", lambda: (0, 3, 35))
     assert mld.preflight_gguf_model(p) is None
 

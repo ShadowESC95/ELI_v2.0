@@ -479,11 +479,33 @@ def is_draft_only_gguf(model_path, arch: Optional[str] = None) -> bool:
     return any(m in name for m in name_markers)
 
 
+# What a file with no tokenizer makes, told by the words of its own metadata: its architecture, the names of
+# its keys and the model classes a configuration it carries names. Video first: a speech model's keys speak of
+# frames too, and an audio-video model is a video model.
+_KIND_BY_ITS_WORDS = (
+    ("a video model", re.compile(r"video|3d|temporal", re.I)),
+    ("a speech or audio model", re.compile(r"audio|codec|speech|vocoder|sample_rate", re.I)),
+    ("an image model", re.compile(r"image|unet|vae|diffusion", re.I)),
+    ("an embedding model", re.compile(r"contrastive|embedder", re.I)),
+)
+
+
+def _kind_without_tokenizer(arch: str, md: dict) -> str:
+    words = [arch] + [str(k) for k in md] + [
+        c for v in md.values() if isinstance(v, str) for c in re.findall(r'"_class_name"\s*:\s*"([^"]+)"', v)]
+    said = " ".join(words)
+    for kind, pattern in _KIND_BY_ITS_WORDS:
+        if pattern.search(said):
+            return kind
+    return "an image, video or audio model"
+
+
 def not_a_chat_model(model_path, arch: Optional[str] = None, metadata: Optional[dict] = None) -> str:
     """What a GGUF is when it cannot hold a conversation, read from the file's own metadata: a
     speculative-decoding draft head, a vision projector (architecture "clip", used beside its
-    language model), or an embedding model (it pools its output into one vector). "" for a chat
-    model."""
+    language model), a model with no tokenizer (it makes or reads pictures, video or sound), or an
+    embedding or classifier model (it pools its output into one vector, under whatever key its
+    architecture keeps it). "" for a chat model."""
     arch = str(arch or gguf_architecture(model_path) or "").lower()
     if is_draft_only_gguf(model_path, arch):
         return "a draft model for speculative decoding"
@@ -491,13 +513,33 @@ def not_a_chat_model(model_path, arch: Optional[str] = None, metadata: Optional[
     if arch == "clip" or any(str(k).startswith("clip.") for k in md):
         return "a vision projector, used beside its language model"
     if md and not any(str(k).startswith("tokenizer.") for k in md):
-        return "not a language model: it has no tokenizer (an image, video or audio model)"
-    try:
-        if int(md.get(f"{arch}.pooling_type") or 0) > 0:
-            return "an embedding model"
-    except (TypeError, ValueError):
-        log.debug("pooling type unreadable", exc_info=True)
+        return f"{_kind_without_tokenizer(arch, md)}, not a language model: it has no tokenizer"
+    for key, value in md.items():
+        if str(key).startswith(f"{arch}.") and str(key).endswith("pooling_type"):
+            try:
+                if int(value or 0) > 0:
+                    return "an embedding or classifier model: it pools its output into one vector, it does not write replies"
+            except (TypeError, ValueError):
+                log.debug("pooling type unreadable", exc_info=True)
     return ""
+
+
+def not_a_chat_model_message(model_path, arch: Optional[str] = None) -> str:
+    """The answer for a file chosen as the model to talk to that cannot be one: what it is, and what to
+    choose instead. "" for a chat model."""
+    a = str(arch or gguf_architecture(model_path) or "unknown")
+    what = not_a_chat_model(model_path, a)
+    if not what:
+        return ""
+    if is_draft_only_gguf(model_path, a):
+        return draft_only_load_message(model_path, a)
+    name = Path(str(model_path)).name
+    if what.startswith("a vision projector"):
+        tail = (" Choose the language model it belongs to: ELI pairs a projector with its model by itself "
+                "when both are in the same folder.")
+    else:
+        tail = " ELI talks through a language model: choose one of those."
+    return f"{name} (architecture '{a}') is {what}.{tail}"
 
 
 def draft_only_load_message(model_path, arch: Optional[str] = None) -> str:
@@ -517,8 +559,9 @@ def preflight_gguf_model(model_path) -> Optional[str]:
     if not p.is_file():
         return None
     arch = gguf_architecture(p) or "unknown"
-    if is_draft_only_gguf(p, arch):
-        return draft_only_load_message(p, arch)
+    said = not_a_chat_model_message(p, arch)    # a video, speech or image model is never llama.cpp's to refuse
+    if said:
+        return said
     if installed_llama_version_tuple() >= MIN_MODERN_ARCH_VERSION:
         return None
     if not architecture_requires_modern_runtime(arch):
@@ -718,7 +761,8 @@ __all__ = ["ModelLoadError", "deactivate_gpu_pack", "harden_llama_destructor",
            "GGUFModelProfile", "gguf_architecture", "gguf_metadata",
            "gguf_model_profile", "architecture_requires_modern_runtime",
            "installed_llama_version", "installed_llama_version_tuple",
-           "preflight_gguf_model", "is_draft_only_gguf", "not_a_chat_model", "draft_only_load_message",
+           "preflight_gguf_model", "is_draft_only_gguf", "not_a_chat_model", "not_a_chat_model_message",
+           "draft_only_load_message",
            "gpu_pack_is_too_old", "MIN_MODERN_ARCH_VERSION",
            "capture_llama_log", "explain_load_failure",
            "is_retryable_load_failure", "kv_cache_refused", "llama_accepts"]

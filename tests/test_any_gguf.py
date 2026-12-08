@@ -118,6 +118,31 @@ def test_only_a_language_model_is_a_chat_model(tmp_path):
     assert not_a_chat_model(chat) == ""
 
 
+def test_a_file_that_is_not_a_language_model_is_named_by_its_own_metadata_before_llama_cpp_sees_it(tmp_path):
+    """v2.5.43 took a video model (ltxv) and a speech model (haru) to llama.cpp, answered "a newer llama.cpp may
+    run it", and the start-up window's preview failed on "'NoneType' object has no attribute 'describe'". What the
+    file is comes from the file itself, whatever it is called, and is said before anything is loaded."""
+    from eli.cognition import model_load_diagnostics as mld
+    video = _gguf(tmp_path / "v.gguf", {"general.architecture": "newvid",
+                                        "config": '{"transformer": {"_class_name": "SomeTransformer3DModel"}}'})
+    speech = _gguf(tmp_path / "s.gguf", {"general.architecture": "newtalk", "newtalk.codec.latent_dim": 8,
+                                         "newtalk.sample_rate": 24000})
+    classifier = _gguf(tmp_path / "c.gguf", {"general.architecture": "newbert", "tokenizer.ggml.model": "gpt2",
+                                             "newbert.classifier.pooling_type": 1})
+    assert mld.not_a_chat_model(video).startswith("a video model")
+    assert mld.not_a_chat_model(speech).startswith("a speech or audio model")
+    assert "pools its output" in mld.not_a_chat_model(classifier)
+    for f in (video, speech, classifier):
+        said = mld.preflight_gguf_model(f)
+        assert said and f.name in said and "newer llama.cpp" not in said
+    from eli.gui.panels import startup
+    shown = []
+    preview = startup._PlanPreviewThread(1, str(video), {})
+    preview.finished_result.connect(lambda _g, text: shown.append(text))
+    preview.run()                       # on this thread: the signal reaches the list directly
+    assert shown and shown[0].startswith(video.name) and "NoneType" not in shown[0]
+
+
 def test_a_projector_is_told_by_its_metadata_and_paired_whatever_it_is_called(tmp_path, monkeypatch):
     from eli.perception import vision
     proj = _gguf(tmp_path / "vision-weights.gguf", {"general.architecture": "clip", "clip.has_vision_encoder": 1})
