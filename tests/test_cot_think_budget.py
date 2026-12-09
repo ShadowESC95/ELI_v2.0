@@ -19,8 +19,8 @@ def test_force_no_think_forces_closed_think_on_a_reasoning_model(monkeypatch):
     monkeypatch.setattr(ggi, "_is_thinking_model", lambda: True)
     with ggi.force_no_think():
         assert ggi._no_think_prefill(structured=False, max_tokens=4096) == "<think>\n\n</think>\n\n"
-    # Outside the scope, a large-budget chat call still thinks (no prefill).
-    monkeypatch.delenv("ELI_MODEL_THINK", raising=False)
+    # Outside the scope, a large-budget chat call thinks (no prefill) with the Think button on.
+    monkeypatch.setenv("ELI_MODEL_THINK", "1")
     monkeypatch.setenv("ELI_CURRENT_REASONING_MODE", "chain_of_thought")
     assert ggi._no_think_prefill(structured=False, max_tokens=4096) == ""
 

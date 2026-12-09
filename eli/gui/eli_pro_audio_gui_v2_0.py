@@ -3228,12 +3228,8 @@ class EliMainWindow(QMainWindow):
     }
 
     def change_reasoning_mode(self, label: str = 'quick'):
+        # the mode leaves the Think button as the user set it: only the button turns thinking on or off
         self._reasoning_mode = self._REASONING_MODE_LABELS.get(label, "quick")
-        # Quick is the fast mode: choosing it switches thinking off on the button itself, so what the button
-        # shows is what the model does; the button turned back on is obeyed in Quick too
-        _think = getattr(self, "thinking_btn", None)
-        if self._reasoning_mode == "quick" and _think is not None and _think.isChecked():
-            _think.setChecked(False)
         try:
             self.chat_display.append(
                 f'<span style="color:#88c0d0;font-size:11px;">⚙️ Mode: {label}</span><br>'
@@ -3964,20 +3960,21 @@ class EliMainWindow(QMainWindow):
         btn_layout.addWidget(self.auto_speak_btn)
 
         # Deep-thinking toggle (any model whose chat template enables reasoning).
-        # ON = the answer call may think (higher quality, slower); OFF = no thinking.
+        # ON = the answer call may think (higher quality, slower); OFF = no thinking, until the user turns it on.
         # Utility calls never think regardless; no effect on non-reasoning models.
         try:
             from eli.core.runtime_settings import load_settings as _ls_think
-            _think_on = bool(_ls_think().get("model_thinking", True))
+            _think_on = bool(_ls_think().get("model_thinking", False))
         except Exception:
-            _think_on = True
+            _think_on = False
         self.thinking_btn = QPushButton("🧠 Think: ON" if _think_on else "🧠 Think: OFF")
         self.thinking_btn.setCheckable(True)
         self.thinking_btn.setChecked(_think_on)
         self.thinking_btn.setToolTip(
             "Deep thinking on answers (only when the loaded model's chat template "
             "enables a reasoning channel).\n"
-            "ON = higher quality, slower.  OFF = faster. Choosing Quick switches it off.\n"
+            "ON = the model thinks first, in every mode: higher quality, slower.\n"
+            "OFF (the default) = it never thinks: faster.\n"
             "Routing / summaries never think. No effect on non-reasoning models.")
         self.thinking_btn.setStyleSheet(
             _BTN_BASE + "QPushButton { background-color:#607D8B; }"

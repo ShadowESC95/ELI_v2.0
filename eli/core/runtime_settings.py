@@ -136,9 +136,10 @@ DEFAULTS: Dict[str, Any] = {
     "gpu_devices": "",
     "gpu_profiles_file": "",
     # Deep thinking on the answer call for models whose chat template has a reasoning channel
-    # (detected from metadata, not names). On is higher quality and slower. Utility calls (routing,
-    # JSON, summary) never think. No effect on non-reasoning models. GUI-toggleable.
-    "model_thinking": True,
+    # (detected from metadata, not names): only when the user turns it on (the Think button), in every
+    # mode; on is higher quality and slower. Utility calls (routing, JSON, summary) never think. No
+    # effect on non-reasoning models.
+    "model_thinking": False,
     "cache_type_k": "",
     "cache_type_v": "",
     "auto_speak": False,
@@ -1015,7 +1016,7 @@ def _env_values(s: Dict[str, Any]) -> Dict[str, Optional[str]]:
         "ELI_GGUF_USE_MMAP": _flag("use_mmap", True),
         "ELI_GGUF_USE_MLOCK": _flag("use_mlock", False),
         # deep thinking on reasoning models, read per call (gguf_inference._thinking_wanted)
-        "ELI_MODEL_THINK": _flag("model_thinking", True),
+        "ELI_MODEL_THINK": _flag("model_thinking", False),
     }
     # Multi-GPU split (single-GPU users: all empty, nothing written), from the settings or
     # config/gpu_profiles.json, for the loader's tensor_split.

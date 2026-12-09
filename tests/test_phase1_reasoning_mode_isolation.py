@@ -149,6 +149,15 @@ def test_the_think_button_decides_in_every_mode_whatever_another_request_set(thi
             rc.reasoning_mode_var.reset(token)
 
 
+def test_a_reasoning_model_thinks_only_when_the_button_is_turned_on(thinking_model, monkeypatch):
+    """Thinking is the user's to turn on: with the button never set (a new install, a run without the GUI) the
+    model answers without thinking, and the saved setting starts off."""
+    from eli.core.runtime_settings import DEFAULTS
+    monkeypatch.delenv("ELI_MODEL_THINK", raising=False)
+    assert thinking_model._no_think_prefill(structured=False, max_tokens=4096) == _CLOSED
+    assert DEFAULTS["model_thinking"] is False
+
+
 def test_utility_calls_never_think_whatever_the_button_says(thinking_model, monkeypatch):
     monkeypatch.setenv("ELI_MODEL_THINK", "1")
     assert thinking_model._no_think_prefill(structured=True, max_tokens=4096) == _CLOSED
@@ -183,9 +192,8 @@ def test_agent_threads_see_the_requests_mode_and_identity():
     assert results[0].data == {"mode": "tree_of_thoughts", "user": "user-from-request"}
 
 
-def test_choosing_quick_switches_the_think_button_off_where_it_is_seen():
-    """What the button shows is what the model does: Quick is the fast mode, so choosing it turns thinking
-    off on the button itself; another mode leaves the button as the user set it."""
+def test_no_mode_changes_the_think_button():
+    """Only the button turns thinking on or off: choosing a mode, Quick too, leaves it as the user set it."""
     import importlib
     window = importlib.import_module("eli.gui.eli_pro_audio_gui_v2_0").EliMainWindow
 
@@ -206,9 +214,8 @@ def test_choosing_quick_switches_the_think_button_off_where_it_is_seen():
     w = type("W", (), {"_REASONING_MODE_LABELS": window._REASONING_MODE_LABELS,
                        "change_reasoning_mode": window.change_reasoning_mode})()
     w.thinking_btn, w.chat_display = _Button(), _Display()
-    quick = next(k for k, v in w._REASONING_MODE_LABELS.items() if v == "quick")
-    other = next(k for k, v in w._REASONING_MODE_LABELS.items() if v != "quick")
-    w.change_reasoning_mode(other)
-    assert w.thinking_btn.on is True
-    w.change_reasoning_mode(quick)
-    assert w.thinking_btn.on is False
+    for on in (True, False):
+        w.thinking_btn.on = on
+        for label in w._REASONING_MODE_LABELS:
+            w.change_reasoning_mode(label)
+            assert w.thinking_btn.on is on, label
