@@ -1228,7 +1228,7 @@ Not set by the launchers: `ELI_NOTEBOOK_DIR` (default `$ELI_DATA_DIR/notebook`),
 | `ELI_CTX_FRACTION` | Fraction of the model's trained context to ask for (default 0.9) |
 | `ELI_TARGET_BATCH` | Target batch from startup dialog |
 | `ELI_MAX_INPUT_LEN` | Longest message ELI reads, in characters. Default: the loaded model's context window less the reply's room; a longer message keeps its start and end, with the middle marked as left out |
-| `ELI_MODEL_THINK` | Enable/disable thinking mode for compatible models (`0` turns it off; the Think toggle sets it) |
+| `ELI_MODEL_THINK` | Thinking for compatible models: `1` turns it on; unset or `0` leaves it off (the Think toggle sets it) |
 | `ELI_DISABLE_GPU_PACK` | `1` starts on the bundled CPU engine instead of an installed GPU pack (frozen apps / portable) |
 | `GGML_VK_DISABLE_F16` | Intel Vulkan garbled output workaround (read by llama.cpp) |
 
