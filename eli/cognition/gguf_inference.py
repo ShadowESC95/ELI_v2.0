@@ -63,6 +63,7 @@ def _eli_normalize_prompt(prompt=None, messages=None, system=None, **kwargs):
     return sys_text, prompt_text
 
 
+import itertools
 import os
 import json
 import re
@@ -453,6 +454,20 @@ def _reasoning_patterns() -> list:
     from eli.cognition.chat_template import reasoning_markers
     return [(_marker_pattern(o, closing=False), _marker_pattern(c, closing=True))
             for o, c in reasoning_markers()]
+
+
+def _opened_by_prompt(full_prompt: str) -> str:
+    """The reasoning opener the prompt itself ends with, or "": with thinking on, a template can write the
+    opener at the end of the prompt (Qwen-style "<think>"), and the reply then starts inside the reasoning,
+    with only its closer to show where the answer begins. Read with that opener in front, the reply is as
+    the model wrote it, and the strippers below take the reasoning out (a block that never closed was all
+    reasoning)."""
+    from eli.cognition.chat_template import reasoning_markers
+    tail = str(full_prompt or "").rstrip()
+    for opener, _closer in reasoning_markers():
+        if opener.strip() and tail.endswith(opener.strip()):
+            return opener.strip()
+    return ""
 
 
 def _strip_think_text(t: str) -> str:
@@ -2281,8 +2296,10 @@ def _generate_legacy(
             grammar=grammar,
         )
         _streamed_any = False
+        _opened = _opened_by_prompt(full_prompt)
+        _pieces = ({"response": c["choices"][0]["text"]} for c in response)
         for chunk in _stream_clean_chunks(_strip_think_stream(
-                {"response": c["choices"][0]["text"]} for c in response)):
+                itertools.chain([{"response": _opened}], _pieces) if _opened else _pieces)):
             cleaned = chunk.get("response", "")
             if cleaned:
                 _streamed_any = True
@@ -2341,7 +2358,7 @@ def _generate_legacy(
                 _rec_speed(_gen / _elapsed)
         except Exception:
             _SWLOG.debug("suppressed exception", exc_info=True)
-        yield {"response": _clean_eli_output(_raw_text)}
+        yield {"response": _clean_eli_output(_opened_by_prompt(full_prompt) + _raw_text)}
 
 
 _json_grammar = None if LlamaGrammar is None else LlamaGrammar.from_string(

@@ -1397,3 +1397,15 @@ not to raise it when they name someone it names.
 prompt was cut to 4096.
 **Cause:** the load took the context asked for, past what the model was trained on.
 **Fix (v2.5.45):** a model loads no further than its trained context, and the plan says so.
+
+---
+
+## A reasoning model's thinking was shown as its reply
+
+**Symptom (v2.5.45):** with Think on, Qwen4, MiniCPM5 and qwen35 fine-tunes answered "The user asks: … 42.42"
+or "Thinking Process: 1. Analyze the request …".
+**Cause:** their templates open the reasoning at the end of the prompt (`<think>`), so ELI found no reasoning
+markers in them; the reply began inside the reasoning, and its closer is a control token left out of the text.
+**Fix (v2.5.46):** the opener the prompt writes is found, the reply is read as starting with it (the closer
+shown), and the reasoning is taken out of streamed and whole replies alike; a reply that never closed its
+reasoning shows none of it and is asked again without thinking.

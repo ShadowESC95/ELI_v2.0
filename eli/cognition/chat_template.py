@@ -290,6 +290,12 @@ def _discover(source: str, bos: str, eos: str) -> Optional[Template]:
             start = len(head) if full.startswith(head) else len(_common_prefix(full, head))
             opener = full[start:at_reason].strip()
             closer = full[at_reason + len(_SENT_REASON):at_answer].strip()
+            if not opener and closer:
+                # the prompt itself opens the reasoning (with thinking on, a Qwen-style template ends the prompt
+                # with "<think>"): the opener is the prompt's last line, which the reasoning follows
+                last = full[:at_reason].rstrip().rsplit("\n", 1)[-1].strip()
+                if last and head.rstrip().endswith(last):
+                    opener = last
             if opener and closer:
                 reasoning = (opener, closer)
     except Exception:

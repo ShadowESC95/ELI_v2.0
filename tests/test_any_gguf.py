@@ -565,3 +565,39 @@ def test_the_folder_eli_models_dir_names_is_searched(tmp_path, monkeypatch):
     model = _gguf(kept / "chat.gguf", {"general.architecture": "newarch", "tokenizer.ggml.model": "gpt2"})
     monkeypatch.setenv("ELI_MODELS_DIR", str(kept))
     assert str(model.resolve()) in [f["path"] for f in discover_models()]
+
+
+# A Qwen-style template: with thinking on, the prompt itself ends with the opener, and the reply starts inside it.
+_OPENS_IN_PROMPT = (
+    "{%- for m in messages -%}"
+    "{%- if m.role == 'assistant' -%}<|im_start|>assistant\n"
+    "{% if m.reasoning_content %}<think>\n{{ m.reasoning_content }}\n</think>\n\n{% endif %}{{ m.content }}<|im_end|>\n"
+    "{%- else -%}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{%- endif -%}"
+    "{%- endfor -%}"
+    "{%- if add_generation_prompt -%}<|im_start|>assistant\n"
+    "{%- if enable_thinking is defined and not enable_thinking %}<think>\n\n</think>\n\n{% else %}<think>\n{% endif -%}"
+    "{%- endif -%}")
+
+
+def test_a_template_whose_prompt_opens_the_reasoning_has_its_markers_found_and_used():
+    """With thinking on, Qwen4, MiniCPM5 and qwen35 fine-tunes end the prompt with "<think>": the markers were
+    not found (the opener lies in the prompt, not before the reasoning), the closer is a control token left out
+    of the text, and the reasoning reached the reply ("The user asks: ... 42.42")."""
+    from eli.cognition import gguf_inference as gi
+    tpl = ct._discover(_OPENS_IN_PROMPT, "", "")
+    assert tpl.reasoning == ("<think>", "</think>")
+    saved = ct._active
+    ct._active = tpl
+    try:
+        thinking = ct.render_prompt(tpl, "SYS", "What is 17 plus 25?", think=True)
+        assert gi._opened_by_prompt(thinking) == "<think>"
+        assert gi._opened_by_prompt(ct.render_prompt(tpl, "SYS", "What is 17 plus 25?", think=False)) == ""
+        reply = 'The user asks for a sum.\n\n42.</think>\n\n42'
+        assert gi._clean_eli_output(gi._opened_by_prompt(thinking) + reply) == "42"
+        pieces = [{"response": "<think>"}] + [{"response": p} for p in ("The user asks", " for a sum.", "</think>", "\n\n42")]
+        assert "".join(c["response"] for c in gi._strip_think_stream(iter(pieces))).strip() == "42"
+        # a reply that spent its whole budget reasoning shows nothing of it
+        cut = [{"response": "<think>"}, {"response": "still working it out"}]
+        assert "".join(c["response"] for c in gi._strip_think_stream(iter(cut))) == ""
+    finally:
+        ct._active = saved
