@@ -1406,6 +1406,6 @@ prompt was cut to 4096.
 or "Thinking Process: 1. Analyze the request …".
 **Cause:** their templates open the reasoning at the end of the prompt (`<think>`), so ELI found no reasoning
 markers in them; the reply began inside the reasoning, and its closer is a control token left out of the text.
-**Fix (v2.5.46):** the opener the prompt writes is found, the reply is read as starting with it (the closer
+**Fix (v2.5.47):** the opener the prompt writes is found, the reply is read as starting with it (the closer
 shown), and the reasoning is taken out of streamed and whole replies alike; a reply that never closed its
 reasoning shows none of it and is asked again without thinking.
