@@ -178,40 +178,24 @@ else
 fi
 cp "$ROOT/requirements-portable-bootstrap.txt" "$STAGING/" 2>/dev/null || true
 
-# GPU acceleration packs — offline install for AppImage-style frozen builds and as a
-# fallback when install.sh cannot compile CUDA (e.g. rolling distros). Vulkan ~90MB;
-# CUDA wheel is larger but included when present in the build tree or gpu-packs release.
-echo "[package] bundling GPU acceleration packs (offline-first)…"
+# GPU acceleration pack — offline install: the Vulkan pack of this build's own runtime, which runs on NVIDIA,
+# AMD and Intel cards. Only that version: a pack of another one is never loaded beside this runtime. The CUDA
+# pack is downloaded at first launch, as the AppImage does: at llama.cpp v1.1.1 it is 1.25 GB, and with it the
+# archive passed GitHub's 2 GiB limit for a release file (2.5.46's build stopped there).
+echo "[package] bundling the Vulkan GPU pack of this runtime (offline-first)…"
+_pin="$("$PYTHON" "$ROOT/packaging/llama_source.py" --pin 2>/dev/null || true)"
 mkdir -p "$STAGING/gpu-packs"
-if [ -d "$ROOT/gpu-packs" ] && compgen -G "$ROOT/gpu-packs/*.whl" >/dev/null 2>&1; then
-  cp "$ROOT/gpu-packs/"*.whl "$STAGING/gpu-packs/" 2>/dev/null || true
-elif command -v gh >/dev/null 2>&1; then
+if [ -n "$_pin" ] && [ -d "$ROOT/gpu-packs" ] && compgen -G "$ROOT/gpu-packs/vulkan-llama_cpp_python-$_pin-*linux_x86_64*.whl" >/dev/null 2>&1; then
+  cp "$ROOT/gpu-packs/vulkan-llama_cpp_python-$_pin-"*linux_x86_64*.whl "$STAGING/gpu-packs/" 2>/dev/null || true
+elif [ -n "$_pin" ] && command -v gh >/dev/null 2>&1; then
   _gpu_repo="${GITHUB_REPOSITORY:-ShadowESC95/ELI_v2.0}"
   gh release download gpu-packs --repo "$_gpu_repo" --clobber \
-    --pattern "vulkan-*linux_x86_64*.whl" --dir "$STAGING/gpu-packs" 2>/dev/null || true
-  gh release download gpu-packs --repo "$_gpu_repo" --clobber \
-    --pattern "cuda-*linux_x86_64*.whl" --dir "$STAGING/gpu-packs" 2>/dev/null || true
+    --pattern "vulkan-llama_cpp_python-$_pin-*linux_x86_64*.whl" --dir "$STAGING/gpu-packs" 2>/dev/null || true
 fi
 if compgen -G "$STAGING/gpu-packs/*.whl" >/dev/null 2>&1; then
-  # Keep only the newest wheel per backend. `gh release download --pattern`
-  # grabs every matching asset, and a stale prior version left sitting on the
-  # gpu-packs release alongside the current one (e.g. mid-rebuild) silently
-  # doubles this bundle's dead weight with a wheel that never gets picked at
-  # install time anyway (the picker already prefers the highest version).
-  for _backend in vulkan cuda; do
-    _newest="$(for _f in "$STAGING/gpu-packs/${_backend}-"*.whl; do
-      [ -e "$_f" ] || continue
-      _ver="$(basename "$_f" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
-      [ -n "$_ver" ] && printf '%s\t%s\n' "$_ver" "$_f"
-    done | sort -V | tail -1 | cut -f2)"
-    [ -n "$_newest" ] || continue
-    for _f in "$STAGING/gpu-packs/${_backend}-"*.whl; do
-      [ -e "$_f" ] && [ "$_f" != "$_newest" ] && rm -f "$_f"
-    done
-  done
-  echo "[package] gpu-packs: $(ls -1 "$STAGING/gpu-packs"/*.whl | wc -l) wheel(s)"
+  echo "[package] gpu-packs: $(ls -1 "$STAGING/gpu-packs"/*.whl | xargs -n1 basename)"
 else
-  echo "[package] (no gpu-packs bundled — frozen/AppImage builds will download at first launch)"
+  echo "[package] (no gpu-pack bundled — ELI downloads the one for this machine's GPU at first launch)"
   rmdir "$STAGING/gpu-packs" 2>/dev/null || true
 fi
 

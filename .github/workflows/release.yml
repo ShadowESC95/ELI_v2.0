@@ -465,7 +465,7 @@ jobs:
       # GPU packs are NOT embedded in the AppImage — three linux_x86_64 wheels push
       # the frozen bundle past GitHub's 2 GiB per-asset limit (~2.26 GiB observed at
       # v2.4.6). ensure_gpu_pack_for_hardware() downloads the right pack at first
-      # launch instead. The portable tarball below still bundles gpu-packs offline.
+      # launch instead. The portable tarball below bundles this runtime's Vulkan pack for offline use.
 
       - name: PyInstaller build (ELI.spec)
         run: |
