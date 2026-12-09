@@ -16,6 +16,8 @@ Standard library only: it runs before anything is installed, on every system.
 
 usage: python packaging/llama_source.py [folder]     (prints the folder to give to pip)
        python packaging/llama_source.py --pin        (prints the version it builds, for workflows)
+       python packaging/llama_source.py --tag        (prints the llama.cpp release it builds)
+       python packaging/llama_source.py --propose T  (moves the pin to llama.cpp release T; prints what T adds)
 
     llama_src="$(python packaging/llama_source.py)"
     pip install "$llama_src"
@@ -37,11 +39,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PIN = HERE / "llama_cpp_constraints.txt"
 
-# release v0.3.38, then llama.cpp v1.1.1. A moved tag or a changed archive stops the build.
-# A llama.cpp release of its own rather than the one 0.3.38 vendors (f5e6915c2): its include/llama.h is
-# the one v1.1.0 has (the bindings' changes below are the same), and it reads what v1.1.0 refused: the
-# qwen4 pre-tokenizer, the minicpm5_moe architecture and qwen35 files with fused gate and beta/alpha
-# tensors, besides the Inkling 2 graph and sequence-state restore fixes v1.1.0 brought.
+# upstream's release v0.3.38 of the bindings, then the llama.cpp release named in LLAMA_CPP_TAG (rather than the
+# one 0.3.38 vendors, f5e6915c2: a model family newer than that fails with "unknown model architecture"). A moved
+# tag or a changed archive stops the build. `--propose TAG` moves LLAMA_CPP to another llama.cpp release
+# (runtime-update.yml tries each new one against the build checks below and the whole test suite).
+LLAMA_CPP_TAG = "v1.1.1"
 BINDINGS = ("https://github.com/abetlen/llama-cpp-python/archive/12b4de4141a7419080b451b8254a21abc99fb97f.tar.gz",
             "c36e3f5e18be4022ce4796b500964878a6440ebe57d0ffc366195c9115715f7e")
 LLAMA_CPP = ("https://github.com/ggml-org/llama.cpp/archive/1579b02545274244eb159d204218d8dfab37baf0.tar.gz",
@@ -556,8 +558,92 @@ def prepare(dest: Path) -> Path:
     return root
 
 
+# ── moving to another llama.cpp release ─────────────────────────────────────────────────────────────────────
+# What a llama.cpp release can read, from its own source: the architecture names (src/llama-arch.cpp's
+# LLM_ARCH_NAMES) and the pre-tokenizer names its vocabulary loader accepts (src/llama-vocab.cpp).
+_ARCH_NAME = re.compile(r'\{\s*LLM_ARCH_[A-Z0-9_]+\s*,\s*"([^"]+)"\s*\}')
+_PRE_TOKENIZER = re.compile(r'tokenizer_pre\s*==\s*"([^"]+)"')
+_LLAMA_REPO = "ggml-org/llama.cpp"
+
+
+def runtime_names(arch_source: str, vocab_source: str) -> dict:
+    """The architectures and pre-tokenizers a llama.cpp source reads, each sorted."""
+    return {"architectures": sorted(set(_ARCH_NAME.findall(arch_source))),
+            "pre_tokenizers": sorted(set(_PRE_TOKENIZER.findall(vocab_source)))}
+
+
+def _github(url: str, accept: str = "application/vnd.github+json") -> bytes:
+    import os
+    request = urllib.request.Request(url, headers={"Accept": accept})
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token and url.startswith("https://api.github.com/"):
+        request.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(request, timeout=300) as reply:
+        return reply.read()
+
+
+def _tag_commit(tag: str) -> str:
+    import json
+    ref = json.loads(_github(f"https://api.github.com/repos/{_LLAMA_REPO}/git/ref/tags/{tag}"))["object"]
+    if ref["type"] == "tag":          # an annotated tag points at a tag object, which points at the commit
+        ref = json.loads(_github(f"https://api.github.com/repos/{_LLAMA_REPO}/git/tags/{ref['sha']}"))["object"]
+    return ref["sha"]
+
+
+def _archive(commit: str) -> tuple:
+    url = f"https://github.com/{_LLAMA_REPO}/archive/{commit}.tar.gz"
+    return url, hashlib.sha256(_github(url, accept="application/octet-stream")).hexdigest()
+
+
+def _names_at(ref: str) -> dict:
+    raw = "application/vnd.github.raw"
+    base = f"https://api.github.com/repos/{_LLAMA_REPO}/contents/src"
+    return runtime_names(_github(f"{base}/llama-arch.cpp?ref={ref}", raw).decode("utf-8", "replace"),
+                         _github(f"{base}/llama-vocab.cpp?ref={ref}", raw).decode("utf-8", "replace"))
+
+
+def _next_label(version: str) -> str:
+    head, _, last = version.rpartition(".")
+    return f"{head}.{int(last) + 1}"
+
+
+def propose(tag: str, root: Path = HERE.parent, *, commit=None, archive=None, names=None) -> dict:
+    """Move the pin to llama.cpp release `tag` in the checkout at `root`: LLAMA_CPP and LLAMA_CPP_TAG here, and the
+    build's own label (the constraints and pyproject.toml), one up so installed packs are replaced. The bindings stay:
+    the build checks (prepare) say whether they still agree with its headers. Says what the release adds."""
+    import json
+    commit, archive, names = commit or _tag_commit, archive or _archive, names or _names_at
+    here = Path(root) / "packaging" / "llama_source.py"
+    pin_file = Path(root) / "packaging" / "llama_cpp_constraints.txt"
+    project = Path(root) / "pyproject.toml"
+    text = here.read_text(encoding="utf-8")
+    old_tag = re.search(r'^LLAMA_CPP_TAG = "([^"]+)"$', text, re.M).group(1)
+    sha = commit(tag)
+    url, digest = archive(sha)
+    text, n = re.subn(r'^LLAMA_CPP = \("[^"]+",\n\s+"[0-9a-f]+"\)$',
+                      f'LLAMA_CPP = ("{url}",\n             "{digest}")', text, count=1, flags=re.M)
+    if n != 1:
+        raise SystemExit(f"{here.name}: no LLAMA_CPP pin to move")
+    text = re.sub(r'^LLAMA_CPP_TAG = "[^"]+"$', f'LLAMA_CPP_TAG = "{tag}"', text, count=1, flags=re.M)
+    old_label = re.findall(r"^llama-cpp-python==(\S+)\s*$", pin_file.read_text(encoding="utf-8"), re.M)[0]
+    label = _next_label(old_label)
+    here.write_text(text, encoding="utf-8")
+    for path in (pin_file, project):
+        body = path.read_text(encoding="utf-8")
+        path.write_text(body.replace(f"llama-cpp-python=={old_label}", f"llama-cpp-python=={label}"), encoding="utf-8")
+    before, after = names(old_tag), names(tag)
+    return {"from": old_tag, "to": tag, "commit": sha, "sha256": digest, "version": label,
+            "architectures_added": sorted(set(after["architectures"]) - set(before["architectures"])),
+            "pre_tokenizers_added": sorted(set(after["pre_tokenizers"]) - set(before["pre_tokenizers"]))}
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--pin"]:
         print(pinned_version())
+    elif sys.argv[1:] == ["--tag"]:
+        print(LLAMA_CPP_TAG)
+    elif sys.argv[1:2] == ["--propose"] and len(sys.argv) == 3:
+        import json
+        print(json.dumps(propose(sys.argv[2]), indent=1))
     else:
         print(prepare(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(tempfile.mkdtemp(prefix="llama-source-"))))
