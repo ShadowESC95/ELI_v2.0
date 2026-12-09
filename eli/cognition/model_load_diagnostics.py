@@ -416,7 +416,8 @@ def installed_llama_version() -> str:
         import importlib.metadata as _md
         return str(_md.version("llama-cpp-python"))
     except Exception:
-        log.debug("llama-cpp-python version unreadable from metadata", exc_info=True)
+        # a packaged app carries no package metadata: the version is the module's own, read next
+        log.debug("llama-cpp-python has no package metadata here; its module gives the version")
     try:
         import llama_cpp
         return str(getattr(llama_cpp, "__version__", "") or "")
