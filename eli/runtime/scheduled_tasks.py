@@ -358,6 +358,21 @@ def _surface(request: str, kind: str):
     return _cb
 
 
+_CLOSING = {"ok": False, "skipped": True, "reason": "shutting_down", "said": "ELI was closing"}
+
+
+def _pause(seconds: float) -> bool:
+    """Wait `seconds`; True (at once) when ELI starts closing meanwhile. A job waiting here holds a
+    worker thread, and ELI's exit waits for those: with time.sleep a close waited out a job's whole
+    15-minute wait for the model."""
+    try:
+        from eli.cognition.gguf_inference import _wait_or_shutdown
+    except ImportError:
+        time.sleep(seconds)
+        return False
+    return _wait_or_shutdown(seconds)
+
+
 def _wait_foreground_idle() -> Optional[Dict[str, Any]]:
     """Block until no user-facing turn is active, or return a defer dict."""
     try:
@@ -371,7 +386,8 @@ def _wait_foreground_idle() -> Optional[Dict[str, Any]]:
                 return None
         except Exception:
             return None
-        time.sleep(_FOREGROUND_WAIT_POLL)
+        if _pause(_FOREGROUND_WAIT_POLL):
+            return dict(_CLOSING)
         _waited += _FOREGROUND_WAIT_POLL
     log.info(
         f"[SCHEDULED] deferred: foreground still active after "
@@ -411,7 +427,8 @@ def _arm(pid: str, request: str, when_ts: float, when_spec: str, kind: str,
                         break
                 except Exception:
                     break
-                time.sleep(_MODEL_WAIT_POLL)
+                if _pause(_MODEL_WAIT_POLL):
+                    return dict(_CLOSING)
                 _waited += _MODEL_WAIT_POLL
             else:
                 log.info(

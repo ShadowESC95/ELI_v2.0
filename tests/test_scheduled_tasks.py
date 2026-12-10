@@ -235,6 +235,23 @@ def test_wait_foreground_idle_defers_when_busy(monkeypatch):
     assert out == {"ok": False, "skipped": True, "reason": "foreground_busy"}
 
 
+def test_a_job_waiting_for_the_model_or_the_owners_pause_lets_eli_close(monkeypatch):
+    """A job's worker slept through its wait for the model (up to 15 minutes) and for the owner's pause,
+    and ELI's exit waits for every worker thread: a close waited it out. Closing ends either wait."""
+    import eli.runtime.scheduled_tasks as ST
+    import eli.cognition.gguf_inference as gi
+    monkeypatch.setattr("eli.cognition.inference_broker.foreground_recently_active", lambda window=None: True)
+    gi.signal_shutdown()
+    try:
+        started = time.monotonic()
+        assert ST._wait_foreground_idle()["reason"] == "shutting_down"
+        assert ST._pause(ST._MODEL_WAIT_TIMEOUT) is True
+        assert time.monotonic() - started < 1.0
+    finally:
+        gi.clear_shutdown()
+    assert ST._pause(0.0) is False
+
+
 @pytest.mark.parametrize("text", [
     "you think i want to run the tests at 8am",
     "stop being so dramatic about the 9am meeting",

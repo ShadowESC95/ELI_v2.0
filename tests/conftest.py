@@ -458,3 +458,10 @@ def pytest_sessionfinish(session, exitstatus):
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
     if _SNAPSHOT_TOUCHED:
         print("\n[conftest] tests that modified the REAL runtime_snapshot.json (restored):", *_SNAPSHOT_TOUCHED[:10], sep="\n  ")
+    # what ELI does as it closes: a background job still waiting (a scheduled one waits for the model) stops at once,
+    # where the run's end waited for its thread
+    try:
+        from eli.cognition.gguf_inference import signal_shutdown
+        signal_shutdown()
+    except ImportError:
+        pass

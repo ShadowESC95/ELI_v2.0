@@ -735,6 +735,11 @@ def is_shutting_down() -> bool:
     return _SHUTDOWN.is_set()
 
 
+def _wait_or_shutdown(seconds: float) -> bool:
+    """Wait `seconds`, or less if ELI starts shutting down; True when it is."""
+    return _SHUTDOWN.wait(max(0.0, float(seconds)))
+
+
 @contextmanager
 def allow_one_call_during_shutdown():
     """Exempt one deliberate call (the shutdown-time session summary) from the
