@@ -155,6 +155,9 @@ def corrected_action(text: str, last_cmd: Optional[Dict[str, Any]],
     action, recent, acted on one named thing (route_contracts.TARGET_ARGS)."""
     from eli.execution.route_contracts import TARGET_ARGS
     from eli.runtime.command_splitter import correction, starts_with_command
+    from eli.runtime.pending_proposal import declines
+    if declines(text):
+        return None                     # "no thank you" turns an offer down: it opened an app named "thank you"
     if not last_cmd:
         return None
     age = (time.time() if now is None else float(now)) - float(last_cmd.get("ts") or 0.0)

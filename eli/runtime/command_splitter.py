@@ -328,7 +328,7 @@ def _asks_rather_than_tells(sentence: str) -> bool:
 # "no dude, orbit and northwind", "i meant the other one": what a correction starts with, before what
 # it names
 _CORRECTION_LEAD = re.compile(
-    r"^\s*(?:(?:no+|nope|nah|not\s+(?:that|this|it)|wrong)\b[\s,.!:-]*"
+    r"^\s*(?:(?:no+|nope|nah|not\s+(?:that|this|it)(?:\s+one)?|wrong)\b[\s,.!:-]*"
     r"(?:(?:dude|man|mate|bro|buddy|bud|pal|eli|mister|sir)\b[\s,.!:-]*)?"
     r"(?:i\s+(?:meant|said|asked\s+(?:about|for))\b[\s,:-]*)?"
     r"|i\s+(?:meant|said|asked\s+(?:about|for))\b[\s,:-]*)", re.I)

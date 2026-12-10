@@ -497,6 +497,27 @@ def is_consent(text: str) -> bool:
     return not rest.strip()
 
 
+_DECLINE_CUE = _re.compile(
+    r"\b(?:no|nope|nah|never\s*mind|no\s+need|not\s+now|don'?t\s+bother|pass|"
+    r"i'?m\s+(?:good|fine|ok|okay|alright|all\s+set))\b", _re.I)
+_DECLINE_WORDS = _re.compile(
+    r"\b(?:no|nope|nah|not|now|never|mind|nevermind|need|thanks|thank|you|ta|cheers|i|am|good|fine|ok|okay|alright|"
+    r"all|set|that|it|is|maybe|later|another|time|today|for|leave|forget|skip|don't|dont|bother|pass|worries|problem|"
+    r"cool|really|just|anyway|though|eli|mate|man|dude|bro|buddy|bud|pal|sir)\b", _re.I)
+
+
+def declines(text: str) -> bool:
+    """The message turns down what was offered and asks for nothing new: "no thank you", "no, I'm good",
+    "nah, maybe later", "never mind", "no need". "no, firefox" or "no dude, ORBIT and Northwind" names
+    something else: a correction, not a refusal."""
+    low = _re.sub(r"\s+", " ", str(text or "").strip().lower())
+    if not low or "?" in low or len(low.split()) > 12 or not _DECLINE_CUE.search(low):
+        return False
+    rest = _re.sub(r"[\d\-–,.!&/+]+", " ", _DECLINE_WORDS.sub(" ", low))
+    rest = _re.sub(r"['’][a-z]{0,2}\b", " ", rest)          # what is left of "i'm", "that's", "it's"
+    return not rest.strip()
+
+
 def chosen_numbers(text: str) -> Optional[set]:
     """The list numbers a reply picks ("1-3", "2 and 3", "the second one"); None when it picks none."""
     low = str(text or "").lower()

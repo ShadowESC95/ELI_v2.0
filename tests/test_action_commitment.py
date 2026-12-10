@@ -1,4 +1,5 @@
 """No fake actions: detect when ELI commits to / fakes an action."""
+import pytest
 from eli.runtime.action_commitment import detect_action_commitment as d
 
 
@@ -199,3 +200,30 @@ def test_a_promise_to_keep_what_the_user_said_is_known_as_one():
     for clause in ("I'll update the script for you", "let me check the news", "I'll run the tests",
                    "I'll refresh the weather"):
         assert not keeps(clause), clause
+
+
+# ── turning an offer down is not a correction ──────────────────────────────────────────────────────
+from eli.runtime.action_commitment import corrected_action  # noqa: E402
+
+
+_OPENED = {"action": "OPEN_APP", "args": {"name": "virtual keyboard", "target": "virtual keyboard"}}
+
+
+@pytest.mark.parametrize("said", ["no thank you", "no thanks", "no, I'm good", "no that's fine", "nah, never mind",
+                                  "no, maybe later", "nope, all good", "no need"])
+def test_turning_an_offer_down_redoes_nothing(said):
+    """Live: asked "Do you want me to open the virtual keyboard website instead?", "no thank you" opened an
+    app named "thank you"."""
+    import time as _t
+    assert corrected_action(said, dict(_OPENED, ts=_t.time())) is None
+
+
+@pytest.mark.parametrize("said, named", [("no, onboard", "onboard"), ("not that one, the blue one", "the blue one"),
+                                         ("no dude, ORBIT and Northwind", "ORBIT and Northwind")])
+def test_a_correction_naming_something_else_still_redoes_it_on_that(said, named):
+    import time as _t
+    fix = corrected_action(said, dict(_OPENED, ts=_t.time()))
+    assert fix and fix["args"]["name"] == named
+
+
+# ── an offer or a condition is not a promise to act now ─────────────────────────────────────────────
