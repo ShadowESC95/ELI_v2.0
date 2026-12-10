@@ -47,7 +47,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Ubuntu by version, as the release builds it: "ubuntu-latest" moved one job to an image whose package
+        # sources held no Ubuntu archive, and installing PortAudio and Qt's libraries failed
+        os: [ubuntu-24.04, macos-latest, windows-latest]
         # oldest supported, the one the full suite runs on, and the newest Python ELI can actually
         # install on. A hard dependency with a compiled wheel (faiss-cpu) lags a brand-new CPython by
         # weeks, so the ceiling is the newest version it ships a wheel for, not the newest that exists
