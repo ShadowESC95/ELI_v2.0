@@ -98,6 +98,16 @@ def test_a_list_of_facts_is_not_a_plan_because_an_offer_follows_it():
     assert _kinds(facts) == [(None, "task", "tell me about Jupiter too")]
 
 
+def test_a_yes_answers_the_later_of_two_offers():
+    """Live: "…open the website instead? … Do you want me to inspect the target, logs, or generated artifact
+    instead?" and "yes" opened the website."""
+    reply = ("Could not open the app. Do you want me to open its website instead? It failed twice. "
+             "Do you want me to check the weather for tomorrow instead?")
+    assert [i["action"] for i in pp.read_reply(reply)["items"]] == ["GET_WEATHER"]
+    listed = "1. Want me to check the weather?\n2. Want me to list your events?\nWhich should I do?"
+    assert {i["n"] for i in pp.read_reply(listed)["items"]} == {1, 2}
+
+
 def test_the_question_a_reply_ends_on_is_kept_and_a_question_in_passing_is_not():
     assert pp.read_reply(EITHER)["question"] == "Which one should I plan around?"
     assert pp.read_reply("Good morning. How did the presentation go last night?")["question"].startswith("How did")

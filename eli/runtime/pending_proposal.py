@@ -346,6 +346,7 @@ def read_reply(response_text: str, *, offers_only: bool = False) -> Dict[str, An
     points_back = False
     number: Optional[int] = None
     last_sentence = ""
+    offer_q = 0          # the offers the reply asks about, counted: a "yes" answers the last
     # Stored replies have had their blank lines closed up, which leaves the first item on the
     # line that introduces the list ("three ways: 1. Draft ...") and a closing question on the
     # line of the last item.
@@ -380,9 +381,10 @@ def read_reply(response_text: str, *, offers_only: bool = False) -> Dict[str, An
                 if _WH_BEFORE_OFFER.search(sentence) or (not m and _WHICH_ONE.search(sentence)):
                     points_back = points_back or bool(_WHICH_ONE.search(sentence))
                 elif m:
+                    offer_q += 1
                     phrase = " ".join(m.group(1).split()).strip(" .,;:")
                     if phrase and not _REMEDIATION.match(phrase) and not _VACUOUS_OFFER.search(phrase):
-                        cands.append({"n": number, "text": phrase, "src": "offer", "said": sentence})
+                        cands.append({"n": number, "text": phrase, "src": "offer", "said": sentence, "q": offer_q})
             elif _STATED_OFFER_RE.search(sentence):
                 st = _STATED_OFFER_RE.search(sentence)
                 phrase = " ".join((st.group("a") or st.group("b") or "").split()).strip(" .,;:")
@@ -405,6 +407,9 @@ def read_reply(response_text: str, *, offers_only: bool = False) -> Dict[str, An
                 c["text"] = _re.sub(r"^(?:\W*\w+[,:]\s+)?(?:i['’]ll|i\s+will|i\s+can|i\s+could|let['’]?s|let\s+me|we['’]ll|we\s+can)\s+",
                                    "", c["text"], flags=_re.I)
 
+    # "Want me to open the website instead? ... Do you want me to inspect the logs instead?": a "yes" answers the
+    # later offer, and it ran the first. A numbered step keeps its number to be picked by.
+    cands = [c for c in cands if c.get("q") in (None, offer_q) or c["n"] is not None]
     listed = [c for c in cands if c["src"] in ("list", "label")]
     for c in cands:
         if c["src"] == "offer" and listed and (_REFERS_BACK.search(c["text"]) or _BARE_GO_AHEAD.match(c["text"])):
