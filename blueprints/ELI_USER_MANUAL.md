@@ -968,6 +968,11 @@ all your reasoning modes". For most people the default is right: with **🤖 Aut
 by default), words like "step by step", "prove" or "explore branches" pick a deeper method for
 that message, and ELI also deepens on its own when the evidence for an answer comes back thin.
 
+**🧠 Think** is separate from the mode: a model whose own template has a thinking step (reasoning
+models such as Qwen4, MiniCPM5 or the qwen35 family) thinks before it answers only while this button is
+on, in every mode. It starts off; on is slower and often better on hard questions, and choosing a mode
+never changes it. Models without a thinking step answer the same either way.
+
 ---
 
 ## 16. Settings you'll actually touch

@@ -1410,3 +1410,26 @@ markers in them; the reply began inside the reasoning, and its closer is a contr
 **Fix (v2.5.47):** the opener the prompt writes is found, the reply is read as starting with it (the closer
 shown), and the reasoning is taken out of streamed and whole replies alike; a reply that never closed its
 reasoning shows none of it and is asked again without thinking.
+
+## A model in the format before GGUF was called truncated or corrupt
+
+**Symptom:** a GGML file (`.bin`, llama.cpp's format from before August 2023) was refused as "not a valid GGUF —
+the download is truncated or corrupt".
+**Cause:** any file without GGUF's magic number was taken for a broken download.
+**Fix (v2.5.48):** the old formats' magic numbers are read; such a file is named as GGML before anything loads,
+with how to get a GGUF of it (the model's GGUF version, or llama.cpp's `convert_llama_ggml_to_gguf.py`).
+
+## Closing ELI took up to fifteen minutes
+
+**Symptom:** with a scheduled job armed, closing ELI (or the end of a test run) waited minutes before it finished.
+**Cause:** a scheduled job waits for the model to be loaded (up to fifteen minutes) and for the user's turn to end,
+with a sleep; its worker is a thread ELI's exit waits for.
+**Fix (v2.5.48):** the waits end the moment ELI starts closing.
+
+## The load got fewer GPU layers than the planner found room for
+
+**Symptom:** the start-up window's log said "HW_OPT … 24/41 layers" and the model loaded with fewer layers than the
+cards could take; the cache types set by hand changed after pressing OK.
+**Cause:** pressing OK planned a second hardware profile while the model already loaded still held the cards, and
+applied it: its layer count capped the loader's plan and it rewrote the cache types.
+**Fix (v2.5.48):** OK loads speech recognition and names the model; the load is planned once, by the loader.
