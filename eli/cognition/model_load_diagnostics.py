@@ -543,6 +543,26 @@ def not_a_chat_model_message(model_path, arch: Optional[str] = None) -> str:
     return f"{name} (architecture '{a}') is {what}.{tail}"
 
 
+# The first four bytes of llama.cpp's formats before GGUF (2023): ggml, ggmf, ggjt and the LoRA ggla, as their
+# little-endian magic numbers are written.
+_OLD_GGML_MAGIC = frozenset((b"lmgg", b"fmgg", b"tjgg", b"algg", b"ggml", b"ggmf", b"ggjt", b"ggla"))
+
+
+def old_ggml_message(model_path) -> str:
+    """What to do with a model in llama.cpp's format from before GGUF, which no llama.cpp of today reads; "" for any
+    other file. It is no truncated or broken GGUF, as a file with the wrong magic was said to be."""
+    try:
+        with open(str(model_path), "rb") as f:
+            magic = f.read(4)
+    except OSError:
+        return ""
+    if magic not in _OLD_GGML_MAGIC:
+        return ""
+    return (f"{Path(str(model_path)).name} is a GGML file, llama.cpp's format from before GGUF, which this llama.cpp "
+            "no longer reads. Download the model's GGUF version, or convert this file with llama.cpp's "
+            "convert_llama_ggml_to_gguf.py.")
+
+
 def draft_only_load_message(model_path, arch: Optional[str] = None) -> str:
     name = Path(str(model_path)).name
     a = str(arch or gguf_architecture(model_path) or "unknown")
@@ -559,6 +579,9 @@ def preflight_gguf_model(model_path) -> Optional[str]:
     p = Path(str(model_path))
     if not p.is_file():
         return None
+    old = old_ggml_message(p)
+    if old:
+        return old
     arch = gguf_architecture(p) or "unknown"
     said = not_a_chat_model_message(p, arch)    # a video, speech or image model is never llama.cpp's to refuse
     if said:
@@ -749,6 +772,9 @@ def explain_load_failure(exc: BaseException, log_lines, model_path,
                     "size in Settings, or use a smaller quantisation.")
     if any(k in low for k in ("invalid magic", "not a valid gguf", "wrong magic",
                               "unexpected eof", "file too small")):
+        old = old_ggml_message(model_path)
+        if old:
+            return old
         return _msg(
             "is not a valid GGUF — the download is truncated or corrupt. Delete it and "
             "fetch it again, and check the file size against the source."
@@ -762,7 +788,7 @@ __all__ = ["ModelLoadError", "deactivate_gpu_pack", "harden_llama_destructor",
            "GGUFModelProfile", "gguf_architecture", "gguf_metadata",
            "gguf_model_profile", "architecture_requires_modern_runtime",
            "installed_llama_version", "installed_llama_version_tuple",
-           "preflight_gguf_model", "is_draft_only_gguf", "not_a_chat_model", "not_a_chat_model_message",
+           "preflight_gguf_model", "is_draft_only_gguf", "not_a_chat_model", "not_a_chat_model_message", "old_ggml_message",
            "draft_only_load_message",
            "gpu_pack_is_too_old", "MIN_MODERN_ARCH_VERSION",
            "capture_llama_log", "explain_load_failure",
