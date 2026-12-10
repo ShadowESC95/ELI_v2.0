@@ -3,12 +3,12 @@
 > Maintainer walkthrough: **`docs/RELEASE_PIPELINE.md`**  
 > **New users:** **`first time Installation/INSTALLATION_GUIDE.md`**
 
-Current semver: **`pyproject.toml`** → **2.5.47** (tag **`v2.5.47`**). The tag must equal
+Current semver: **`pyproject.toml`** → **2.5.48** (tag **`v2.5.48`**). The tag must equal
 `[project].version`; the release workflow's version guard fails the run otherwise.
 
 ## 1. Build packages
 
-**CI / tag push (recommended):** push tag `v2.5.47` — `.github/workflows/release.yml` builds the
+**CI / tag push (recommended):** push tag `v2.5.48` — `.github/workflows/release.yml` builds the
 Windows, macOS and Linux bundles and the source packages in parallel, launch-tests each frozen
 bundle, runs the whole test suite on Linux against the release's own libraries, and publishes the
 GitHub Release only when all of them pass. `workflow_dispatch` is a dry run: it builds the
@@ -47,5 +47,5 @@ the GPU pack and a model on first start.
 ## 3. Tag and publish
 
 ```bash
-git tag v2.5.47 && git push origin v2.5.47
+git tag v2.5.48 && git push origin v2.5.48
 ```
