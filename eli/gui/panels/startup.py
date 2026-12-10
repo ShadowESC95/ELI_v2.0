@@ -1037,9 +1037,8 @@ class StartupModelSelectionDialog(QDialog):
         _old_accept = super().accept
 
         def _prepare_load(selected_path: str, chosen: str) -> None:
-            """The OK step's slow part: Whisper loaded, the GPUs read again and the load planned
-            by llama.cpp. Seconds, so it runs off the window's thread (_accept_wrapper); it touches
-            no widget, the window's values come in as arguments."""
+            """The OK step's slow part: Whisper loaded on its card before the language model is planned, off the
+            window's thread (_accept_wrapper), touching no widget. The load itself is planned once, by the loader."""
             # Preload faster-whisper FIRST (warmed up on a GPU) so the memory it holds is taken before
             # the language model is planned against what each card has free; otherwise the plan
             # filled the card and Whisper ran out of memory on the first utterance.
@@ -1052,56 +1051,10 @@ class StartupModelSelectionDialog(QDialog):
                     )
             except Exception as _wp_err:
                 log.debug(f"[STARTUP_DIALOG][AUDIO_PRELOAD] skipped: {_wp_err}")
-            try:
-                if selected_path:
-                    os.environ["ELI_MODEL_PATH"] = selected_path
-                # Whisper is loaded first, so the load plan measures what each card has free after it
-                # and sizes the batch from that (eli/core/load_plan.py). A fixed batch of 128 used to be
-                # forced whenever Whisper ran on the GPU, whatever the card.
-                from eli.core.hardware_profile import (
-                    detect_hardware as _hp_detect,
-                    discover_models as _hp_models,
-                    recommend as _hp_recommend,
-                    apply_recommendation as _hp_apply,
-                    _is_embedder_path as _hp_is_embedder,
-                )
-                _hw   = _hp_detect(force=True)
-                _mods = _hp_models()
-                # Compute hw-profile specifically for the model the user chose,
-                # not for the largest model that partially fits on GPU. Without
-                # this, a 24B model on disk gets chosen (12 layers, batch=192)
-                # and those params are applied to the 7B the user actually loads.
-                _sel = chosen
-                _rec_models = _mods
-                if _sel:
-                    try:
-                        _sp = Path(_sel).expanduser().resolve()
-                        if (_sp.exists() and _sp.suffix.lower() == ".gguf"
-                                and not _hp_is_embedder(_sp)):
-                            _sz = _sp.stat().st_size
-                            _rec_models = [{
-                                "name": _sp.name,
-                                "path": str(_sp),
-                                "size_bytes": _sz,
-                                "size_gb": bytes_to_gib(_sz),
-                            }]
-                    except Exception:
-                        log.debug("suppressed exception", exc_info=True)
-                # Honour the user's "Direct context window" choice (ELI_FORCE_CTX,
-                # just set by _apply_env) so the regenerated profile reflects what
-                # they asked for — not the auto target.
-                _forced_ctx = (os.environ.get("ELI_FORCE_CTX") or "").strip()
-                _pin_ctx = int(_forced_ctx) if _forced_ctx.isdigit() and int(_forced_ctx) > 0 else None
-                _rec  = _hp_recommend(_hw, _rec_models, user_ctx=_pin_ctx)
-                _hp_apply(_rec)
-                log.debug(
-                    "[STARTUP_DIALOG][HW_OPT] regenerated profile "
-                    f"ctx={_rec.n_ctx} gpu_layers={_rec.n_gpu_layers} "
-                    f"batch={_rec.batch_size} gpu={_hw.gpu_name} "
-                    f"free_vram={_hw.free_vram_mb}MB"
-                )
-            except Exception as _err:
-                log.debug(f"[STARTUP_DIALOG][HW_OPT] regeneration failed: {_err}")
+            # The load is planned once, by the loader (eli/core/load_plan.py), after the model loaded now is let go
+            # of: a profile planned here, while that model still held the cards, capped the loader's plan.
+            if selected_path:
+                os.environ["ELI_MODEL_PATH"] = selected_path
 
         def _accept_wrapper():
             if getattr(self, "_preparing_load", False):

@@ -175,7 +175,9 @@ def test_the_startup_window_prepares_the_load_off_its_thread():
     src = (Path(__file__).resolve().parents[1] / "eli" / "gui" / "panels" / "startup.py").read_text(encoding="utf-8")
     i = src.index("        def _prepare_load(")
     body = src[i:src.index("        def _accept_wrapper():", i)]
-    assert "detect_hardware" in body and "recommend" in body and "preload_model" in body
+    code = "\n".join(l for l in body.splitlines() if not l.strip().startswith("#") and '"""' not in l)
+    assert "preload_model" in code
+    assert "recommend" not in code and "apply_recommendation" not in code, "a second planner is back"
     assert not re.search(r"\bself\.", body), "the off-thread part reads a widget"
     wrapper = src[src.index("        def _accept_wrapper():"):src.index("        self.accept = _accept_wrapper")]
     assert "run_pumping(_prepare_load" in wrapper
