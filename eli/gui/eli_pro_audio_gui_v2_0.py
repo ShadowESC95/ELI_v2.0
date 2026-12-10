@@ -1593,71 +1593,6 @@ class _MiniTelemetryGraph(QWidget):
         p.drawPath(path)
 
 
-class _ZoomableImagePreview(QScrollArea):
-    """Scrollable image preview with Ctrl+wheel and button-driven zoom."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._zoom = 1.0
-        self._pixmap = QPixmap()
-        self._label = QLabel("Generate an image to preview it here.")
-        self._label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._label.setStyleSheet("color:#73839a;font-size:13px;padding:30px;")
-        self._label.setMinimumSize(420, 320)
-        self.setWidget(self._label)
-        self.setWidgetResizable(True)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setStyleSheet(
-            "QScrollArea{background:#10141d;border:1px solid #283142;border-radius:10px;}"
-        )
-
-    def set_image_path(self, path: str | Path):
-        pix = QPixmap(str(path))
-        if pix.isNull():
-            self._label.setText(f"Unable to load preview:\n{path}")
-            self._pixmap = QPixmap()
-            return False
-        self._pixmap = pix
-        self._zoom = 1.0
-        self._render()
-        return True
-
-    def _render(self):
-        if self._pixmap.isNull():
-            return
-        target = self._pixmap.size() * self._zoom
-        scaled = self._pixmap.scaled(
-            target,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        self._label.setPixmap(scaled)
-        self._label.resize(scaled.size())
-
-    def wheelEvent(self, event):
-        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            if event.angleDelta().y() > 0:
-                self.zoom_in()
-            else:
-                self.zoom_out()
-            event.accept()
-            return
-        super().wheelEvent(event)
-
-    def zoom_in(self):
-        self._zoom = min(6.0, self._zoom * 1.12)
-        self._render()
-
-    def zoom_out(self):
-        self._zoom = max(0.2, self._zoom / 1.12)
-        self._render()
-
-    def zoom_reset(self):
-        self._zoom = 1.0
-        self._render()
-
-
 # ============================================================
 # ============================================================
 # ADVANCED SETTINGS DIALOG  (extracted → eli/gui/panels/settings.py)
@@ -2143,8 +2078,6 @@ class EliMainWindow(QMainWindow):
     proactive_suggestions_signal = pyqtSignal(str)
     proactive_summary_signal = pyqtSignal(str)
     proactive_insights_signal = pyqtSignal(str)
-    image_generation_done_signal = pyqtSignal(object, dict)
-    image_generation_failed_signal = pyqtSignal(str)
     chat_image_generation_done_signal = pyqtSignal(object, dict, str)
     chat_image_generation_failed_signal = pyqtSignal(str)
     # Thread-safe memory stats refresh
@@ -2155,7 +2088,6 @@ class EliMainWindow(QMainWindow):
     # Quick Actions: result from worker thread → main thread
     _qa_result_sig   = pyqtSignal(str)
     # Image chat: ELI response from worker thread → main thread
-    _image_chat_sig  = pyqtSignal(str)
     # Generated artifacts: open saved scripts/docs in the GUI from worker threads
     _generated_artifact_open_sig = pyqtSignal(object)
     # Confidence/grounding badge update signal (worker → main thread)
@@ -2234,14 +2166,11 @@ class EliMainWindow(QMainWindow):
         self.proactive_suggestions_signal.connect(self._update_suggestions_display, Qt.ConnectionType.QueuedConnection)
         self.proactive_summary_signal.connect(self._update_summary_display, Qt.ConnectionType.QueuedConnection)
         self.proactive_insights_signal.connect(self._update_insights_display, Qt.ConnectionType.QueuedConnection)
-        self.image_generation_done_signal.connect(self._image_generation_done, Qt.ConnectionType.QueuedConnection)
-        self.image_generation_failed_signal.connect(self._image_generation_failed, Qt.ConnectionType.QueuedConnection)
         self.chat_image_generation_done_signal.connect(self._chat_image_generation_done, Qt.ConnectionType.QueuedConnection)
         self.chat_image_generation_failed_signal.connect(self._chat_image_generation_failed, Qt.ConnectionType.QueuedConnection)
         self._mem_refresh_sig.connect(self.refresh_memory_stats, Qt.ConnectionType.QueuedConnection)
         self._runtime_stats_sig.connect(self._show_runtime_stats, Qt.ConnectionType.QueuedConnection)
         self._conf_meta_update_sig.connect(self._update_confidence_meta_label, Qt.ConnectionType.QueuedConnection)
-        self._image_chat_sig.connect(self._on_image_chat_response, Qt.ConnectionType.QueuedConnection)
         self._generated_artifact_open_sig.connect(
             self._open_generated_artifact_from_result,
             Qt.ConnectionType.QueuedConnection,
@@ -3350,7 +3279,6 @@ class EliMainWindow(QMainWindow):
         main_layout.addWidget(self.tabs)
         self.create_chat_tab()
         self.create_proactive_tab()
-        self.create_image_tab()
         self.create_quick_actions_tab()
         self.create_screen_control_tab()
         self.create_files_tab()
@@ -3415,10 +3343,6 @@ class EliMainWindow(QMainWindow):
         open_settings.setShortcut("Ctrl+,")
         open_settings.triggered.connect(self.open_settings_tab)
         view_menu.addAction(open_settings)
-        open_images = QAction("Open Image Studio", self)
-        open_images.setShortcut("Ctrl+Shift+I")
-        open_images.triggered.connect(self.open_image_studio_tab)
-        view_menu.addAction(open_images)
         view_menu.addSeparator()
         zoom_in = QAction("Zoom In", self)
         zoom_in.setShortcuts([QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")])
@@ -3512,23 +3436,6 @@ class EliMainWindow(QMainWindow):
     def open_settings_tab(self):
         try:
             idx = self.tabs.indexOf(self._settings_root)
-            if idx >= 0:
-                self.tabs.setCurrentIndex(idx)
-        except Exception:
-            log.debug("suppressed exception", exc_info=True)
-
-    def _resolve_image_seed(self) -> int:
-        """Seed for the next generation. Random each time unless the user locked
-        the seed — otherwise identical prompts produce the identical image."""
-        import random as _rnd
-        lock = getattr(self, "image_seed_lock", None)
-        if lock is not None and lock.isChecked() and hasattr(self, "image_seed_input"):
-            return int(self.image_seed_input.value())
-        return _rnd.randint(1, 999999)
-
-    def open_image_studio_tab(self):
-        try:
-            idx = self.tabs.indexOf(self.image_tab_widget)
             if idx >= 0:
                 self.tabs.setCurrentIndex(idx)
         except Exception:
@@ -3652,79 +3559,39 @@ class EliMainWindow(QMainWindow):
             dock.append_log(text)
 
     def _extract_image_prompt_from_chat(self, text: str) -> str:
-        # The router reads image requests with the same function, so a request the chat box sends to
-        # the Image Studio is the one the web app, the API and MCP send to GENERATE_IMAGE. A request
-        # that says no subject ("draw a picture") goes on to the engine, which asks what it should show.
+        # The router reads image requests with the same function, so a request the chat box makes here is the one
+        # the web app, the API and MCP send to GENERATE_IMAGE. A request that says no subject ("draw a picture")
+        # goes on to the engine, which asks what it should show.
         from eli.execution.portable_intent_contract import image_request_prompt
         return image_request_prompt(text) or ""
 
     def _start_chat_image_request(self, prompt: str, *, source_text: str = ""):
         if not prompt:
             return
-        backend_choice = self.image_backend_combo.currentText().strip() if hasattr(self, "image_backend_combo") else "auto"
-        if backend_choice == "diffusion" and not self._selected_image_model_path():
+        settings = self._image_settings_snapshot()
+        if settings.get("image_backend") == "diffusion" and not settings.get("image_model_path"):
             self.chat_response_signal.emit(
-                "❌ Diffusion backend selected, but no image model path is configured. Set one in Image Studio or Settings → Identity."
+                "❌ Diffusion backend selected, but no image model path is configured. Set one in Settings → Identity."
             )
             return
-        if hasattr(self, "image_generate_btn") and not self.image_generate_btn.isEnabled():
+        if getattr(self, "_chat_image_busy", False):
             self.chat_response_signal.emit("🖼️ Image generation is already running. Wait for it to finish, then send the next prompt.")
             return
-
+        self._chat_image_busy = True
         self._chat_image_prompt = prompt
         self._chat_image_source_text = source_text or prompt
-        self.open_image_studio_tab()
-        if hasattr(self, "image_prompt_input"):
-            self.image_prompt_input.setPlainText(prompt)
-        if hasattr(self, "image_prompt_context_display"):
-            self.image_prompt_context_display.setPlainText("Chat request received. Generating a subject-focused image now…")
-        if hasattr(self, "image_summary_display"):
-            self.image_summary_display.setPlainText("Generating image from chat request…")
-        if hasattr(self, "image_generate_btn"):
-            self.image_generate_btn.setEnabled(False)
-            self.image_generate_btn.setText("Generating...")
-
         self.chat_response_signal.emit(f"🖼️ Generating an image for: {prompt}")
         self.status_signal.emit("🖼️ Generating image from chat request…")
 
         def worker():
             try:
-                from eli.tools.image_engine import ImageGenerationRequest, generate_images
+                from eli.tools.image_engine import generate_images, request_from_settings
 
-                settings = self._image_settings_snapshot()
                 proactive_ground = {}
-                if hasattr(self, "image_proactive_context_checkbox") and self.image_proactive_context_checkbox.isChecked():
+                if settings.get("image_use_proactive_context"):
                     proactive_ground = self._build_proactive_ground_truth(query=prompt)
-
-                width = int(getattr(self, "image_width_input", None).value()) if hasattr(self, "image_width_input") else 1408
-                height = int(getattr(self, "image_height_input", None).value()) if hasattr(self, "image_height_input") else 896
-                req = ImageGenerationRequest(
-                    prompt=prompt,
-                    project=self.image_project_input.text().strip() if hasattr(self, "image_project_input") else "",
-                    preset=self.image_preset_combo.currentText().strip() if hasattr(self, "image_preset_combo") else "",
-                    scene_type="auto",
-                    style=self.image_style_combo.currentText().strip() if hasattr(self, "image_style_combo") else "auto",
-                    palette=self.image_palette_combo.currentText().strip() if hasattr(self, "image_palette_combo") else "auto",
-                    backend=self.image_backend_combo.currentText().strip() if hasattr(self, "image_backend_combo") else "auto",
-                    model=self._selected_image_model_path() if hasattr(self, "image_model_combo") else "",
-                    device=self.image_device_combo.currentText().strip() if hasattr(self, "image_device_combo") else "auto",
-                    steps=int(self.image_steps_input.value()) if hasattr(self, "image_steps_input") else 36,
-                    guidance=float(self.image_guidance_input.value()) if hasattr(self, "image_guidance_input") else 7.2,
-                    negative=self.image_negative_input.toPlainText().strip() if hasattr(self, "image_negative_input") else "",
-                    count=1,
-                    width=width,
-                    height=height,
-                    seed=self._resolve_image_seed(),
-                    prefix="eli_chat",
-                    sheet=False,
-                    manifest=False,
-                    save_specs=True,
-                    use_chat_context=False,
-                    use_proactive_context=bool(getattr(self, "image_proactive_context_checkbox", None).isChecked()) if hasattr(self, "image_proactive_context_checkbox") else False,
-                    auto_personalize=bool(getattr(self, "image_personalize_checkbox", None).isChecked()) if hasattr(self, "image_personalize_checkbox") else True,
-                )
                 result = generate_images(
-                    req,
+                    request_from_settings(prompt, settings),
                     settings,
                     proactive_ground=proactive_ground,
                     conversation_history=[],
@@ -3736,16 +3603,20 @@ class EliMainWindow(QMainWindow):
         threading.Thread(target=worker, daemon=True, name="image-chat-generate").start()
 
     def _chat_image_generation_done(self, result, settings: Dict[str, Any], prompt: str):
+        self._chat_image_busy = False
         self._image_generation_done(result, settings)
         message = f"🖼️ Generated {len(result.saved_paths)} image(s) for: {prompt}"
         if result.saved_paths:
             message += f"\nSaved: {result.saved_paths[0]}"
+        elif getattr(result, "problem", ""):
+            message += f"\n{result.problem}"
         self.conversation_history.append({"role": "assistant", "content": message})
         self.chat_response_signal.emit(message)
         self._chat_image_prompt = ""
         self._chat_image_source_text = ""
 
     def _chat_image_generation_failed(self, error_text: str):
+        self._chat_image_busy = False
         self._image_generation_failed(error_text)
         message = f"❌ Image generation failed: {error_text}"
         self.conversation_history.append({"role": "assistant", "content": message})
@@ -3760,12 +3631,6 @@ class EliMainWindow(QMainWindow):
                 self._settings_zoom_view.zoom_in()
             else:
                 self._settings_zoom_view.zoom_out()
-            return
-        if widget is getattr(self, "image_tab_widget", None):
-            if direction > 0:
-                self._image_zoom_view.zoom_in()
-            else:
-                self._image_zoom_view.zoom_out()
             return
 
         focus = QApplication.focusWidget()
@@ -3785,9 +3650,6 @@ class EliMainWindow(QMainWindow):
         widget = self.tabs.currentWidget()
         if widget is getattr(self, "_settings_root", None):
             self._settings_zoom_view.zoom_reset()
-            return
-        if widget is getattr(self, "image_tab_widget", None):
-            self._image_zoom_view.zoom_reset()
 
     def create_chat_tab(self):
         chat_widget = QWidget()
@@ -4426,314 +4288,17 @@ class EliMainWindow(QMainWindow):
         except Exception as e:
             print(f"Failed to toggle habit {rule_id}: {e}")
 
-    def create_image_tab(self):
-        self.image_tab_widget = QWidget()
-        root_layout = QVBoxLayout(self.image_tab_widget)
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(0)
-
-        workspace = QWidget()
-        workspace.setObjectName("imageStudioWorkspace")
-        layout = QVBoxLayout(workspace)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(10)
-
-        header_row = QHBoxLayout()
-
-        header = QLabel("🖼️ Image Studio")
-        header.setStyleSheet("font-size:18px; font-weight:bold; padding:10px;")
-        header_row.addWidget(header)
-        header_row.addStretch()
-
-        workspace_zoom_out = QPushButton("A-")
-        workspace_zoom_out.setToolTip("Zoom out the full Images workspace (Ctrl+-)")
-        workspace_zoom_out.clicked.connect(lambda: self._image_zoom_view.zoom_out())
-        header_row.addWidget(workspace_zoom_out)
-
-        workspace_zoom_reset = QPushButton("100%")
-        workspace_zoom_reset.setToolTip("Reset Images workspace zoom (Ctrl+0)")
-        workspace_zoom_reset.clicked.connect(lambda: self._image_zoom_view.zoom_reset())
-        header_row.addWidget(workspace_zoom_reset)
-
-        workspace_zoom_in = QPushButton("A+")
-        workspace_zoom_in.setToolTip("Zoom in the full Images workspace (Ctrl+=)")
-        workspace_zoom_in.clicked.connect(lambda: self._image_zoom_view.zoom_in())
-        header_row.addWidget(workspace_zoom_in)
-        layout.addLayout(header_row)
-
-        sub = QLabel(
-            "Generate local images with either the lightweight procedural engine or a real diffusion model. Photoreal and 3D-style results require a local diffusion checkpoint, ideally under models/image/. Use Ctrl+scroll or Ctrl+plus/minus to zoom this whole workspace."
-        )
-        sub.setWordWrap(True)
-        sub.setStyleSheet("color:#7d8ba2;padding:0 10px 10px 10px;")
-        layout.addWidget(sub)
-
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setChildrenCollapsible(False)
-
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-
-        prompt_group = QGroupBox("Prompt")
-        prompt_layout = QVBoxLayout(prompt_group)
-        self.image_prompt_input = QTextEdit()
-        self.image_prompt_input.setPlaceholderText("Describe the image you want ELI to generate...")
-        self.image_prompt_input.setMinimumHeight(120)
-        prompt_layout.addWidget(self.image_prompt_input)
-
-        prompt_btn_row = QHBoxLayout()
-        recent_btn = QPushButton("Use Recent Context")
-        recent_btn.clicked.connect(self.use_recent_context_for_image_prompt)
-        prompt_btn_row.addWidget(recent_btn)
-        clear_btn = QPushButton("Clear")
-        clear_btn.clicked.connect(self.image_prompt_input.clear)
-        prompt_btn_row.addWidget(clear_btn)
-        prompt_btn_row.addStretch()
-        prompt_layout.addLayout(prompt_btn_row)
-        left_layout.addWidget(prompt_group)
-
-        options_group = QGroupBox("Generation Options")
-        options_layout = QFormLayout(options_group)
-        self.image_preset_combo = QComboBox()
-        options_layout.addRow("Preset", self.image_preset_combo)
-
-        self.image_project_input = QLineEdit()
-        self.image_project_input.setPlaceholderText("Optional folder with image/text references")
-        project_row = QHBoxLayout()
-        project_row.addWidget(self.image_project_input)
-        project_btn = QPushButton("Browse…")
-        project_btn.clicked.connect(self.browse_image_project_folder)
-        project_row.addWidget(project_btn)
-        options_layout.addRow("Project", project_row)
-
-        self.image_scene_combo = QComboBox()
-        self.image_scene_combo.addItems(["auto", "portrait", "landscape", "poster", "abstract", "emblem", "product", "cityscape", "space"])
-        options_layout.addRow("Scene", self.image_scene_combo)
-
-        self.image_style_combo = QComboBox()
-        self.image_style_combo.addItems(["auto", "balanced", "cinematic", "minimal", "luxury", "neon", "fantasy"])
-        options_layout.addRow("Style", self.image_style_combo)
-
-        self.image_palette_combo = QComboBox()
-        self.image_palette_combo.addItems(["auto", "blue_dawn", "crimson_sunset", "emerald_aurora", "golden_storm", "monochrome_luxury", "neon_noir", "rose_steel", "solar_glass", "violet_dusk"])
-        options_layout.addRow("Palette", self.image_palette_combo)
-
-        self.image_backend_combo = QComboBox()
-        self.image_backend_combo.addItems(["auto", "diffusion", "procedural"])
-        options_layout.addRow("Backend", self.image_backend_combo)
-
-        model_row = QHBoxLayout()
-        self.image_model_combo = QComboBox()
-        self.image_model_combo.setEditable(True)
-        self.image_model_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.image_model_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.image_model_combo.setMinimumContentsLength(28)
-        model_row.addWidget(self.image_model_combo, stretch=1)
-        refresh_models_btn = QPushButton("Refresh")
-        refresh_models_btn.clicked.connect(self.refresh_image_model_sources)
-        model_row.addWidget(refresh_models_btn)
-        browse_model_btn = QPushButton("Path…")
-        browse_model_btn.clicked.connect(self.browse_image_model_path)
-        model_row.addWidget(browse_model_btn)
-        options_layout.addRow("Model", model_row)
-
-        self.image_device_combo = QComboBox()
-        self.image_device_combo.addItems(["auto", "cuda", "cpu"])
-        options_layout.addRow("Device", self.image_device_combo)
-
-        self.image_quality_preset_combo = QComboBox()
-        self.image_quality_preset_combo.addItems(["draft", "balanced", "ultra", "extreme"])
-        self.image_quality_preset_combo.currentTextChanged.connect(self._apply_image_quality_preset)
-        options_layout.addRow("Quality", self.image_quality_preset_combo)
-
-        render_row = QHBoxLayout()
-        self.image_steps_input = QSpinBox()
-        self.image_steps_input.setRange(8, 120)
-        self.image_steps_input.setValue(36)
-        self.image_guidance_input = QDoubleSpinBox()
-        self.image_guidance_input.setRange(1.0, 20.0)
-        self.image_guidance_input.setSingleStep(0.1)
-        self.image_guidance_input.setValue(7.2)
-        render_row.addWidget(QLabel("Steps"))
-        render_row.addWidget(self.image_steps_input)
-        render_row.addSpacing(8)
-        render_row.addWidget(QLabel("CFG"))
-        render_row.addWidget(self.image_guidance_input)
-        options_layout.addRow("Render", render_row)
-
-        self.image_negative_input = QTextEdit()
-        self.image_negative_input.setMaximumHeight(72)
-        self.image_negative_input.setPlaceholderText("Optional negative prompt: cartoon, flat, blurry, low quality, malformed anatomy...")
-        options_layout.addRow("Negative", self.image_negative_input)
-
-        self.image_backend_note = QLabel("No local diffusion checkpoint detected yet. Drop one into models/image/ or paste a full local path to unlock photoreal rendering.")
-        self.image_backend_note.setWordWrap(True)
-        self.image_backend_note.setStyleSheet("color:#7d8ba2;font-size:11px;")
-        options_layout.addRow("", self.image_backend_note)
-
-        size_row = QHBoxLayout()
-        self.image_width_input = QSpinBox()
-        self.image_width_input.setRange(256, 4096)
-        self.image_width_input.setSingleStep(64)
-        self.image_width_input.setValue(1400)
-        self.image_height_input = QSpinBox()
-        self.image_height_input.setRange(256, 4096)
-        self.image_height_input.setSingleStep(64)
-        self.image_height_input.setValue(900)
-        size_row.addWidget(self.image_width_input)
-        size_row.addWidget(QLabel("×"))
-        size_row.addWidget(self.image_height_input)
-        options_layout.addRow("Size", size_row)
-
-        batch_row = QHBoxLayout()
-        self.image_count_input = QSpinBox()
-        self.image_count_input.setRange(1, 24)
-        self.image_count_input.setValue(1)
-        self.image_seed_input = QSpinBox()
-        self.image_seed_input.setRange(1, 999999)
-        self.image_seed_input.setValue(77)
-        # Lock OFF by default → each generation uses a fresh random seed, so
-        # repeated prompts don't produce the identical image (user-reported, 2026-06-06:
-        # "just getting repeated images"). Tick to pin the seed and reproduce one.
-        self.image_seed_lock = QCheckBox("🔒 Lock seed")
-        self.image_seed_lock.setChecked(False)
-        self.image_seed_lock.setToolTip("Off = a new random seed each time (varied images).\n"
-                                        "On = reuse the seed below to reproduce the same image.")
-        batch_row.addWidget(self.image_count_input)
-        batch_row.addWidget(QLabel("Seed"))
-        batch_row.addWidget(self.image_seed_input)
-        batch_row.addWidget(self.image_seed_lock)
-        options_layout.addRow("Batch", batch_row)
-
-        self.image_personalize_checkbox = QCheckBox("Personalise with saved user/image identity")
-        self.image_personalize_checkbox.setChecked(True)
-        options_layout.addRow("", self.image_personalize_checkbox)
-
-        self.image_chat_context_checkbox = QCheckBox("Blend recent chat context into the prompt")
-        self.image_chat_context_checkbox.setChecked(True)
-        options_layout.addRow("", self.image_chat_context_checkbox)
-
-        self.image_proactive_context_checkbox = QCheckBox("Blend proactive patterns/habits into the prompt")
-        self.image_proactive_context_checkbox.setChecked(True)
-        options_layout.addRow("", self.image_proactive_context_checkbox)
-
-        self.image_prompt_context_display = QTextEdit()
-        self.image_prompt_context_display.setReadOnly(True)
-        self.image_prompt_context_display.setMaximumHeight(130)
-        self.image_prompt_context_display.setPlaceholderText("Applied prompt context and personalisation notes will appear here.")
-        options_layout.addRow("Context", self.image_prompt_context_display)
-
-        left_layout.addWidget(options_group)
-
-        generate_row = QHBoxLayout()
-        self.image_generate_btn = QPushButton("Generate Images")
-        self.image_generate_btn.setMinimumHeight(40)
-        self.image_generate_btn.clicked.connect(self.generate_images_from_studio)
-        generate_row.addWidget(self.image_generate_btn)
-        self.image_open_output_btn = QPushButton("Open Output Folder")
-        self.image_open_output_btn.clicked.connect(self.open_image_output_folder)
-        generate_row.addWidget(self.image_open_output_btn)
-        left_layout.addLayout(generate_row)
-        left_layout.addStretch()
-
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        self.image_preview = _ZoomableImagePreview()
-
-        preview_head = QHBoxLayout()
-        preview_title = QLabel("Preview")
-        preview_title.setStyleSheet("font-weight:bold; font-size:14px;")
-        preview_head.addWidget(preview_title)
-        preview_head.addStretch()
-        zoom_out = QPushButton("−")
-        zoom_out.clicked.connect(lambda: self.image_preview.zoom_out())
-        preview_head.addWidget(zoom_out)
-        zoom_reset = QPushButton("100%")
-        zoom_reset.clicked.connect(self.image_preview.zoom_reset)
-        preview_head.addWidget(zoom_reset)
-        zoom_in = QPushButton("+")
-        zoom_in.clicked.connect(lambda: self.image_preview.zoom_in())
-        preview_head.addWidget(zoom_in)
-        right_layout.addLayout(preview_head)
-
-        right_layout.addWidget(self.image_preview, stretch=5)
-
-        self.image_results_list = QListWidget()
-        self.image_results_list.itemSelectionChanged.connect(self._show_selected_image_result)
-        self.image_results_list.itemDoubleClicked.connect(lambda _item: self.open_selected_image_output())
-        right_layout.addWidget(self.image_results_list, stretch=2)
-
-        self.image_summary_display = QTextEdit()
-        self.image_summary_display.setReadOnly(True)
-        self.image_summary_display.setMaximumHeight(170)
-        self.image_summary_display.setPlaceholderText("Generation summary, applied prompt, and output paths will appear here.")
-        right_layout.addWidget(self.image_summary_display)
-
-        # ── ELI Image Chat ──────────────────────────────────────────────────
-        img_chat_group = QGroupBox("Ask ELI About This Image")
-        img_chat_layout = QVBoxLayout(img_chat_group)
-        img_chat_layout.setSpacing(4)
-
-        # Label showing which image ELI will talk about
-        self.image_eli_context_label = QLabel("No image selected — generate or click one in the list above.")
-        self.image_eli_context_label.setStyleSheet(
-            "color: #88aacc; font-size: 9px; font-style: italic; padding: 0 2px;"
-        )
-        self.image_eli_context_label.setWordWrap(True)
-        img_chat_layout.addWidget(self.image_eli_context_label)
-
-        self.image_eli_response = QTextEdit()
-        self.image_eli_response.setReadOnly(True)
-        self.image_eli_response.setMaximumHeight(100)
-        self.image_eli_response.setPlaceholderText("ELI's answer will appear here…")
-        img_chat_layout.addWidget(self.image_eli_response)
-
-        img_chat_row = QHBoxLayout()
-        self.image_eli_input = QLineEdit()
-        self.image_eli_input.setPlaceholderText("Describe it, critique it, suggest edits…")
-        self.image_eli_input.returnPressed.connect(self._ask_eli_about_image)
-        img_chat_row.addWidget(self.image_eli_input, stretch=1)
-        ask_img_btn = QPushButton("Ask ELI")
-        ask_img_btn.setFixedWidth(90)
-        ask_img_btn.clicked.connect(self._ask_eli_about_image)
-        img_chat_row.addWidget(ask_img_btn)
-        img_chat_layout.addLayout(img_chat_row)
-
-        right_layout.addWidget(img_chat_group)
-        self._current_image_path = None
-        # ── end ELI Image Chat ──────────────────────────────────────────────
-
-        splitter.addWidget(left)
-        splitter.addWidget(right)
-        splitter.setSizes([520, 760])
-        layout.addWidget(splitter)
-
-        self._image_zoom_view = _ZoomableSettingsView(workspace)
-        root_layout.addWidget(self._image_zoom_view)
-        self.tabs.addTab(self.image_tab_widget, "🖼️ Images")
-        self.refresh_image_presets()
-        self.refresh_image_model_sources()
-        self.refresh_image_gallery()
-
     def browse_image_project_folder(self):
         folder = QFileDialog.getExistingDirectory(
             self,
             "Select Image Reference Folder",
-            self.image_project_input.text().strip() if hasattr(self, "image_project_input") else str(PROJECT_ROOT),
+            self.image_default_project_input.text().strip() or str(PROJECT_ROOT),
         )
         if folder:
-            if hasattr(self, "image_project_input"):
-                self.image_project_input.setText(folder)
-            if hasattr(self, "image_default_project_input"):
-                self.image_default_project_input.setText(folder)
+            self.image_default_project_input.setText(folder)
 
     def browse_image_model_path(self):
-        start = ""
-        if hasattr(self, "image_model_combo"):
-            start = self.image_model_combo.currentText().strip()
-        if not start and hasattr(self, "image_model_path_input"):
-            start = self.image_model_path_input.text().strip()
-
+        start = self.image_model_path_input.text().strip()
         file_path, _ = QFileDialog.getOpenFileName(
             self,
             "Select Diffusion Model File",
@@ -4749,70 +4314,23 @@ class EliMainWindow(QMainWindow):
             )
         if not selected:
             return
-
-        if hasattr(self, "image_model_combo"):
-            self.image_model_combo.setEditText(selected)
-        if hasattr(self, "image_model_path_input"):
-            self.image_model_path_input.setText(selected)
+        self.image_model_path_input.setText(selected)
 
     def refresh_image_model_sources(self):
+        """What "Detect Local Models" finds, said under the model path; the first one fills an empty path."""
         paths = []
         try:
             from eli.tools.image_engine import discover_local_image_models
             paths = [str(p) for p in discover_local_image_models()]
         except Exception as e:
             log.debug(f"[IMAGE] model scan failed: {e}")
-
-        if hasattr(self, "image_model_combo"):
-            current = self.image_model_combo.currentText().strip()
-            self.image_model_combo.blockSignals(True)
-            self.image_model_combo.clear()
-            for path in paths:
-                label = Path(path).name if Path(path).name else path
-                self.image_model_combo.addItem(label, path)
-            if current:
-                idx = self.image_model_combo.findData(current)
-                if idx >= 0:
-                    self.image_model_combo.setCurrentIndex(idx)
-                else:
-                    self.image_model_combo.setEditText(current)
-            self.image_model_combo.blockSignals(False)
-
-        if hasattr(self, "image_backend_note"):
-            if paths:
-                self.image_backend_note.setText(
-                    f"Detected {len(paths)} local diffusion model candidate(s). "
-                    "Choose one to enable high-fidelity 3D-style rendering."
-                )
-            else:
-                self.image_backend_note.setText(
-                    "No local diffusion checkpoint detected yet. Drop one into models/image/ or paste a full local path to unlock photoreal rendering."
-                )
-
-    def _selected_image_model_path(self) -> str:
-        if hasattr(self, "image_model_combo"):
-            data = self.image_model_combo.currentData()
-            if data:
-                return str(data).strip()
-            text = self.image_model_combo.currentText().strip()
-            if text:
-                return text
-        if hasattr(self, "image_model_path_input"):
-            return self.image_model_path_input.text().strip()
-        return ""
-
-    def _apply_image_quality_preset(self, preset: str):
-        mapping = {
-            "draft": (20, 5.5),
-            "balanced": (32, 6.8),
-            "ultra": (44, 7.8),
-            "extreme": (60, 8.8),
-        }
-        steps, guidance = mapping.get(str(preset).strip().lower(), (36, 7.2))
-        if hasattr(self, "image_steps_input"):
-            self.image_steps_input.setValue(int(steps))
-        if hasattr(self, "image_guidance_input"):
-            self.image_guidance_input.setValue(float(guidance))
+        if paths and not self.image_model_path_input.text().strip():
+            self.image_model_path_input.setText(paths[0])
+        self.image_backend_note.setText(
+            "Found: " + ", ".join(paths) if paths
+            else "No diffusion model found in the model folders. Browse to one, or leave the path empty to draw "
+                 "procedurally."
+        )
 
     def _apply_image_default_quality_preset(self, preset: str):
         mapping = {
@@ -4826,194 +4344,6 @@ class EliMainWindow(QMainWindow):
             self.image_steps_default_input.setValue(int(steps))
         if hasattr(self, "image_guidance_default_input"):
             self.image_guidance_default_input.setValue(float(guidance))
-
-    def refresh_image_presets(self):
-        try:
-            from eli.tools.image_engine import discover_presets
-            presets = discover_presets()
-        except Exception as e:
-            presets = []
-            log.debug(f"[IMAGE] preset scan failed: {e}")
-        if hasattr(self, "image_preset_combo"):
-            current = self.image_preset_combo.currentText()
-            self.image_preset_combo.blockSignals(True)
-            self.image_preset_combo.clear()
-            self.image_preset_combo.addItem("")
-            for preset in presets:
-                self.image_preset_combo.addItem(preset)
-            idx = self.image_preset_combo.findText(current)
-            if idx >= 0:
-                self.image_preset_combo.setCurrentIndex(idx)
-            self.image_preset_combo.blockSignals(False)
-
-    def refresh_image_gallery(self):
-        try:
-            from eli.tools.image_engine import list_recent_outputs
-            outputs = list_recent_outputs(limit=30)
-        except Exception as e:
-            outputs = []
-            log.debug(f"[IMAGE] output scan failed: {e}")
-        if not hasattr(self, "image_results_list"):
-            return
-        self.image_results_list.clear()
-        for path in outputs:
-            item = QListWidgetItem(path.name)
-            item.setData(Qt.ItemDataRole.UserRole, str(path))
-            self.image_results_list.addItem(item)
-        if outputs:
-            self.image_results_list.setCurrentRow(0)
-            self._current_image_path = str(outputs[0])
-            if hasattr(self, "image_eli_context_label"):
-                self.image_eli_context_label.setText(f"ELI will discuss: {outputs[0].name}")
-                self.image_eli_context_label.setStyleSheet(
-                    "color: #66dd88; font-size: 9px; font-style: italic; padding: 0 2px;"
-                )
-
-    def _focus_generated_image_result(self, result) -> None:
-        target = ""
-        if getattr(result, "saved_paths", None):
-            target = str(result.saved_paths[0])
-        elif getattr(result, "contact_sheet", None):
-            target = str(result.contact_sheet)
-        if not target:
-            return
-
-        self.open_image_studio_tab()
-        matched_row = -1
-        for i in range(self.image_results_list.count()):
-            item = self.image_results_list.item(i)
-            if item and item.data(Qt.ItemDataRole.UserRole) == target:
-                matched_row = i
-                break
-        if matched_row < 0:
-            item = QListWidgetItem(Path(target).name)
-            item.setData(Qt.ItemDataRole.UserRole, target)
-            self.image_results_list.insertItem(0, item)
-            matched_row = 0
-        if matched_row >= 0:
-            self.image_results_list.setCurrentRow(matched_row)
-            self.image_results_list.scrollToItem(self.image_results_list.item(matched_row))
-        loaded = self.image_preview.set_image_path(target)
-        self._current_image_path = target
-        if hasattr(self, "image_eli_context_label"):
-            from pathlib import Path as _P2
-            self.image_eli_context_label.setText(f"ELI will discuss: {_P2(target).name}")
-            self.image_eli_context_label.setStyleSheet(
-                "color: #66dd88; font-size: 9px; font-style: italic; padding: 0 2px;"
-            )
-        if loaded:
-            self.image_preview.update()
-            QApplication.processEvents()
-            return
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
-
-    def _show_selected_image_result(self):
-        items = self.image_results_list.selectedItems()
-        if not items:
-            return
-        path = items[0].data(Qt.ItemDataRole.UserRole)
-        if path:
-            self.image_preview.set_image_path(path)
-            self._current_image_path = path
-            if hasattr(self, "image_eli_context_label"):
-                from pathlib import Path as _P
-                self.image_eli_context_label.setText(f"ELI will discuss: {_P(path).name}")
-                self.image_eli_context_label.setStyleSheet(
-                    "color: #66dd88; font-size: 9px; font-style: italic; padding: 0 2px;"
-                )
-
-    def open_selected_image_output(self):
-        items = self.image_results_list.selectedItems()
-        if not items:
-            return
-        path = items[0].data(Qt.ItemDataRole.UserRole)
-        if path:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-
-    def open_image_output_folder(self):
-        try:
-            from eli.tools.image_engine import output_dir
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(output_dir())))
-        except Exception as e:
-            QMessageBox.warning(self, "Open Folder", f"Unable to open image output folder: {e}")
-
-    def _on_image_chat_response(self, text: str):
-        """Main-thread slot — updates the image chat response widget safely."""
-        self.image_eli_response.setPlainText(text)
-        if hasattr(self, "ask_img_btn_ref"):
-            self.ask_img_btn_ref.setEnabled(True)
-
-    def _ask_eli_about_image(self):
-        """Ask ELI about the currently previewed image — thread-safe."""
-        question = self.image_eli_input.text().strip()
-        if not question:
-            question = "Describe this image in detail."
-        img_path = getattr(self, "_current_image_path", None)
-        if not img_path:
-            self.image_eli_response.setPlainText(
-                "Select an image from the list above first."
-            )
-            return
-
-        self.image_eli_input.clear()
-        # Update via signal (already on main thread here, direct call is fine)
-        self.image_eli_response.setPlainText("Asking ELI…")
-
-        from pathlib import Path as _P
-        img_name = _P(img_path).name
-        # Give the user visible confirmation of which image is being discussed
-        combined = (
-            f"[Image: {img_path}]\n"
-            f"The image is '{img_name}' (path: {img_path}).\n"
-            f"{question}"
-        )
-
-        def _worker():
-            try:
-                backend = self._text_backend_ready(notify=False)
-                if backend is None:
-                    self._image_chat_sig.emit("Text backend not loaded.")
-                    return
-                context = self._resolve_dropped_attachments(combined, [])
-                _ce = getattr(self, "_cognitive_engine", None)
-                if _ce is not None:
-                    try:
-                        reply = _ce.process(
-                            context,
-                            conversation_history=list(self.conversation_history[-6:]),
-                        )
-                        reply = _eli_gui_visible_text(reply)
-                    except Exception as _e:
-                        reply = f"[CE error: {_e}]"
-                else:
-                    adapter = _GUIEngineAdapter(
-                        backend=backend,
-                        memory=self._central_memory,
-                        max_tokens=-1,
-                        temperature=self.temperature_input.value(),
-                        n_ctx=_backend_context(backend),
-                        inference_lock=self.__class__._inference_lock,
-                        cognitive_engine=None,
-                    )
-                    reply = adapter.generate(context)
-                self._image_chat_sig.emit(reply.strip())
-            except Exception as e:
-                self._image_chat_sig.emit(f"Error: {e}")
-
-        import threading as _thr
-        _thr.Thread(target=_worker, daemon=True, name="eli-img-chat").start()
-
-    def use_recent_context_for_image_prompt(self):
-        recent = [
-            str(m.get("content", "")).strip()
-            for m in reversed(self.conversation_history)
-            if m.get("role") == "user" and str(m.get("content", "")).strip()
-        ][:2]
-        if not recent:
-            QMessageBox.information(self, "No Context", "No recent user messages are available yet.")
-            return
-        recent.reverse()
-        self.image_prompt_input.setPlainText("\n".join(recent))
 
     def _image_settings_snapshot(self) -> Dict[str, Any]:
         data = {}
@@ -5030,32 +4360,18 @@ class EliMainWindow(QMainWindow):
             data["image_palette_profile"] = self.image_palette_profile_combo.currentText().strip()
         if hasattr(self, "image_backend_default_combo"):
             data["image_backend"] = self.image_backend_default_combo.currentText().strip()
-        elif hasattr(self, "image_backend_combo"):
-            data["image_backend"] = self.image_backend_combo.currentText().strip()
         if hasattr(self, "image_model_path_input"):
-            data["image_model_path"] = self.image_model_path_input.text().strip() or self._selected_image_model_path()
-        elif hasattr(self, "image_model_combo"):
-            data["image_model_path"] = self._selected_image_model_path()
+            data["image_model_path"] = self.image_model_path_input.text().strip()
         if hasattr(self, "image_device_default_combo"):
             data["image_device"] = self.image_device_default_combo.currentText().strip()
-        elif hasattr(self, "image_device_combo"):
-            data["image_device"] = self.image_device_combo.currentText().strip()
         if hasattr(self, "image_quality_default_combo"):
             data["image_quality_preset"] = self.image_quality_default_combo.currentText().strip()
-        elif hasattr(self, "image_quality_preset_combo"):
-            data["image_quality_preset"] = self.image_quality_preset_combo.currentText().strip()
         if hasattr(self, "image_steps_default_input"):
             data["image_steps"] = int(self.image_steps_default_input.value())
-        elif hasattr(self, "image_steps_input"):
-            data["image_steps"] = int(self.image_steps_input.value())
         if hasattr(self, "image_guidance_default_input"):
             data["image_guidance"] = float(self.image_guidance_default_input.value())
-        elif hasattr(self, "image_guidance_input"):
-            data["image_guidance"] = float(self.image_guidance_input.value())
         if hasattr(self, "image_negative_default_input"):
             data["image_negative_prompt"] = self.image_negative_default_input.toPlainText().strip()
-        elif hasattr(self, "image_negative_input"):
-            data["image_negative_prompt"] = self.image_negative_input.toPlainText().strip()
         if hasattr(self, "image_profile_notes_input"):
             data["image_profile_notes"] = self.image_profile_notes_input.toPlainText().strip()
         if hasattr(self, "image_auto_personalize_checkbox"):
@@ -5070,127 +4386,32 @@ class EliMainWindow(QMainWindow):
             data["image_default_project_path"] = self.image_default_project_input.text().strip()
         return data
 
-    def generate_images_from_studio(self):
-        prompt = self.image_prompt_input.toPlainText().strip()
-        if not prompt and not self.image_chat_context_checkbox.isChecked():
-            QMessageBox.information(self, "Prompt Required", "Enter an image prompt or enable recent chat context.")
-            return
-        if self.image_backend_combo.currentText().strip() == "diffusion" and not self._selected_image_model_path():
-            QMessageBox.warning(
-                self,
-                "Diffusion Model Required",
-                "Diffusion backend is selected, but no local model path is configured. Paste or browse a local SDXL / Flux / diffusion checkpoint first.",
-            )
-            return
-
-        self.image_generate_btn.setEnabled(False)
-        self.image_generate_btn.setText("Generating...")
-        self.image_summary_display.setPlainText("Generating images with the local image engine...")
-        self.status_signal.emit("🖼️ Image generation started")
-
-        def worker():
-            try:
-                from eli.tools.image_engine import ImageGenerationRequest, generate_images
-
-                settings = self._image_settings_snapshot()
-                proactive_ground = {}
-                if self.image_proactive_context_checkbox.isChecked():
-                    proactive_ground = self._build_proactive_ground_truth(query=prompt)
-
-                req = ImageGenerationRequest(
-                    prompt=prompt,
-                    project=self.image_project_input.text().strip(),
-                    preset=self.image_preset_combo.currentText().strip(),
-                    scene_type=self.image_scene_combo.currentText().strip(),
-                    style=self.image_style_combo.currentText().strip(),
-                    palette=self.image_palette_combo.currentText().strip(),
-                    backend=self.image_backend_combo.currentText().strip(),
-                    model=self._selected_image_model_path(),
-                    device=self.image_device_combo.currentText().strip(),
-                    steps=int(self.image_steps_input.value()),
-                    guidance=float(self.image_guidance_input.value()),
-                    negative=self.image_negative_input.toPlainText().strip(),
-                    count=int(self.image_count_input.value()),
-                    width=int(self.image_width_input.value()),
-                    height=int(self.image_height_input.value()),
-                    seed=self._resolve_image_seed(),
-                    sheet=int(self.image_count_input.value()) > 1,
-                    use_chat_context=bool(self.image_chat_context_checkbox.isChecked()),
-                    use_proactive_context=bool(self.image_proactive_context_checkbox.isChecked()),
-                    auto_personalize=bool(self.image_personalize_checkbox.isChecked()),
-                )
-                result = generate_images(
-                    req,
-                    settings,
-                    proactive_ground=proactive_ground,
-                    conversation_history=self.conversation_history if req.use_chat_context else [],
-                )
-                self.image_generation_done_signal.emit(result, settings)
-            except Exception as e:
-                self.image_generation_failed_signal.emit(str(e))
-
-        threading.Thread(target=worker, daemon=True, name="image-studio-generate").start()
-
     def _image_generation_done(self, result, settings: Dict[str, Any]):
-        self.image_generate_btn.setEnabled(True)
-        self.image_generate_btn.setText("Generate Images")
+        """A picture made from the chat: opened when Settings says to preview it, kept in memory, and a line in the
+        proactive suggestions."""
         self.status_signal.emit(f"🖼️ Generated {len(result.saved_paths)} image(s)")
-
-        self.image_prompt_context_display.setPlainText(
-            "\n".join(result.personalization_notes) if result.personalization_notes else "No extra personalization applied."
-        )
-        summary_lines = [
-            f"Generated {len(result.saved_paths)} image(s)",
-            f"Output folder: {result.out_dir}",
-            "",
-            "Applied prompt:",
-            result.applied_prompt,
-        ]
-        if result.contact_sheet:
-            summary_lines.extend(["", f"Contact sheet: {result.contact_sheet}"])
-        self.image_summary_display.setPlainText("\n".join(summary_lines))
-
-        self.refresh_image_gallery()
-        self._focus_generated_image_result(result)
-
+        if result.saved_paths and settings.get("image_auto_open", True):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(result.saved_paths[0])))
         try:
             if memory_system:
                 memory_system.store(
                     f"Generated {len(result.saved_paths)} images from prompt: {result.applied_prompt[:240]}",
-                    tags=["image_generation", self.image_style_combo.currentText().strip(), self.image_scene_combo.currentText().strip()],
+                    tags=["image_generation", str(settings.get("image_style_profile") or "auto")],
                     kind="creative",
-                    source="image_studio",
+                    source="image_chat",
                 )
         except Exception as e:
             log.debug(f"[IMAGE] memory log failed: {e}")
-
         try:
-            if self._proactive_daemon:
-                self._proactive_daemon.suggestion_queue.put((
-                    "image_generation",
-                    {
-                        "suggestion": f"Generated {len(result.saved_paths)} personalised images",
-                        "command": result.saved_paths[0] if result.saved_paths else "",
-                    },
-                ))
-        except Exception as e:
-            log.debug(f"[IMAGE] proactive queue update failed: {e}")
-
-        try:
-            note = (
-                f"<b>🖼 Image Studio</b><br>"
-                f"Generated {len(result.saved_paths)} image(s). "
+            self.suggestions_display.append(
+                f"<b>🖼 Picture</b><br>Generated {len(result.saved_paths)} image(s). "
                 f"Style bias: {settings.get('image_style_profile', 'auto')} · "
                 f"Palette bias: {settings.get('image_palette_profile', 'auto')}."
             )
-            self.suggestions_display.append(note)
         except Exception:
             log.debug("suppressed exception", exc_info=True)
 
     def _image_generation_failed(self, error_text: str):
-        self.image_generate_btn.setEnabled(True)
-        self.image_generate_btn.setText("Generate Images")
-        self.image_summary_display.setPlainText(f"Image generation failed:\n{error_text}")
         self.status_signal.emit("❌ Image generation failed")
 
     # ---------- Self-Improvement tab (unchanged) ----------
@@ -7835,7 +7056,7 @@ class EliMainWindow(QMainWindow):
         self.image_use_proactive_context_checkbox.setStyleSheet("color:#c8d0e0;")
         form2.addRow("", self.image_use_proactive_context_checkbox)
 
-        form3 = self._section_card(vbox, "IMAGE STUDIO DEFAULTS")
+        form3 = self._section_card(vbox, "IMAGE DEFAULTS")
         self.image_default_project_input = QLineEdit()
         self.image_default_project_input.setPlaceholderText("Optional reference folder for project-aware image generation")
         form3.addRow(self._field_label("Reference folder"), self.image_default_project_input)
@@ -7888,6 +7109,11 @@ class EliMainWindow(QMainWindow):
         model_btn_row.addWidget(model_refresh_btn)
         model_btn_row.addStretch()
         form4.addRow("", model_btn_row)
+        self.image_backend_note = QLabel("")
+        self.image_backend_note.setWordWrap(True)
+        self.image_backend_note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.image_backend_note.setStyleSheet("color:#8aa4c8;font-size:11px;")
+        form4.addRow("", self.image_backend_note)
 
         self.image_device_default_combo = QComboBox()
         self.image_device_default_combo.addItems(["auto", "cuda", "cpu"])
@@ -11711,21 +10937,6 @@ class EliMainWindow(QMainWindow):
             self.image_default_count_input.setValue(int(s.get("image_default_count", 1) or 1))
             self.image_default_width_input.setValue(int(s.get("image_default_width", 1400) or 1400))
             self.image_default_height_input.setValue(int(s.get("image_default_height", 900) or 900))
-
-            self.image_project_input.setText(str(s.get("image_default_project_path", "") or ""))
-            self.image_count_input.setValue(int(s.get("image_default_count", 1) or 1))
-            self.image_width_input.setValue(int(s.get("image_default_width", 1400) or 1400))
-            self.image_height_input.setValue(int(s.get("image_default_height", 900) or 900))
-            self.image_backend_combo.setCurrentText(str(s.get("image_backend", "auto") or "auto"))
-            self.image_model_combo.setEditText(str(s.get("image_model_path", "") or ""))
-            self.image_device_combo.setCurrentText(str(s.get("image_device", "auto") or "auto"))
-            self.image_quality_preset_combo.setCurrentText(str(s.get("image_quality_preset", "ultra") or "ultra"))
-            self.image_steps_input.setValue(int(s.get("image_steps", 36) or 36))
-            self.image_guidance_input.setValue(float(s.get("image_guidance", 7.2) or 7.2))
-            self.image_negative_input.setPlainText(str(s.get("image_negative_prompt", "") or ""))
-            self.image_personalize_checkbox.setChecked(bool(s.get("image_auto_personalize", True)))
-            self.image_chat_context_checkbox.setChecked(bool(s.get("image_use_chat_context", True)))
-            self.image_proactive_context_checkbox.setChecked(bool(s.get("image_use_proactive_context", True)))
         except Exception as e:
             print(f"⚠️ Failed to apply identity/image settings: {e}")
 
@@ -11793,7 +11004,7 @@ class EliMainWindow(QMainWindow):
             "image_palette_profile": self.image_palette_profile_combo.currentText().strip(),
             "image_profile_notes": self.image_profile_notes_input.toPlainText().strip(),
             "image_backend": self.image_backend_default_combo.currentText().strip(),
-            "image_model_path": self.image_model_path_input.text().strip() or self._selected_image_model_path(),
+            "image_model_path": self.image_model_path_input.text().strip(),
             "image_device": self.image_device_default_combo.currentText().strip(),
             "image_quality_preset": self.image_quality_default_combo.currentText().strip(),
             "image_steps": int(self.image_steps_default_input.value()),

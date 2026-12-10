@@ -8,17 +8,16 @@
 (with a Qt-binding compat shim), plus a first-boot launcher and a large scientific
 "Labs" workspace.
 
-## Tab map (current — 14 main tabs)
+## Tab map (current — 13 main tabs)
 
 The window builds them in this order (`EliMainWindow.init_ui`); tabs can be dragged into
 another order.
 
 ```mermaid
 flowchart TD
-    W([ELI Pro window]) --> T{14 main tabs}
+    W([ELI Pro window]) --> T{13 main tabs}
     T --> Chat[Chat]
     T --> Pro[Proactive · 6 sub-tabs]
-    T --> Img[Images]
     T --> QA[Quick Actions]
     T --> Scr[Screen]
     T --> Fil[Files]
@@ -108,7 +107,7 @@ that are really application logic, not just UI:
 - `ExecutorBridge` (line 1043) — routes GUI actions into the executor/engine.
 - `_GUIEngineAdapter` — engine façade for the UI.
 - UI widgets: `_QABoard` (quick-action card board), `_MiniTelemetryGraph` (live
-  telemetry), `_ZoomableSettingsView`, `_ZoomableImagePreview`, `_FlowLayout`,
+  telemetry), `_ZoomableSettingsView`, `_FlowLayout`,
   `_CapabilityList`.
 - `pyqtSignal`/`Slot` aliased through `qt_compat.py` so it runs on PyQt **or**
   PySide.
@@ -235,7 +234,7 @@ fail-closed rule true even when the UI is what failed.
 ## Honest assessment
 
 - **Strong:** this is a genuine, feature-rich desktop product — dockable panels,
-  quick-action board, live telemetry graph, zoomable settings/image preview,
+  quick-action board, live telemetry graph, zoomable settings,
   local model management, a first-boot wizard, an agent-authoring wizard, and a
   full scientific workspace. Cross-binding (PyQt/PySide) compat is handled. Most
   local-LLM projects ship a chat box; this is an application.

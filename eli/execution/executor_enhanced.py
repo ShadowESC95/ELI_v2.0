@@ -8468,8 +8468,8 @@ def _execute_impl(action: str, args: Optional[Dict[str, Any]] = None) -> Dict[st
 
     # ---- GENERATE_IMAGE ----
     # A picture made by ELI's local image engine from a request in chat, as the saved image settings
-    # say (backend, model, size, steps, personalisation). The desktop chat box has its own intercept,
-    # which also opens the Image Studio; every other surface (the web app, the API, MCP) comes here.
+    # say (backend, model, size, steps, personalisation). The desktop chat box makes it the same way through its
+    # own intercept; every other surface (the web app, the API, MCP) comes here.
     if a == "GENERATE_IMAGE":
         prompt = str((args or {}).get("prompt") or "").strip()
         if not prompt:

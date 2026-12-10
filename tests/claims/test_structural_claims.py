@@ -1,5 +1,5 @@
 """CLAIM: the headline structural facts hold — the 14-agent bus, 5 reasoning
-modes, 13 main GUI tabs, 4 SQLite stores, and the load-bearing callables the
+modes, 12 main GUI tabs, 4 SQLite stores, and the load-bearing callables the
 blueprints describe (netguard, evidence-planner, report-pipeline, autonomy ticks,
 grounding gate, etc.) all actually exist and are wired.
 """
@@ -44,9 +44,9 @@ def test_reasoning_mode_display(key, display):
     assert mode_display(key) == display
 
 
-# ── 13 main GUI tabs (static source check — no Qt needed) ────────────────────
+# ── 12 main GUI tabs (static source check — no Qt needed) ────────────────────
 _TAB_CREATORS = [
-    "create_chat_tab", "create_proactive_tab", "create_image_tab",
+    "create_chat_tab", "create_proactive_tab",
     "create_quick_actions_tab", "create_screen_control_tab", "create_files_tab",
     "create_labs_tab", "create_coding_tab", "create_tasks_tab",
     "create_report_builder_tab", "create_experimental_tab",

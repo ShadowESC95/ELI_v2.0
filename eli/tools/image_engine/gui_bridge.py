@@ -339,10 +339,10 @@ def build_personalized_prompt(
 
 def request_from_settings(prompt: str, settings: Dict[str, Any] | None = None, *,
                           seed: Optional[int] = None) -> ImageGenerationRequest:
-    """One image of `prompt` made as the saved image settings say: the Image Studio's defaults for
+    """One image of `prompt` made as the saved image settings say (Settings → Identity): the defaults for
     size, project and personalisation. Backend, model, device, steps, guidance and the negative prompt
-    are left empty so generate_images takes the saved ones. For a request made in chat outside the
-    desktop's Image Studio (the web app, the API, MCP)."""
+    are left empty so generate_images takes the saved ones. For a request made in chat: the desktop's
+    chat box, the web app, the API, MCP."""
     import random
 
     s = dict(settings or {})

@@ -273,13 +273,12 @@ ELI answers from the real audits and live measurements rather than guessing.
 
 ---
 
-## The workspace — your 14 main tabs
+## The workspace — your 13 main tabs
 
 | Tab | What it's for |
 |---|---|
 | 💬 **Chat** | The main conversation + voice, with reasoning-mode and Net toggles. |
 | 🎯 **Proactive** | 6 sub-tabs: Suggestions, Summaries, Insights, Habits, Self-Improve, Memory. |
-| 🖼️ **Images** | Generate images (procedural or diffusion). |
 | ⚡ **Quick Actions** | A drag-and-drop board of one-click actions. |
 | 🖥️ **Screen** | Screen control, capture, and analysis. |
 | 📂 **Files** | Browse, act on, and **convert** files (any format). |

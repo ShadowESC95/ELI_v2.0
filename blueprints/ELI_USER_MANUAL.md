@@ -429,15 +429,16 @@ topic, not only reminders.
 
 ### 🎨 Making images
 - "make an image of a red bike by the sea" · "draw an image of …" · "paint a picture of …" ·
-  "draw me a lighthouse" · "make a logo for …" — typed or spoken in the desktop app, these go
-  straight to the **Images** tab; in the web app, the API and MCP ELI makes the image with the
-  saved image settings and says where it saved it. With nothing to show ("draw a picture") ELI
-  asks what it should be of.
+  "draw me a lighthouse" · "make a logo for …" — typed or spoken in the desktop app, the web app,
+  the API or MCP, ELI makes the image with the saved image settings and says where it saved it
+  (the desktop app opens it when **Auto-preview the first generated image** is ticked). With
+  nothing to show ("draw a picture") ELI asks what it should be of.
 - Two engines: a fast **procedural** one (always available) and **diffusion** (SSD-1B) for
   photoreal results — ELI briefly frees the model's VRAM to run it. Diffusion needs its weights
   downloaded once (`python -m eli.tools.image_engine.fetch_model segmind/SSD-1B <folder>`; ELI
-  tells you the exact command if they're missing). The **Images** tab has the controls; results
-  save locally, under `image_engine/outputs` in ELI's data folder.
+  tells you the exact command if they're missing). **Settings → Identity** holds the image
+  defaults (style, palette, size, backend, model, quality); results save locally, under
+  `image_engine/outputs` in ELI's data folder.
 
 ### 🧩 Coding & building things
 - "implement a function that … and test it" (or "use the coding agent to …") → ELI plans it,

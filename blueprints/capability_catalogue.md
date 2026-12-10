@@ -116,7 +116,7 @@ behaviours**. Alias families are grouped below so the real surface is visible.
 | `AMBIENT_VISION` | Toggle periodic background screen glances (about every 5 minutes by default, not mid-reply); says so when the vision model is missing. |
 | `SCREEN_LOCATE` | OCR-locate a named UI element or word on screen ("the button that says X", "find the word compose"), and click it ("click compose"). |
 | `SCREEN_READ_ANALYZE` | Screenshot → `ANALYZE_IMAGE` with a prompt for the depth asked (quick / standard / deep; OCR fused for standard and deep). |
-| `GENERATE_IMAGE` | A picture asked for in chat ("generate an image of …", "draw me …", "paint a picture of …", "make a logo for …"), read by `portable_intent_contract.image_request_prompt`, the reading the desktop chat box uses too (its requests open the Image Studio instead): one image from `gui_bridge.request_from_settings` and `generate_images` with the saved image settings (size, backend, model, personalisation), saved under `image_engine/outputs`; it says why when none is made (diffusion weights not downloaded), and asks what the image should show when the request names nothing. |
+| `GENERATE_IMAGE` | A picture asked for in chat ("generate an image of …", "draw me …", "paint a picture of …", "make a logo for …"), read by `portable_intent_contract.image_request_prompt`, the reading the desktop chat box uses too: one image from `gui_bridge.request_from_settings` and `generate_images` with the saved image settings (size, backend, model, personalisation), saved under `image_engine/outputs`; it says why when none is made (diffusion weights not downloaded), and asks what the image should show when the request names nothing. |
 | `IMAGE_STATUS` | Evidence packet of recent runtime events and recently generated artifacts (images, scripts or documents, by the question), from `evidence_ledger.status_evidence`. |
 
 ## 8. Coding & code-repair
@@ -511,7 +511,7 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 ## `gui/` (PySide6 desktop) — 26.7k lines
 | Module | LOC | Role |
 |---|---|---|
-| `eli_pro_audio_gui_v2_0.py` | 12515 | Main window: 17 top-level tabs (Chat, Proactive, Habits, Self-Improve, Quick Actions, Screen, IDE, Images, Eli's World, Labs, Coding, Tasks, Experimental, Report Builder, Files, Audit, Settings) + adapters (CentralMemory/LocalModel/Ollama/Executor bridges, the `_GUIEngineAdapter`), chat, drag-drop, reasoning-mode auto-select, all toggles. |
+| `eli_pro_audio_gui_v2_0.py` | 12515 | Main window: 16 top-level tabs (Chat, Proactive, Habits, Self-Improve, Quick Actions, Screen, IDE, Eli's World, Labs, Coding, Tasks, Experimental, Report Builder, Files, Audit, Settings) + adapters (CentralMemory/LocalModel/Ollama/Executor bridges, the `_GUIEngineAdapter`), chat, drag-drop, reasoning-mode auto-select, all toggles. |
 | `labs_tab.py` | 5776 | Labs workspace: Notebook, Memory & Conversations, Jupyter, Calculator, Physics, File Chat, Workspaces, Sim / IDE, Orchestration, Test & Review and Training tabs; also the **Report Builder** (evidence-grounded docs) the main window shows as its own tab. |
 | `app.py` | 375 | Launcher: hardware-aware model selector with auto-tuned parameters (`main()`). |
 | `panels/startup.py` | 2204 | StartupModelSelectionDialog, FirstBootWizard, HardwareTuningDock. |
@@ -812,7 +812,7 @@ is unique under `eli/`; recount the others with `wc -l`.
 |---|---:|---|
 | `api.py` | 113 | eli.api — a small, curated callable surface over ELI's action executor. |
 | `image_engine/fetch_model.py` | 59 | Fetch a diffusers image model's weights into the local models dir. |
-| `image_engine/gui_bridge.py` | 453 | Bridge between the GUI image tab and the engine: `ImageGenerationRequest`, model and preset discovery, recent outputs. |
+| `image_engine/gui_bridge.py` | 453 | Bridge between ELI's requests and the engine: `ImageGenerationRequest`, `request_from_settings`, model and preset discovery, recent outputs. |
 | `image_engine/image_engine/__main__.py` | 3 | `python -m` entry for the image engine CLI. |
 | `image_engine/image_engine/cli.py` | 312 | Command-line interface for the image engine. |
 | `image_engine/image_engine/contracts.py` | 126 | `EngineConfig`, `JobRequest`, `ArtifactRecord`, `JobResult`. |
