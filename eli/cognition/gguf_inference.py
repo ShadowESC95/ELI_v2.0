@@ -838,6 +838,53 @@ def _install_llama_abort_callback(llm) -> None:
         _SWLOG.debug("llama abort callback install failed", exc_info=True)
 
 
+def _native_abort(llm, on: bool) -> None:
+    """The decode's abort callback on the loaded model's context, or off it. Only while `llm` is still the
+    loaded model, checked under _STREAM_STEPS: an unload closes it only after it is no longer _llm."""
+    if _LLAMA_ABORT_CB is None or Llama is None or not isinstance(llm, Llama):
+        return
+    try:
+        import ctypes
+        from llama_cpp import llama_cpp as _lc
+        with _STREAM_STEPS:
+            ctx = getattr(getattr(llm, "_ctx", None), "ctx", None)
+            if llm is not _llm or ctx is None:
+                return
+            _lc.llama_set_abort_callback(ctx, _LLAMA_ABORT_CB if on else _lc.ggml_abort_callback(),
+                                         ctypes.c_void_p(None))
+    except Exception:
+        _SWLOG.debug("llama abort callback not switched", exc_info=True)
+
+
+class _AbortWhileReading:
+    """The decode's abort callback is for reading the prompt, which no stopping check can interrupt.
+    llama.cpp calls it at every step it computes on the processor, and each call waits for Python's
+    interpreter lock: with a 35B model's experts in RAM that was 112 calls a reply token, and while another
+    of ELI's threads was busy 65 tokens took 41.5 s with it on and 6.4 s with it off (3.2 s with nothing
+    else running). Once the first token is out, the stopping checks run at every token and stop the call
+    as the callback would; the callback is off until the call gives the model back. First of a call's
+    stopping checks."""
+
+    def __init__(self, llm):
+        self.llm = llm
+        self.reading = True
+
+    def start(self) -> None:
+        """The call has the model; its prompt is read next."""
+        self.reading = True
+        _native_abort(self.llm, True)
+
+    def __call__(self, input_ids, logits) -> bool:
+        if self.reading:
+            self.reading = False
+            _native_abort(self.llm, False)
+        return False
+
+    def end(self) -> None:
+        """The call is about to give the model back: as it found it."""
+        _native_abort(self.llm, True)
+
+
 def _make_stopping_criteria(background: bool):
     """Cooperative abort installed on EVERY generation (see _should_abort_generation).
     Returns None only when llama_cpp is unavailable."""
@@ -1842,6 +1889,9 @@ def _safe_invoke_llm(llm, full_prompt: str, *, temperature, max_tokens, top_p, t
     # background work, when a foreground turn announces priority on the shared lock.
     extra = {}
     _sc = _make_stopping_criteria(bg)
+    _abort = _AbortWhileReading(llm) if _sc is not None else None
+    if _abort is not None:
+        _sc.insert(0, _abort)
     # A reply held to a grammar has its own shape, and is left alone.
     if _sc is not None and grammar is None and hasattr(llm, "detokenize"):
         _sc.append(_runaway_stop(llm))
@@ -1896,6 +1946,8 @@ def _safe_invoke_llm(llm, full_prompt: str, *, temperature, max_tokens, top_p, t
             raise RuntimeError("the model was unloaded before this call could run")
         if timing is not None:
             timing.taken()
+        if _abort is not None:
+            _abort.start()
         if _skip_resume[0]:
             return
         _how = _resume_from_saved_state(llm, full_prompt, create=not bg)
@@ -1946,6 +1998,8 @@ def _safe_invoke_llm(llm, full_prompt: str, *, temperature, max_tokens, top_p, t
                     finally:
                         if timing is not None:
                             timing.given_back()
+                        if _abort is not None:
+                            _abort.end()
                         _safe_release()
 
                 return _locked_stream()
@@ -1968,6 +2022,8 @@ def _safe_invoke_llm(llm, full_prompt: str, *, temperature, max_tokens, top_p, t
             finally:
                 if timing is not None:
                     timing.given_back()
+                if _abort is not None:
+                    _abort.end()
                 _safe_release()
         except Exception as e:
             last_exc = e

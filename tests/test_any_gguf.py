@@ -751,3 +751,56 @@ def test_background_calls_are_not_put_on_the_turn(monkeypatch):
         g.set_background_inference(False)
         rc.turn_facts_var.reset(token)
     assert "model_timing" not in facts
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_the_abort_callback_is_off_while_a_reply_is_written(monkeypatch, stream):
+    """llama.cpp calls the decode's abort callback at every step it computes on the processor, 112 per
+    reply token with a model's experts in RAM, and each call waits for Python's interpreter lock: while
+    another of ELI's threads was busy, 65 tokens took 41.5 s with it on and 6.4 s with it off. The callback
+    is on while the prompt is read, which nothing else can stop, and off from the first token, when the
+    stopping checks run at every token; the model is given back with it on. Stop still stops a reply."""
+    from eli.cognition import gguf_inference as g
+    switched, stopped = [], []
+    monkeypatch.setattr(g, "_native_abort", lambda llm, on: switched.append(on))
+    monkeypatch.setattr(g, "_fit_generation_budget", lambda llm, p, m: (p, m))
+    monkeypatch.setattr(g, "is_background_inference", lambda: False)
+    monkeypatch.setattr(g, "_effective_ctx_limit", lambda llm: 4096)
+    monkeypatch.setattr(g, "_estimate_prompt_tokens", lambda llm, p: 500)
+    monkeypatch.setattr(g, "_resume_from_saved_state", lambda llm, p, create: "")
+
+    class _Llm:
+        _ctx = types.SimpleNamespace(ctx=object())
+        n_batch = 256
+
+        def n_ctx(self):
+            return 4096
+
+        def detokenize(self, tokens):
+            return b""
+
+        def _tokens(self, check):
+            assert switched == [True], "on while the prompt is read"
+            for i in range(3):
+                if i == 2:
+                    g._USER_CANCEL.set()
+                try:
+                    stopped.append(check([], []))
+                finally:
+                    g._USER_CANCEL.clear()
+                assert switched == [True, False], "off once the first token is out"
+                yield {"choices": [{"text": "a"}]}
+
+        def __call__(self, prompt, *, stopping_criteria=None, stream=False, **kw):
+            pieces = self._tokens(stopping_criteria)
+            if stream:
+                return pieces
+            return {"choices": [{"text": "".join(p["choices"][0]["text"] for p in pieces)}],
+                    "usage": {"completion_tokens": 3}}
+
+    out = g._safe_invoke_llm(_Llm(), "p", temperature=0.7, max_tokens=64, top_p=0.9, top_k=40,
+                             repeat_penalty=1.1, stop=[], stream=stream, grammar=None)
+    if stream:
+        list(out)
+    assert switched == [True, False, True], "given back with it on"
+    assert stopped == [False, False, True], "Stop still stops the reply at the next token"
