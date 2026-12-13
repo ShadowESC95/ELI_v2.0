@@ -310,6 +310,14 @@ def retrieve_for_turn(
         contradictions = []
 
     elapsed = (time.perf_counter() - t0) * 1000
+    # On the turn's audit row: how long its memory took to search (eli/cognition/self_claims.describe_turn).
+    try:
+        from eli.kernel.request_context import turn_facts_var
+        _facts = turn_facts_var.get()
+        if _facts is not None:
+            _facts["retrieval_ms"] = float(_facts.get("retrieval_ms") or 0.0) + elapsed
+    except ImportError:
+        log.debug("retrieval time not noted on the turn", exc_info=True)
     result = TurnRetrievalResult(
         semantic_hits=raw_hits,
         conv_hits=conv_hits,

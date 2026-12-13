@@ -310,7 +310,14 @@ def test_a_setting_or_table_eli_does_not_have_is_not_served(turn):
              "I have scanned the raw action logs (`action_logs`) for 2026-10-02.\n"
              "Option A: Enable `verbose_media_logging` in your config.\n"
              "The ledger table is `runtime_events`.")
-    out = sc.drop_invented_self_claims(reply)
+    # the tables are read from the databases, which an earlier test may or may not have made
+    from eli.runtime import evidence_ledger
+    evidence_ledger._connect().close()
+    sc.known_identifiers.cache_clear()
+    try:
+        out = sc.drop_invented_self_claims(reply)
+    finally:
+        sc.known_identifiers.cache_clear()
     assert "verbose_media_logging" not in out and "action_logs" not in out
     assert "There is one entry" in out and "`runtime_events`" in out  # a real table stays
 
@@ -1046,3 +1053,46 @@ def test_what_one_turn_settled_is_judged_afresh_in_the_next():
         assert "I've enabled verbose logging" not in sc.drop_invented_self_claims(reply)
     finally:
         rc.turn_facts_var.reset(token)
+
+
+TIMED_CALL = {"prompt_tokens": 11650, "prompt_read": 11650, "prompt_s": 116.4, "generated": 412,
+              "generation_s": 58.2, "timed_by": "llama.cpp", "waited_s": 0.0}
+
+
+def test_the_turn_says_where_its_time_went_and_the_check_reads_it_back():
+    line = sc.describe_turn({"via": "chat.long_question_guard", "retrieval_ms": 248.0, "model_calls": 2,
+                             "prompt_chars": 44456, "model_seconds": 175.0,
+                             "model_timing": [{**TIMED_CALL, "prompt_tokens": 200, "prompt_read": 200, "prompt_s": 1.2,
+                                               "generated": 5, "generation_s": 0.4}, TIMED_CALL]})
+    assert "retrieval took 248 ms" in line
+    assert ("the longest model call: prompt of 11,650 tokens, 11,650 tokens read in 116.4 s (100.1 tokens/s), "
+            "412 tokens written in 58.2 s (7.1 tokens/s), timed by llama.cpp") in line
+    timing = sc._timings_in(line)
+    assert timing["retrieval"] == [0.248] and timing["prompt"] == [116.4] and timing["generation"] == [58.2]
+    assert timing["generation_rate"] == [7.1]
+    waited = sc.timing_words({**TIMED_CALL, "waited_s": 12.0})
+    assert "after it waited 12.0 s for the model, which other work held" in waited
+    assert sc._timings_in(waited)["wait"] == [12.0]
+
+
+# Asked why its replies took minutes, ELI was given nothing of the turns and guessed the prompt's size and
+# a reply held back to its end. A question about its own speed or load gets the turn record, which says
+# where each turn's time went.
+@pytest.mark.parametrize("text, about", [
+    ("2 minutes for a response with 41 layers on gpu? while gemma had 1 layer and was as quick?", True),
+    ("another 2 minute answer? you could have said that in less than a minute", True),
+    ("how could that response possibly take 2 minutes?", True),
+    ("and a ctx of 4096? They are NOT the parameters i set, explain", True),
+    ("why were none of the layers loaded, which would have given 20/30+ layers on gpu rather than 0?", True),
+    ("why are you so slow today?", True),
+    ("replies keep dragging on lately, is your latency getting worse?", True),
+    ("which model has the biggest context window", False),
+    ("how many layers does a seventy billion model have?", False),
+    ("what GPU should I buy for gaming?", False),
+    ("can you explain how transformers use layers", False),
+    ("play harbour bells by orlo", False),
+])
+def test_a_question_about_its_own_speed_or_load_is_about_eli(text, about):
+    assert sc.asks_about_own_runtime(text) is about
+    if about:
+        assert sc.asks_about_own_behaviour(text)

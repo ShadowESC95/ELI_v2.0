@@ -130,11 +130,37 @@ def subject_words(text: Any) -> List[str]:
     return [w for w in tokenize(str(text or "")) if w.strip("'") not in _REACTION_WORDS]
 
 
+# ELI's own speed and load. Asked "taking nearly a minute to respond … what's going on?", ELI was given
+# nothing of the turn and guessed the prompt's size and a reply held back to its end: how long each part
+# of the last turns took is in the turn record, and the answer is given from it.
+_ABOUT_ITS_SPEED = re.compile(
+    r"\b(?:you|your|that|this|the\s+last|each|every|another)\s+(?:\w+\s+){0,2}?(?:response|reply|answer|turn)s?\b"
+    r"[^.?!]{0,50}\b(?:took|take[sn]?|taking|slow\w*|so\s+long|too\s+long|minutes?|mins?|seconds?|secs?|forever)\b"
+    r"|\b(?:why|how)\s+(?:are|is|were|was)\s+you\s+(?:so\s+|this\s+|that\s+|still\s+)?(?:slow|fast|quick)\w*"
+    r"|\byour\s+(?:speed|latency|response\s+times?|tok(?:en)?s?\s*(?:/|per)\s*s\w*)\b"
+    r"|\b\d+\s*(?:s|secs?|seconds?|mins?|minutes?)\s+(?:for|per|on)\s+(?:a|an|the|each|one|that|this|every)?\s*"
+    r"(?:response|reply|answer)\b"
+    r"|\b(?:another|a|an|that|this)\s+\d+\s*(?:s|sec|second|min|minute)s?\s+(?:response|reply|answer)\b", re.I)
+# Said of the load in so many words: "41 layers on gpu", "a ctx of 4096", "why were none of the layers loaded".
+_OF_THE_LOAD = re.compile(
+    r"\b\d+\+?\s*(?:/\s*\d+\+?\s*)?(?:gpu\s+)?layers?\s+(?:on|to|in)\s+(?:the\s+)?(?:gpus?|cpu|vram|ram)\b"
+    r"|\b(?:ctx|n_ctx)\b|\bbatch\s+(?:size\s+)?of\s+\d+"
+    r"|\b(?:why|how)\b[^.?!]{0,60}\b(?:layers?|tensors?|experts?)\b[^.?!]{0,40}\b(?:loaded|offloaded|on\s+(?:the\s+)?gpu)",
+    re.I)
+
+
+def asks_about_own_runtime(text: Any) -> bool:
+    """A question about ELI's own speed or load: how long its reply took, how it is loaded. Its record
+    answers it, never the model's own guess."""
+    said = str(text or "")
+    return bool(_ABOUT_ITS_SPEED.search(said) or _OF_THE_LOAD.search(said))
+
+
 def asks_about_own_behaviour(text: Any) -> bool:
-    """A question about what ELI did, why, or what it logs, a complaint about it, or a bare reaction
-    to its last reply: the turns where it invents."""
+    """A question about what ELI did, why, or what it logs, a complaint about it, a bare reaction
+    to its last reply, or a question about its own speed or load: the turns where it invents."""
     return (bool(_OWN_BEHAVIOUR_RE.search(str(text or ""))) or complains_about_eli(text)
-            or reacts_to_last_reply(text))
+            or reacts_to_last_reply(text) or asks_about_own_runtime(text))
 
 
 # ── the turn record ──────────────────────────────────────────────────────────
@@ -153,6 +179,37 @@ _ROUTE_WORDS = {
 }
 
 
+def _per_second(tokens: Any, seconds: Any) -> str:
+    try:
+        return f"{float(tokens) / float(seconds):.1f}" if float(seconds) > 0 and float(tokens) > 0 else "-"
+    except (TypeError, ValueError):
+        return "-"
+
+
+def timing_words(t: Dict[str, Any]) -> str:
+    """One model call's timing (gguf_inference._CallTiming) as the record says it. _timings_in reads
+    these figures back."""
+    total, read = int(t.get("prompt_tokens") or 0), int(t.get("prompt_read") or 0)
+    written = int(t.get("generated") or 0)
+    by = str(t.get("timed_by") or "measured")
+    if t.get("total_s") is not None:
+        words = (f"prompt of {total:,} tokens and {written:,} tokens written in {float(t['total_s']):.1f} s in all "
+                 f"(reading and writing not told apart)")
+    else:
+        saved = f" ({total - read:,} of them already in the model's state)" if by == "llama.cpp" and 0 <= read < total else ""
+        ps, gs = float(t.get("prompt_s") or 0.0), float(t.get("generation_s") or 0.0)
+        words = (f"prompt of {total:,} tokens{saved}, {read:,} tokens read in {ps:.1f} s "
+                 f"({_per_second(read, ps)} tokens/s), {written:,} tokens written in {gs:.1f} s "
+                 f"({_per_second(written, gs)} tokens/s)")
+    if float(t.get("waited_s") or 0.0) > 0:
+        words += f", after it waited {float(t['waited_s']):.1f} s for the model, which other work held"
+    return f"{words}, timed by {by}"
+
+
+def _call_seconds(t: Dict[str, Any]) -> float:
+    return float(t.get("total_s") or 0.0) or float(t.get("prompt_s") or 0.0) + float(t.get("generation_s") or 0.0)
+
+
 def describe_turn(facts: Dict[str, Any]) -> str:
     """One line on what the pipeline did this turn, from the facts the turn noted about itself.
     Goes into the audit row; nothing here is model output."""
@@ -162,6 +219,14 @@ def describe_turn(facts: Dict[str, Any]) -> str:
         parts.append(f"routed by {via}" + (f" ({_ROUTE_WORDS[via]})" if via in _ROUTE_WORDS else ""))
     if facts.get("downgraded_from"):
         parts.append(f"first read as {facts['downgraded_from']}, answered as chat (too little evidence for it)")
+    # Where the time went comes before the longer parts: the row is cut at a fixed length when it is
+    # stored, and this is what a question about the turn's speed is answered from.
+    if facts.get("retrieval_ms") is not None:
+        parts.append(f"retrieval took {float(facts['retrieval_ms']):.0f} ms")
+    timed = [t for t in (facts.get("model_timing") or []) if isinstance(t, dict)]
+    if timed:
+        longest = max(timed, key=_call_seconds)
+        parts.append(("the longest model call: " if len(timed) > 1 else "the model call: ") + timing_words(longest))
     for step in facts.get("steps") or []:
         words = " ".join(str(step.get("words") or "").split())
         parts.append(f"carried out “{words[:90]}{'…' if len(words) > 90 else ''}” as {step.get('action') or '?'}"
@@ -178,6 +243,37 @@ def describe_turn(facts: Dict[str, Any]) -> str:
                      + (f", {secs:.0f} s of model time" if secs >= 1 else ""))
     return "; ".join(parts)
 
+
+
+# The record's timing, read back from the words timing_words and describe_turn write.
+_T_READ = re.compile(r"([\d,]+) tokens read in ([\d.]+) s \(([\d.]+|-) tokens/s\)")
+_T_WRITTEN = re.compile(r"([\d,]+) tokens written in ([\d.]+) s \(([\d.]+|-) tokens/s\)")
+_T_ALL = re.compile(r"tokens written in ([\d.]+) s in all")
+_T_RETRIEVAL = re.compile(r"retrieval took ([\d.]+) ms")
+_T_WAITED = re.compile(r"waited ([\d.]+) s for the model")
+_T_MODEL = re.compile(r"([\d,]+) s of model time")
+
+
+def _timings_in(record: str) -> Dict[str, List[float]]:
+    """Seconds by part of the turn (retrieval, prompt, generation, wait, call), and the rates (tokens/s)
+    the record gives, from the record's own words."""
+    text = str(record or "").lower()
+    out: Dict[str, List[float]] = {k: [] for k in ("retrieval", "prompt", "generation", "wait", "turn", "call",
+                                                    "prompt_rate", "generation_rate")}
+    for m in _T_READ.finditer(text):
+        out["prompt"].append(float(m.group(2)))
+        if m.group(3) != "-":
+            out["prompt_rate"].append(float(m.group(3)))
+    for m in _T_WRITTEN.finditer(text):
+        out["generation"].append(float(m.group(2)))
+        if m.group(3) != "-":
+            out["generation_rate"].append(float(m.group(3)))
+    out["turn"] += [float(m.group(1)) for m in _T_ALL.finditer(text)]
+    out["retrieval"] += [float(m.group(1)) / 1000.0 for m in _T_RETRIEVAL.finditer(text)]
+    out["wait"] += [float(m.group(1)) for m in _T_WAITED.finditer(text)]
+    out["call"] = [float(m.group(1).replace(",", "")) for m in _T_MODEL.finditer(text)]
+    out["turn"] += out["call"]
+    return out
 
 
 def _user_turns(mem: Any, since: float, user_id: str) -> List[Dict[str, Any]]:
