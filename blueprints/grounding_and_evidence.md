@@ -224,10 +224,14 @@ exist, and said "the audit trail is now active" for logging that was always on.
   the rule that routed it, a downgrade to chat, what retrieval found, whether it escalated to
   the web and why, every action that ran (for a message of several commands, the words of each
   step, the action it became and the rule that matched it), how often the model ran, on how many prompt
-  characters and for how many seconds. `describe_turn` writes that into the turn's signed audit row
-  (`orchestrator_audit_ledger`), so the row answers "why did you do that" later.
+  characters and for how many seconds, how long retrieval took, and for the longest model call how many
+  prompt tokens were read and in how long, how many were written and in how long, and any wait for the
+  model, as llama.cpp counted them (`gguf_inference._CallTiming`, `self_claims.timing_words`).
+  `describe_turn` writes that into the turn's signed audit row (`orchestrator_audit_ledger`), so the row
+  answers "why did you do that" and "why did that take so long" later.
 - **Asked about itself, ELI is handed the record.** For a question or complaint about its own
-  behaviour (`asks_about_own_behaviour`), the recent audit rows, each paired with what the user
+  behaviour (`asks_about_own_behaviour`), its speed or its load (`asks_about_own_runtime`: "your
+  latency", "that reply took two minutes", "41 layers on gpu"), the recent audit rows, each paired with what the user
   asked, go beside the recent exchange just before the message, where the overflow trim cannot
   cut them (in the middle of the system prompt they were cut). The same holds for an insult aimed
   at ELI, a correction ("I did not ask about X", "I asked why ..."), and a bare reaction with no

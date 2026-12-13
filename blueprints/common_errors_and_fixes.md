@@ -1433,3 +1433,46 @@ cards could take; the cache types set by hand changed after pressing OK.
 **Cause:** pressing OK planned a second hardware profile while the model already loaded still held the cards, and
 applied it: its layer count capped the loader's plan and it rewrote the cache types.
 **Fix (v2.5.48):** OK loads speech recognition and names the model; the load is planned once, by the loader.
+
+## "No thank you" opened an app called "thank you"
+
+**Symptom:** after "Do you want me to open the website instead?", "no thank you" opened an app named "thank you";
+"nah, never mind" and "no, I'm good" re-ran the last command on those words.
+**Cause:** a "no, X" right after a command is read as a correction naming a new target, and turning an offer down
+has the same shape.
+**Fix (v2.5.49):** a message made only of declining words ("no thanks", "not now", "I'm good", "maybe later") turns
+the offer down; "not that one, the blue one" still names the blue one.
+
+## "Yes" answered the first of two offers in one reply
+
+**Symptom:** a reply asking "Do you want me to open the website instead? … Do you want me to check the logs
+instead?" was answered "yes", and ELI opened the website.
+**Cause:** every offer in the reply was kept, and the first one was taken.
+**Fix (v2.5.49):** a "yes" answers the offer the reply asked last.
+
+## Replies were written slowly while ELI was busy with something else
+
+**Symptom (v2.5.48):** with a model's experts kept in RAM, a reply could come a word every half second or so
+while something else in ELI was working (the window, a background job, the profile being updated).
+**Cause:** llama.cpp calls ELI's stop check at every step it computes on the processor, 112 times a reply token for
+a 35B model with its experts in RAM, and each call waits for Python's interpreter lock. While another thread held
+it, 65 tokens took 41.5 s; with nothing else running they take 3.2 s.
+**Fix (v2.5.49):** that check is made while a prompt is read, which nothing else can interrupt; while the reply is
+written the stopping check at every token stops it instead. With another thread busy the 65 tokens take 6.2 s,
+and Stop still stops a reply at the next token.
+
+## Asked why its replies took minutes, ELI guessed
+
+**Symptom (v2.5.48):** replies with a 35B model keeping its experts in RAM took up to six minutes, with the first
+words near the end. Asked why, ELI said the prompt was about 48,000 tokens and the reply was held back until it
+was finished.
+**Cause:** the reply was streamed; nearly all the wait was the model reading a prompt of 10,000–13,000 tokens.
+The experts kept in RAM are read for every 512-token batch of a prompt, and on a machine short of RAM their pages
+are dropped and read back from the disk: 34 tokens/s with the pages on the disk against 150–200 with them in
+memory. The turn's record said only how often the model ran and for how long, and a question about the speed
+that did not ask what ELI did or why was not taken as one about ELI, so nothing of the record reached the reply.
+**Fix (v2.5.49):** each model call's record says how many prompt tokens were read and in how long, how many were
+written and in how long, and any wait for the model, as llama.cpp counted them; the log's `[GGUF][TIMING]` line
+says the same. A question about ELI's speed or load ("your latency", "that reply took two minutes", "41 layers on
+gpu") is answered from that record. With experts in RAM, keep enough RAM free for them: the load plan says how
+much of the model stays in RAM.
