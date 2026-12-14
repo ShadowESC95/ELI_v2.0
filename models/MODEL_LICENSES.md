@@ -133,7 +133,6 @@ See `packaging/VOICE_LICENSE_REVIEW.md` for maintainer voice classifications.
 | Path | License |
 |---|---|
 | `models/phi-3-mini-base/` | MIT — see `models/phi-3-mini-base/LICENSE` |
-| `models/image/ssd-1b/` (configs and tokenizers) | Apache-2.0 (SSD-1B card) |
 
 Weight files for Phi-3 are **not** committed; download separately under Microsoft terms.
 
@@ -143,7 +142,7 @@ Weight files for Phi-3 are **not** committed; download separately under Microsof
 
 | Model | Upstream | License |
 |---|---|---|
-| SSD-1B (fetched on demand) | [segmind/SSD-1B](https://huggingface.co/segmind/SSD-1B) | Apache-2.0 |
+| SSD-1B (fetched on demand, configs and tokenizers with the weights) | [segmind/SSD-1B](https://huggingface.co/segmind/SSD-1B) | Apache-2.0 |
 
 ---
 
