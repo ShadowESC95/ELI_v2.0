@@ -7,8 +7,8 @@ test suite against the real libraries, and attaches everything to the GitHub
 Release for that tag once all of it has passed.
 
 ```
-git tag v2.5.49
-git push origin v2.5.49
+git tag v2.5.50
+git push origin v2.5.50
 ```
 
 produces on the Release page:
