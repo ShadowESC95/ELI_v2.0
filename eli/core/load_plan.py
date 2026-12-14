@@ -189,6 +189,7 @@ class Request:
     # planned as the cards will be once the model loaded now is closed, as a switch closes it first
     # (the start-up window's plan while another model is loaded)
     as_if_unloaded: bool = False
+    batch_typed: bool = False            # the user set the batch (Settings, ELI_GGUF_N_BATCH): never raised
 
 
 @dataclass
@@ -217,6 +218,7 @@ class Plan:
     asked: Dict[str, int] = field(default_factory=dict)   # what the search started from
     cannot_fit: bool = False             # no placement fits the memory free now: the last note says why
     reads_from_disk: bool = False        # more of the model stays in RAM than is free: a note says so
+    n_ubatch: Optional[int] = None       # the batch as one micro-batch (_fewer_expert_copies); else llama-cpp-python's
 
     @property
     def layers_on_gpu(self) -> int:
@@ -233,6 +235,8 @@ class Plan:
             n_threads=int(self.n_threads), n_threads_batch=int(self.n_threads),
             use_mmap=bool(self.use_mmap), use_mlock=bool(self.use_mlock), verbose=False)
         kw.update(llama_cache_args(self.cache_type_k, self.cache_type_v))
+        if self.n_ubatch:
+            kw["n_ubatch"] = int(self.n_ubatch)
         if self.flash_attn:
             kw["flash_attn"] = True
         if self.cpu_only or (self.n_gpu_layers <= 0 and not self.devices):
@@ -602,7 +606,7 @@ def simulation_supported() -> bool:
 def simulate(model_path: str, *, n_ctx: int, n_batch: int, n_gpu_layers: int, split_mode: int,
              main_gpu: int, tensor_split: Optional[Sequence[float]], type_k: Optional[int],
              type_v: Optional[int], flash_attn: Optional[bool], experts_in_ram: Optional[int],
-             weights, gpu_names: Sequence[str]) -> Footprint:
+             weights, gpu_names: Sequence[str], n_ubatch: Optional[int] = None) -> Footprint:
     """A load of these settings, simulated by llama.cpp: nothing is allocated. flash_attn None lets
     llama.cpp decide, as a real load asking for it would be told."""
     from llama_cpp import llama_cpp as lc
@@ -628,7 +632,7 @@ def simulate(model_path: str, *, n_ctx: int, n_batch: int, n_gpu_layers: int, sp
     cp = lc.llama_context_default_params()
     cp.n_ctx = int(n_ctx)
     cp.n_batch = int(n_batch)
-    cp.n_ubatch = int(min(n_batch, cp.n_ubatch))          # llama.cpp's own micro-batch, as at load
+    cp.n_ubatch = int(n_ubatch) if n_ubatch else int(min(n_batch, cp.n_ubatch))   # as the load will have it
     cp.n_seq_max = 1
     cp.flash_attn_type = (lc.LLAMA_FLASH_ATTN_TYPE_AUTO if flash_attn is None
                           else lc.LLAMA_FLASH_ATTN_TYPE_ENABLED if flash_attn
@@ -769,6 +773,7 @@ class _Search:
         self.devs = devs
         self.weights = weights
         self.measure = measure
+        self.ubatch_is_batch = False             # each batch one micro-batch (_fewer_expert_copies)
         self.blocks = int(weights.blocks)
         self.units = self.blocks + 1
         self.names = [d.name for d in devs]
@@ -812,7 +817,8 @@ class _Search:
                         tensor_split=[float(c) for c in counts] if len(self.devs) > 1 else None,
                         type_k=_GGML_TYPE_ID[tk] if tk != "f16" else None,
                         type_v=_GGML_TYPE_ID[tv] if tv != "f16" else None,
-                        flash_attn=flash, experts_in_ram=experts, weights=self.weights, gpu_names=self.names)
+                        flash_attn=flash, experts_in_ram=experts, weights=self.weights, gpu_names=self.names,
+                        n_ubatch=batch if self.ubatch_is_batch else None)
 
     def costs(self, ctx: int, batch: int, kv: Tuple[str, str], experts: Optional[int]) -> Optional[_Costs]:
         """Every unit's cost at this context, batch and cache type. Caches and compute buffers don't
@@ -947,6 +953,68 @@ class _Search:
         return None
 
 
+def _llama_ubatch() -> int:
+    """llama.cpp's micro-batch when it is given none (llama_context_default_params): a batch above it is
+    still read in micro-batches of it, and its experts copied once for each."""
+    from llama_cpp import llama_cpp as lc
+    return int(lc.llama_context_default_params().n_ubatch)
+
+
+def _turn_seconds() -> Optional[Tuple[float, float]]:
+    """Seconds a reply's prompt took to read and its words to write on this machine, the medians of the
+    model calls ELI's turn record holds (orchestrator_audit_ledger, read by self_claims._timings_in);
+    None before any was recorded."""
+    try:
+        import statistics
+        from eli.runtime import orchestrator_audit_ledger as oal
+        from eli.cognition.self_claims import _timings_in
+        timing = _timings_in("\n".join(str(r.get("outcome") or "") for r in oal.recent_turns(40)))
+        read, wrote = timing.get("prompt") or [], timing.get("generation") or []
+        return (statistics.median(read), statistics.median(wrote)) if read and wrote else None
+    except Exception:
+        log.debug("[LOAD_PLAN] the turn record's timings could not be read", exc_info=True)
+        return None
+
+
+def _fewer_expert_copies(s: "_Search", chosen: dict, moe_mode: str, ceiling: int,
+                         seconds: Tuple[float, float]) -> dict:
+    """With experts kept in RAM, llama.cpp copies them to the cards once for every micro-batch of a prompt
+    (op offload): 12,000 tokens at batch 256 were 47 copies of 18 layers' experts, 58 s of a 68 s turn on
+    two 8 GB cards. A larger batch, as one micro-batch, makes fewer copies, but its working buffer can keep
+    more layers' experts in RAM, which the processor runs for every token of a reply. Each doubling of a
+    batch nobody set is weighed by the turn it makes on this machine: the prompt's measured seconds scaled
+    by the bytes copied per micro-batch and the number of micro-batches, the reply's by the experts left in
+    RAM; the batch with the shortest turn is kept (the reply's share is counted at its most), never one that
+    leaves more of the model in RAM than the RAM free."""
+    read, wrote = seconds
+
+    def in_ram(fit: dict) -> float:
+        n = s.blocks if moe_mode == "all" else int(fit.get("experts") or 0)
+        return float(sum(s.weights.expert_bytes[:n]))
+
+    base, micro = in_ram(chosen), float(min(int(chosen["batch"]), _llama_ubatch()))
+
+    def turn(fit: dict, b: int) -> float:
+        share = in_ram(fit) / base
+        return read * share * micro / float(b) + wrote * share
+
+    best, shortest = chosen, read + wrote
+    s.ubatch_is_batch = True
+    b = int(chosen["batch"]) * 2
+    while b <= int(chosen["ctx"]):
+        fit = (s.fits(chosen["ctx"], b, ceiling, chosen["kv"], s.blocks) if moe_mode == "all"
+               else s.fewest_experts(chosen["ctx"], b, chosen["kv"]))
+        # never more of the model left in RAM than the RAM free (or than the batch asked already left):
+        # what it cannot hold is read from the disk at every pass, and every reply is minutes
+        if fit is None or turn(fit, b) >= shortest or float(fit.get("host_weights") or 0.0) > max(
+                s.free_ram_mb, float(chosen.get("host_weights") or 0.0)):
+            break
+        best, shortest = fit, turn(fit, b)
+        b *= 2
+    s.ubatch_is_batch = best is not chosen
+    return best
+
+
 def plan(req: Request) -> Optional[Plan]:
     """What to load this request with on this machine now, or None when the model file cannot be read
     (the caller then hands the request to llama.cpp as it is)."""
@@ -1020,6 +1088,19 @@ def plan(req: Request) -> Optional[Plan]:
     if chosen is None:
         s.notes.append("no GPU placement fits the memory free now")
         return _cpu_plan(req, weights, kv0, threads, devs, notes=s.notes)
+    seconds = None
+    if chosen.get("experts") and not req.batch_typed and moe_mode in ("auto", "all"):
+        seconds = _turn_seconds()
+    if seconds is not None:
+        grown_from = int(chosen["batch"])
+        chosen = _fewer_expert_copies(s, chosen, moe_mode, ceiling, seconds)
+        if int(chosen["batch"]) > grown_from:
+            kept = s.blocks if moe_mode == "all" else int(chosen.get("experts") or 0)
+            s.notes.append(
+                f"batch {int(chosen['batch'])} rather than {grown_from}: the experts of {kept} layers stay in RAM "
+                f"and are copied to the cards once for each batch of a prompt ({sum(s.weights.expert_bytes[:kept]) / 2 ** 30:.1f} GB "
+                f"each), and replies here have taken {seconds[0]:.0f} s to read their prompt and {seconds[1]:.0f} s "
+                f"to write, so fewer copies make the shorter turn. A batch set in Settings is never raised")
     counts = chosen["counts"]
     in_use = [d for d in range(len(devs)) if counts[d] > 0]
     p = Plan(model_path=req.model_path, n_ctx=int(chosen["ctx"]), n_gpu_layers=int(chosen["layers"]),
@@ -1029,7 +1110,8 @@ def plan(req: Request) -> Optional[Plan]:
              tensor_split=[float(c) for c in counts] if len(devs) > 1 else None,
              experts_in_ram=chosen["experts"], blocks=s.blocks, devices=devs,
              use_mb={int(k): float(v) for k, v in chosen["use"].items()}, host_mb=float(chosen["host"]),
-             measured=s.measure, use_mmap=req.use_mmap, use_mlock=req.use_mlock, notes=s.notes)
+             measured=s.measure, use_mmap=req.use_mmap, use_mlock=req.use_mlock, notes=s.notes,
+             n_ubatch=int(chosen["batch"]) if s.ubatch_is_batch else None)
     p.asked = {"n_ctx": ctx, "n_gpu_layers": ceiling, "n_batch": batch}
     if s.fixed and p.experts_in_ram:
         # A manual split shares layers, and the experts kept in RAM are the first layers': on two cards at

@@ -934,6 +934,9 @@ def load_request(model_path, settings: Optional[Dict[str, Any]] = None, **overri
         main_gpu=_as_int(os.environ.get("ELI_GGUF_MAIN_GPU") or main_gpu, 0),
         cpu_only=_force_cpu or str(settings.get("compute_mode") or "").strip().lower() == "cpu"
         or str(os.environ.get("ELI_FORCE_GPU_LAYERS", "")).strip() == "0",
+        # set by the user (typed in Settings, or the operator's variable): the planner never raises it
+        batch_typed=bool(_env_int("ELI_GGUF_N_BATCH", None))
+        or str(settings.get("batch_size_source") or "").strip().lower() == "user",
     )
     for key, value in overrides.items():
         if value is not None and hasattr(req, key):

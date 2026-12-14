@@ -6393,7 +6393,10 @@ class EliMainWindow(QMainWindow):
         self.batch_size_input.setRange(1, 2_147_483_647)   # llama.cpp limits it to the context
         self.batch_size_input.setValue(512)
         self.batch_size_input.setSingleStep(64)
-        self.batch_size_input.setToolTip("Prompt processing batch size — larger is faster but uses more VRAM")
+        self.batch_size_input.setToolTip("Prompt processing batch size — larger is faster but uses more VRAM. "
+                                         "One you type is never raised, only cut when the GPUs cannot hold it; "
+                                         "otherwise the planner chooses it")
+        self.batch_size_input.valueChanged.connect(self._note_batch_typed)
         form.addRow(self._field_label("Batch size"), self.batch_size_input)
 
         # KV-cache quantization. q8_0 halves the cache and answers the same as fp16; q4_0 gives
@@ -8886,7 +8889,7 @@ class EliMainWindow(QMainWindow):
         self.n_ctx_input.setValue(optimal['n_ctx'])
         self._set_gpu_layers_box(optimal['n_gpu_layers'])
         self.n_threads_input.setValue(optimal['n_threads'])
-        self.batch_size_input.setValue(optimal['batch_size'])
+        self._set_batch_box(optimal['batch_size'])
         self.temperature_input.setValue(optimal['temperature'])
         if optimal.get('max_tokens'):
             self.max_tokens_input.setValue(optimal['max_tokens'])
@@ -8903,6 +8906,18 @@ class EliMainWindow(QMainWindow):
     # The box shows the saved count and the tuner's last figure as well as what the user types. Read
     # as the user's, the tuner's figure came back as a ceiling on the load plan: planned while the
     # previous model still held the cards, 21 of 42 layers loaded with 14 GB free, at every launch.
+
+    def _set_batch_box(self, value: int) -> None:
+        """Show a batch in the box that is not one the user typed (the tuner's, a recommendation's)."""
+        self._batch_by_code = True
+        try:
+            self.batch_size_input.setValue(int(value))
+        finally:
+            self._batch_by_code = False
+
+    def _note_batch_typed(self, _value: int = 0) -> None:
+        if not getattr(self, "_batch_by_code", False):
+            self._batch_typed = True
 
     def _set_gpu_layers_box(self, value: int) -> None:
         """Show a count in the GPU-layer box that is not one the user typed."""
@@ -9158,7 +9173,7 @@ class EliMainWindow(QMainWindow):
             try:
                 self.n_ctx_input.setValue(int(_user_pinned_ctx or 0))
                 self._set_gpu_layers_box(_canonical_layers)
-                self.batch_size_input.setValue(_canonical_batch)
+                self._set_batch_box(_canonical_batch)
             except Exception as _spin_err:
                 self._hardware_tuning_log(f"Warning: spinbox apply failed: {_spin_err}")
 
@@ -9320,7 +9335,11 @@ class EliMainWindow(QMainWindow):
             try:
                 _dlg_batch = int(dlg.target_batch_spin.value())
                 if _dlg_batch > 0:
-                    self.batch_size_input.setValue(_dlg_batch)
+                    # a batch changed in the dialog is the user's; the one it was opened with is not
+                    if _dlg_batch != int(getattr(dlg, "initial_batch", _dlg_batch)):
+                        self.batch_size_input.setValue(_dlg_batch)
+                    else:
+                        self._set_batch_box(_dlg_batch)
             except Exception:
                 log.debug("could not carry the dialog's target batch forward", exc_info=True)
 
@@ -10764,7 +10783,8 @@ class EliMainWindow(QMainWindow):
             self.temperature_input.setValue(float(s.get("temperature", 0.7)))
             _batch = s.get("batch_size") or s.get("n_batch")
             if _batch:
-                self.batch_size_input.setValue(int(_batch))
+                self._set_batch_box(int(_batch))     # the saved batch shown: typed only if it was saved as typed
+            self._batch_typed = str(s.get("batch_size_source") or "").strip().lower() == "user"
             # KV cache quantization combos
             try:
                 _k = self._shown_cache_type(s.get("cache_type_k", ""))
@@ -11055,6 +11075,10 @@ class EliMainWindow(QMainWindow):
             # the user's only when typed in the box; a figure the window put there is the tuner's
             _typed = self._typed_gpu_layers(self.resolve_selected_model_path())
             updates["n_gpu_layers_source"] = "user" if _typed is not None else "tuner"
+        if "batch_size" in updates:
+            # the user's only when typed in the box: a batch the window or the tuner put there is the
+            # planner's to choose (load_plan._fewer_expert_copies), as a GPU-layer count is
+            updates["batch_size_source"] = "user" if getattr(self, "_batch_typed", False) else "tuner"
         if {"n_ctx", "model_path"} & set(updates):
             updates["n_ctx_model"] = (Path(str(self.resolve_selected_model_path() or "")).name
                                       if now["n_ctx"] > 0 else "")

@@ -287,6 +287,15 @@ whose checks timed out (30 of 32 since September) and a one-card fit.
   is used as given. Measured on two RTX 2060 SUPER: 28-82 MB, where a fixed 700 MB was held back.
 - **Mixture-of-experts**: a model that does not fit keeps the experts of its first layers in RAM,
   as few as the GPUs need (`tensor_buft_overrides`).
+- **The batch for experts in RAM** (`_fewer_expert_copies`): with experts kept in RAM llama.cpp copies them
+  to the cards once for every micro-batch of a prompt (op offload), so a prompt makes as many copies as
+  it has micro-batches; a 10,000-token prompt took 45 s at micro-batch 512 and 22 s as one batch of 2048
+  on two 8 GB cards. A batch nobody typed (`Request.batch_typed`: typed in Settings, `batch_size_source`
+  "user", or the `ELI_GGUF_N_BATCH` variable) is doubled, as one micro-batch (`Plan.n_ubatch`), and each
+  is weighed by the turn it makes with the prompt and reply seconds this machine's turn record holds
+  (`_turn_seconds`): the prompt's share scaled by the bytes copied per micro-batch and their number, the
+  reply's by the experts left in RAM, which the processor runs for every token. Nothing recorded yet,
+  and the batch stays as asked; never a batch that leaves more of the model in RAM than the RAM free.
 - **Processor only**: the largest context up to the target whose weights, cache and buffers fit
   the RAM budget, from two simulations (at the target and at half of it: the cache grows with
   the context) and up to three more to confirm. A machine with no GPU loads with the same

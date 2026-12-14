@@ -352,11 +352,14 @@ def _settings_window(model):
         _note_gpu_layers_typed = W._note_gpu_layers_typed
         _typed_gpu_layers = W._typed_gpu_layers
         _users_gpu_layers = W._users_gpu_layers
+        _set_batch_box = W._set_batch_box
+        _note_batch_typed = W._note_batch_typed
 
         def resolve_selected_model_path(self):
             return model[0]
     w = _Window()
     w.n_gpu_layers_input = _Box(w._note_gpu_layers_typed)
+    w.batch_size_input = _Box(w._note_batch_typed)
     return w
 
 
@@ -388,3 +391,26 @@ def test_the_load_and_the_tuner_read_the_box_only_as_typed():
     assert "_user_pinned_layers = int(self.n_gpu_layers_input.value())" not in tune
     assert text.count("self.n_gpu_layers_input.setValue(") == 1, \
         "a count set without _set_gpu_layers_box reads as typed"
+
+
+# ── the batch: likewise only a typed one is the user's ──────────────────────
+# The tuner kept whatever batch the box held as "the user's choice", and nothing told a typed batch
+# from the window's: the planner could not choose a larger one for a model whose experts stay in RAM,
+# which llama.cpp copies to the cards once per batch of a prompt.
+
+def test_a_batch_is_the_users_only_when_typed():
+    w = _settings_window(["/m/a.gguf"])
+    w._set_batch_box(256)                          # the saved batch, or the tuner's
+    assert not getattr(w, "_batch_typed", False)
+    w.batch_size_input.setValue(1024)              # the user
+    assert w._batch_typed
+
+
+def test_the_load_keeps_a_batch_only_as_set_when_it_was_typed(monkeypatch):
+    from eli.cognition.gguf_inference import load_request
+    monkeypatch.delenv("ELI_GGUF_N_BATCH", raising=False)
+    assert load_request("/m/a.gguf", {"batch_size": 256}).batch_typed is False
+    assert load_request("/m/a.gguf", {"batch_size": 256, "batch_size_source": "tuner"}).batch_typed is False
+    assert load_request("/m/a.gguf", {"batch_size": 256, "batch_size_source": "user"}).batch_typed is True
+    monkeypatch.setenv("ELI_GGUF_N_BATCH", "128")
+    assert load_request("/m/a.gguf", {"batch_size": 256}).batch_typed is True, "the operator's variable"

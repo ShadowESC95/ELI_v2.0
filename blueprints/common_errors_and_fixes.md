@@ -1476,3 +1476,14 @@ written and in how long, and any wait for the model, as llama.cpp counted them; 
 says the same. A question about ELI's speed or load ("your latency", "that reply took two minutes", "41 layers on
 gpu") is answered from that record. With experts in RAM, keep enough RAM free for them: the load plan says how
 much of the model stays in RAM.
+
+## Long prompts took most of a minute to read with a model's experts in RAM
+
+**Symptom (v2.5.49):** with a 35B model keeping the experts of 27 layers in RAM, a reply with a 10,000-token prompt
+waited about 45 s before its first word, though its pages were all in memory.
+**Cause:** llama.cpp copies the experts kept in RAM to the graphics cards once for every micro-batch of a prompt,
+and ELI handed it only the batch, so the micro-batch was llama.cpp's own 512: twenty copies for that prompt.
+**Fix (v2.5.50):** a batch nobody typed is doubled, as one micro-batch, while the turn it makes is shorter by this
+machine's recorded prompt and reply times, and never to a batch that leaves more of the model in RAM than is free;
+the load plan says when it does. Measured: the same prompt read in 22 s as one batch of 2048, with replies written
+15–20% slower because more experts stay in RAM. A batch typed in Settings is never raised.

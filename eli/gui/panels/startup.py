@@ -733,6 +733,7 @@ class StartupModelSelectionDialog(QDialog):
                 # asserting a number for a machine we could not inspect.
                 _initial_batch = self.target_batch_spin.minimum()
         self.target_batch_spin.setValue(_initial_batch)
+        self.initial_batch = int(self.target_batch_spin.value())   # what it opened with: not the user's choice
         form.addRow("Target batch", self.target_batch_spin)
 
         self.compute_mode_combo = QComboBox()
@@ -1242,6 +1243,8 @@ class StartupModelSelectionDialog(QDialog):
             # a switch closes the model loaded now before it plans the next: planned as the cards will be
             "as_if_unloaded": True,
         }
+        if int(self.target_batch_spin.value()) != int(getattr(self, "initial_batch", 0) or 0):
+            overrides["batch_typed"] = True           # changed here: the user's batch, never raised
         self._plan_generation += 1
         self.plan_preview_label.setText("Working out how the model will load…")
         _run_worker(_PlanPreviewThread(self._plan_generation, model_path, overrides), self._on_plan_preview)

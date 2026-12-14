@@ -986,7 +986,10 @@ never changes it. Models without a thinking step answer the same either way.
   **Auto-Speak** button (🔇/🔊) under the chat box.
 - **Hardware / startup** — ELI auto-tunes; advanced users can nudge, in the startup model picker,
   how much graphics memory to keep free, the context window, the RAM budget and the fit profile
-  (Settings → Runtime has context size, GPU layers and batch too). Leave alone unless you know why.
+  (Settings → Runtime has context size, GPU layers and batch too). Leave alone unless you know why:
+  a batch you type there is never made larger (only smaller when the graphics memory cannot hold it),
+  and a GPU-layer count you type is the most ELI loads for that model; what ELI put in those boxes
+  itself it may change as it plans each load.
 - **Network** — there is no settings page for it: ELI is offline by default, and the **🌐 Net**
   button under the chat box is the one switch. (Settings → Application has the filter for adult
   content in web results.)
