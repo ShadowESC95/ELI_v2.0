@@ -1,4 +1,4 @@
-import sys, os, pytest
+import gc, sys, os, threading, pytest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -150,6 +150,48 @@ def _tests_never_launch_apps(monkeypatch, request):
     monkeypatch.setattr("eli.execution.effectors.system_helpers.open_app_with_timeout",
                         lambda argv, timeout=30: {"ok": False, "error": "tests never launch apps", "argv": argv})
     monkeypatch.setattr("eli.system.portable_app_control._popen", lambda args: False)
+
+
+# Python's cycle collector runs on whichever thread is allocating when it falls due. A QTextDocument a
+# test laid out on the main thread, kept in a reference cycle by its frame, was freed by a later test's
+# worker thread; Qt stops a timer from another thread without a word, so its layout timer stayed on the
+# main thread's event loop and the next processEvents fired it at freed memory (the run died at 90%).
+# What a collection on another thread finds is kept, and freed on the main thread when the test ends.
+_FOUND_OFF_MAIN: list = []           # (generation, objects) of each collection on another thread
+_BEFORE_COLLECTING = {"garbage": 0, "debug": 0}
+
+
+def _kept_for_the_main_thread(phase, info):
+    if threading.current_thread() is threading.main_thread():
+        return
+    if phase == "start":
+        _BEFORE_COLLECTING.update(garbage=len(gc.garbage), debug=gc.get_debug())
+        gc.set_debug(_BEFORE_COLLECTING["debug"] | gc.DEBUG_SAVEALL)
+        return
+    gc.set_debug(_BEFORE_COLLECTING["debug"])
+    found = gc.garbage[_BEFORE_COLLECTING["garbage"]:]
+    del gc.garbage[_BEFORE_COLLECTING["garbage"]:]
+    if found:
+        _FOUND_OFF_MAIN.append((info["generation"], found))
+
+
+gc.callbacks.append(_kept_for_the_main_thread)
+
+
+def free_on_the_main_thread() -> None:
+    batches = []
+    while _FOUND_OFF_MAIN:
+        batches.append(_FOUND_OFF_MAIN.pop())
+    if batches:
+        oldest = min(2, 1 + max(generation for generation, _ in batches))   # what is kept moves up one
+        del batches
+        gc.collect(oldest)
+
+
+@pytest.fixture(autouse=True)
+def _what_another_thread_collected_is_freed_on_the_main_thread():
+    yield
+    free_on_the_main_thread()
 
 
 @pytest.fixture
