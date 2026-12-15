@@ -363,8 +363,12 @@ desktop, each counted only when it wrote the picture: Windows, Pillow (every mon
 area, Windows' own snip overlay; macOS, `screencapture` then Pillow, saying so when screen
 recording is not allowed; Wayland, the desktop's screenshot portal, then `grim` (+`slurp` for an
 area), `spectacle`, `gnome-screenshot`; X11, Pillow, then `scrot`, `maim`, ImageMagick's
-`import`, `spectacle`, `gnome-screenshot`, then the portal. A screenshot the user asked for goes
-to their Pictures folder, one ELI takes to read the screen to its own data folder.
+`import`, `spectacle`, `gnome-screenshot`, then the portal. The portal is asked and its answer
+heard on one D-Bus connection in ELI's own process (dbus-fast); without that library the request goes
+through `gdbus call`, and the picture is the portal-named one in Pictures that is new or changed since
+the request (by inode, size and date: a file system dates a file by its own clock), moved from there.
+A screenshot the user asked for goes to their Pictures folder, one ELI takes to read the screen to
+its own data folder.
 `screen_locator.py` finds UI targets for click/automation.
 
 ## File analysers

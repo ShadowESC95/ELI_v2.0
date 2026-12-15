@@ -1487,3 +1487,29 @@ and ELI handed it only the batch, so the micro-batch was llama.cpp's own 512: tw
 machine's recorded prompt and reply times, and never to a batch that leaves more of the model in RAM than is free;
 the load plan says when it does. Measured: the same prompt read in 22 s as one batch of 2048, with replies written
 15–20% slower because more experts stay in RAM. A batch typed in Settings is never raised.
+
+## Screenshots through the desktop's portal waited 90 s and failed
+
+**Symptom (v2.5.50):** on GNOME, and wherever the desktop's screenshot portal takes the picture (first on Wayland,
+on X11 when no capture program is installed), a screenshot or screen read waited 90 s and said no screenshot was
+taken, while the picture was in Pictures as Screenshot.png.
+**Cause:** the request went out through one `gdbus call` process and the answer was listened for by a separate
+`gdbus monitor`. The portal sends its answer to the connection that asked, which a monitor on another connection
+never receives.
+**Fix (v2.5.51):** the portal is asked and heard on one D-Bus connection in ELI's own process (dbus-fast). Where
+that library is missing, the request goes through `gdbus call` and the picture is the portal-named one that is new
+or has changed in Pictures since the request, told by inode, size and date rather than by date alone: a file
+system dates a new file by its own clock, so one saved just after the request can be dated before it. A picture
+the portal saves without answering is collected the same way, and moved out of Pictures to where it belongs.
+
+## A full test run could die in its last tenth
+
+**Symptom:** in ELI v3, about one full run of the tests in several stopped with a segmentation fault when a test
+pumped Qt's events. v2's tests lay out the same documents the same way.
+**Cause:** Python's cycle collector runs on whichever thread is allocating when it falls due. A QTextDocument a
+test had laid out on the main thread was kept in a reference cycle by its frame, and a later test's worker thread
+collected it. Qt stops a timer from another thread without a word, so the document's layout timer stayed on the
+main thread's event loop, and the next processEvents fired it at freed memory.
+**Fix (v2.5.51):** what a collection on another thread finds is kept and freed on the main thread when the test
+ends (tests/conftest.py). ELI's window is not affected: its chat and task text belong to their widgets, and a PDF
+is written on the turn's or the background job's thread, where Qt starts no timer on the window's thread.
