@@ -107,6 +107,7 @@ segno>=1.5        # pure-python QR codes (web app's "Connect a phone" tab) — n
 paho-mqtt>=1.6,<3   # ELI-native MQTT device server (no Home Assistant)
 zeroconf>=0.70   # mDNS device/broker discovery on the LAN
 bleak>=0.21      # Bluetooth (BLE) device discovery (degrades cleanly if no BT radio)
+dbus-fast>=2.0; sys_platform == "linux"   # the desktop's screenshot portal over D-Bus
 # Device drivers for what does not speak MQTT (eli/runtime/device_drivers.py); a packaged app has no
 # pip for the dashboard's one-click install, so they come with ELI.
 pychromecast>=13.0       # Chromecast
