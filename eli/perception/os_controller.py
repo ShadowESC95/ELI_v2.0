@@ -7,8 +7,13 @@ and macOS now get platform-aware screenshot, volume, keyboard, and clipboard
 fallbacks instead of falling through to Linux-only binaries.
 """
 
+import itertools
 import os
 import re
+import stat
+import threading
+import time
+import urllib.parse
 from datetime import datetime
 import subprocess
 import shutil
@@ -87,67 +92,232 @@ def _capture_with_imagegrab(path: str) -> Dict[str, Any] | None:
     return _saved(path) if _written(path) else None
 
 
-def _capture_with_portal(path: str, *, interactive: bool = False, timeout: float = 90.0) -> bool:
-    """The desktop's own screenshot service on Linux (xdg-desktop-portal: GNOME, KDE, wlroots
-    compositors through xdg-desktop-portal-wlr, Hyprland, and X11 desktops that run it), asked
-    through gdbus. The first time, the desktop asks the user whether ELI may take screenshots; the
-    wait is for that answer and is bounded. True when the picture was written to `path`."""
-    import selectors
-    import time
-    import urllib.parse
-    gdbus = shutil.which("gdbus")
-    if not gdbus or not LINUX:
-        return False
-    token = f"eli_{os.getpid()}_{int(time.time() * 1000)}"
-    dest = "org.freedesktop.portal.Desktop"
-    try:
-        monitor = subprocess.Popen([gdbus, "monitor", "--session", "--dest", dest],
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    except OSError:
-        return False
-    picker = selectors.DefaultSelector()
-    picker.register(monitor.stdout, selectors.EVENT_READ)
+# ── The desktop portal (xdg-desktop-portal): asked and answered on one D-Bus connection ──
+PORTAL_BUS = "org.freedesktop.portal.Desktop"
+PORTAL_PATH = "/org/freedesktop/portal/desktop"
+_PORTAL_REQUEST = "org.freedesktop.portal.Request"
+_PORTAL_TOKENS = itertools.count(1)
 
-    def _line(deadline: float) -> Optional[str]:
-        left = deadline - time.monotonic()
-        if left <= 0 or not picker.select(left):
-            return None
-        return monitor.stdout.readline()
+PORTAL_WAIT_S = 90.0
+"""How long a screenshot through the portal waits: the first time, the desktop asks the user whether
+ELI may take screenshots, and the wait is for that answer."""
+
+PORTAL_POLL_S = 0.25
+"""How often the Pictures folder is looked at for a picture the portal saved, when there is no D-Bus
+library to hear its answer: below what a person notices."""
+
+PORTAL_PICTURE_NAME = re.compile(r"^Screenshot(?:-\d+)?\.png$")
+"""How the desktop's portal names the picture it saves in the Pictures folder (GNOME's portal:
+Screenshot.png, Screenshot-1.png, ...). ELI's own captures and the desktop's own screenshot tool use
+other names, so a picture the user took is never mistaken for the portal's."""
+
+
+async def _session_bus():
+    """A connection to the session bus (dbus-fast). Tests put a stand-in here."""
+    from dbus_fast import BusType
+    from dbus_fast.aio import MessageBus
+    return await MessageBus(bus_type=BusType.SESSION).connect()
+
+
+def _request_path(unique_name: str, token: str) -> str:
+    """Where the portal answers a request: its Request object for this connection and token."""
+    return f"{PORTAL_PATH}/request/{unique_name.lstrip(':').replace('.', '_')}/{token}"
+
+
+def _portal_request(interface: str, method: str, signature: str, body: list, options: Dict[str, Any],
+                    *, timeout: float) -> Dict[str, Any]:
+    """Ask the desktop portal for something and wait for its answer, on ONE D-Bus connection in this
+    process: the portal answers the connection that asked, so the match for its Response is set up on
+    that connection before the call goes out. A `gdbus monitor` beside a `gdbus call` never heard it,
+    and every capture through the portal waited its full time and failed.
+
+    `options` maps option names to dbus_fast Variants; handle_token is added here. Returns
+    {"status": "answered" | "timeout" | "refused" | "unavailable", "code": the portal's response
+    (0 done, 1 cancelled by the user, 2 ended another way), "results": {name: value}, "detail": str}."""
+    import asyncio
+
+    def _done(status: str, detail: str = "", **extra) -> Dict[str, Any]:
+        return {"status": status, "detail": detail, **extra}
 
     try:
-        if _line(time.monotonic() + 5.0) is None:          # listening before the request goes out
-            return False
-        options = f"{{'handle_token': <'{token}'>, 'interactive': <{'true' if interactive else 'false'}>}}"
-        call = subprocess.run([gdbus, "call", "--session", "--dest", dest, "--object-path", "/org/freedesktop/portal/desktop",
-                               "--method", "org.freedesktop.portal.Screenshot.Screenshot", "", options],
-                              capture_output=True, text=True, timeout=15)
-        if call.returncode != 0:
-            log.debug("screenshot portal refused the request: %s", (call.stderr or "").strip()[:200])
-            return False
-        deadline = time.monotonic() + timeout
-        while True:
-            line = _line(deadline)
-            if line is None:
-                return False
-            if token not in line or "Request.Response" not in line:
-                continue
-            answer = re.search(r"\(uint32 (\d+),", line)
-            uri = re.search(r"'uri': <'([^']+)'>", line)
-            if not answer or answer.group(1) != "0" or not uri:
-                return False                                  # declined or cancelled
-            source = urllib.parse.unquote(urllib.parse.urlparse(uri.group(1)).path)
-            if os.path.abspath(source) != os.path.abspath(path):
-                shutil.move(source, path)
-            return _written(path)
-    except (OSError, subprocess.TimeoutExpired, shutil.Error):
-        log.debug("screenshot portal failed", exc_info=True)
-        return False
-    finally:
-        monitor.terminate()
+        from dbus_fast import Message, MessageType, Variant
+    except ImportError as exc:
+        return _done("unavailable", f"no D-Bus library in this Python ({exc})")
+    token = f"eli_{os.getpid()}_{next(_PORTAL_TOKENS)}"
+    stage = {"now": "connecting to the session bus"}
+
+    async def _ask() -> Dict[str, Any]:
+        bus = await _session_bus()
         try:
-            monitor.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            monitor.kill()
+            answer = asyncio.get_running_loop().create_future()
+            handle = _request_path(bus.unique_name, token)
+            watched = {handle}
+
+            def _on_message(msg):
+                if (msg.message_type == MessageType.SIGNAL and msg.interface == _PORTAL_REQUEST
+                        and msg.member == "Response" and msg.path in watched and not answer.done()):
+                    answer.set_result(list(msg.body))
+                return None
+
+            async def _match(path: str) -> None:
+                rule = f"type='signal',interface='{_PORTAL_REQUEST}',member='Response',path='{path}'"
+                await bus.call(Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
+                                       interface="org.freedesktop.DBus", member="AddMatch",
+                                       signature="s", body=[rule]))
+
+            bus.add_message_handler(_on_message)
+            stage["now"] = "asking the portal"
+            await _match(handle)
+            asked = dict(options or {})
+            asked["handle_token"] = Variant("s", token)
+            reply = await bus.call(Message(destination=PORTAL_BUS, path=PORTAL_PATH, interface=interface,
+                                           member=method, signature=signature, body=list(body) + [asked]))
+            if reply.message_type == MessageType.ERROR:
+                why = f"{reply.error_name}: {reply.body[0] if reply.body else ''}".strip(": ")
+                return _done("refused", why)
+            returned = str(reply.body[0]) if reply.body else handle
+            if returned not in watched:            # portals before 0.9 name the request themselves
+                watched.add(returned)
+                await _match(returned)
+            stage["now"] = "waiting for the portal's answer"
+            code, results = await answer
+            values = {k: getattr(v, "value", v) for k, v in dict(results or {}).items()}
+            return _done("answered", code=int(code), results=values)
+        finally:
+            bus.disconnect()
+
+    async def _bounded() -> Dict[str, Any]:
+        try:
+            return await asyncio.wait_for(_ask(), timeout=max(0.0, timeout))
+        except asyncio.TimeoutError:
+            return _done("timeout", f"no answer within {timeout:.0f} s while {stage['now']}")
+        except (OSError, EOFError) as exc:
+            return _done("unavailable", f"no session bus ({type(exc).__name__}: {exc})")
+        except Exception as exc:              # dbus-fast's own errors (auth, a closed bus)
+            return _done("unavailable", f"the session bus failed ({type(exc).__name__}: {exc})")
+
+    # Its own event loop on its own thread: the caller may be inside one already (the API's).
+    box: Dict[str, Any] = {}
+
+    def _run() -> None:
+        box["out"] = asyncio.run(_bounded())
+
+    worker = threading.Thread(target=_run, name="eli-portal-request", daemon=True)
+    worker.start()
+    worker.join()
+    return box.get("out") or _done("unavailable", "the portal request did not run")
+
+
+def _take_portal_file(source: str, path: str) -> bool:
+    """Move the picture the portal saved to `path`; True when it is there."""
+    try:
+        if os.path.abspath(source) != os.path.abspath(path):
+            shutil.move(source, path)
+    except (OSError, shutil.Error):
+        log.debug("could not move the portal's picture %s", source, exc_info=True)
+        return False
+    return _written(path)
+
+
+def _portal_folders() -> list:
+    """Where the portal saves a screenshot: the top of the (localised) Pictures folder."""
+    found: list = []
+    try:
+        named = platform.user_dirs().get("pictures")
+    except Exception:
+        named = None
+    for folder in (named, platform.user_pictures_dir()):
+        folder = os.path.expanduser(str(folder or ""))
+        if folder and folder not in found and os.path.isdir(folder):
+            found.append(folder)
+    return found
+
+
+def _portal_pictures() -> Dict[str, tuple]:
+    """The pictures in the Pictures folder named as the portal names its own, each with what tells that
+    copy from another: inode, size and the time the folder's file system gave it."""
+    found: Dict[str, tuple] = {}
+    for folder in _portal_folders():
+        try:
+            with os.scandir(folder) as entries:
+                named = [entry for entry in entries if PORTAL_PICTURE_NAME.match(entry.name)]
+        except OSError:
+            continue
+        for entry in named:
+            try:
+                info = entry.stat()
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                found[entry.path] = (info.st_ino, info.st_size, info.st_mtime_ns)
+    return found
+
+
+def _portal_picture_since(before: Dict[str, tuple]) -> Optional[str]:
+    """The picture the portal saved since `before` (_portal_pictures() just before the request): one that
+    was not there then or has changed, the newest if there are several. Told by what the folder holds,
+    not by date: a file system dates a new file by its own clock (FAT to two seconds, a network share by
+    the server's, Linux to its last clock tick), so a picture saved just after the request could be
+    dated before it."""
+    fresh = [(sig[2], path) for path, sig in _portal_pictures().items() if before.get(path) != sig]
+    return max(fresh)[1] if fresh else None
+
+
+def _capture_with_portal(path: str, *, interactive: bool = False, timeout: Optional[float] = None) -> bool:
+    """The desktop's own screenshot service on Linux (xdg-desktop-portal: GNOME, KDE, wlroots
+    compositors through xdg-desktop-portal-wlr, Hyprland, and X11 desktops that run it). The first
+    time, the desktop asks the user whether ELI may take screenshots; the wait is for that answer and
+    is bounded. The picture it saves is moved to `path`; True when it is there."""
+    if not LINUX:
+        return False
+    timeout = PORTAL_WAIT_S if timeout is None else timeout
+    before = _portal_pictures()
+    try:
+        from dbus_fast import Variant
+    except ImportError:
+        return _capture_with_portal_gdbus(path, interactive=interactive, timeout=timeout, before=before)
+    out = _portal_request("org.freedesktop.portal.Screenshot", "Screenshot", "sa{sv}", [""],
+                          {"interactive": Variant("b", bool(interactive))}, timeout=timeout)
+    if out["status"] == "answered":
+        if out.get("code") != 0:
+            return False                                       # declined or cancelled
+        uri = str((out.get("results") or {}).get("uri") or "")
+        source = urllib.parse.unquote(urllib.parse.urlparse(uri).path) if uri else ""
+        return bool(source) and _take_portal_file(source, path)
+    late = _portal_picture_since(before)
+    if late and _take_portal_file(late, path):                 # it saved the picture after all
+        return True
+    log.debug("screenshot portal: %s %s", out["status"], out.get("detail") or "")
+    return False
+
+
+def _capture_with_portal_gdbus(path: str, *, interactive: bool, timeout: float, before: Dict[str, tuple]) -> bool:
+    """Without a D-Bus library: ask through `gdbus call`. Its answer goes to the gdbus process, which
+    has left by then, so the picture is taken from where the portal saves it: the one it saved in the
+    Pictures folder after the request."""
+    gdbus = shutil.which("gdbus")
+    if not gdbus:
+        return False
+    started = time.monotonic()
+    token = f"eli_{os.getpid()}_{next(_PORTAL_TOKENS)}"
+    options = f"{{'handle_token': <'{token}'>, 'interactive': <{'true' if interactive else 'false'}>}}"
+    try:
+        call = subprocess.run([gdbus, "call", "--session", "--dest", PORTAL_BUS, "--object-path", PORTAL_PATH,
+                               "--method", "org.freedesktop.portal.Screenshot.Screenshot", "", options],
+                              capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        log.debug("screenshot portal: gdbus did not finish", exc_info=True)
+        return False
+    if call.returncode != 0:
+        log.debug("screenshot portal refused the request: %s", (call.stderr or "").strip()[:200])
+        return False
+    deadline = started + timeout
+    while time.monotonic() < deadline:
+        late = _portal_picture_since(before)
+        if late and _take_portal_file(late, path):
+            return True
+        time.sleep(PORTAL_POLL_S)
+    return False
 
 
 def _macos_screen_recording_allowed() -> Optional[bool]:
