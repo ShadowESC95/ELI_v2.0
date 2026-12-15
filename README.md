@@ -469,7 +469,7 @@ SECURITY.md, not in a public issue.
 
 ## Tested on & known limitations
 
-*Last updated 2026-12-14 (v2.5.50).*
+*Last updated 2026-12-15 (v2.5.51).*
 
 I'd rather tell you exactly what I've run than pretend it's flawless everywhere.
 
