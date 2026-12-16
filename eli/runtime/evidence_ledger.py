@@ -194,6 +194,8 @@ DECIDED_OUTCOMES = ("ok", "failed")
 def execution_outcome(result: Any) -> str:
     if not isinstance(result, dict) or "ok" not in result:
         return "unknown"
+    if result.get("ran"):
+        return "ok"              # a shell command that ran: its exit status is its own answer (grep's 1 is "no match")
     if not result.get("ok") or result.get("played") is False:
         return "failed"
     if result.get("background"):

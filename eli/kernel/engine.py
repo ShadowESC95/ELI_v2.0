@@ -11373,7 +11373,8 @@ Answer:"""
                   + "Reply to them in your own voice, as you would to someone you know, using only what is true "
                     "above, in words of your own: it is written as a fact, not as a line to read out. Add no "
                     "other facts and promise nothing that has not happened.")
-        reply = str(self._get_chat_response(prompt, "", reasoning_mode=reasoning_mode) or "").strip()
+        with _ggi.force_no_think():             # a wording of known facts needs no working out
+            reply = str(self._get_chat_response(prompt, "", reasoning_mode=reasoning_mode) or "").strip()
         return reply if reply and holds_up(reply, what_to_say) else ""
 
     def _what_actually_happened(self) -> str:

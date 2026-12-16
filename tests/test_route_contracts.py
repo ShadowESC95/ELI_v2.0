@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 
 def test_hybrid_memory_question_classifies_as_personal_deep_explain():
     from eli.execution.route_contracts import classify_precedence_route
@@ -92,3 +94,40 @@ def test_a_sentence_fits_its_action_when_it_tells_eli_to_do_it():
     assert fits("play the long and winding road to nowhere in particular at all", play), "its argument is its own words"
     assert fits("anything at all, however long, about whatever it may be and then some more words",
                 {"action": "RUNTIME_STATUS", "args": {}}), "a reading action changes nothing"
+
+
+# ── what an action can take ───────────────────────────────────────────────────────────────────────
+
+_ONLINE = {"OPEN_BROWSER", "WEB_SEARCH", "WEB_FETCH", "NEWS_FETCH"}
+
+
+@pytest.mark.parametrize("said", [
+    "search {here}", "search {here} for the word licence", "search my files for the tax return",
+    "search ~/projcts/kite for the word licence",
+])
+def test_a_place_on_this_machine_is_never_looked_up_on_the_web(said, tmp_path):
+    from eli.execution.router_enhanced import route
+    assert route(said.format(here=tmp_path))["action"] not in _ONLINE
+
+
+def test_the_web_is_searched_when_it_is_the_web_that_is_meant(tmp_path):
+    from eli.execution.router_enhanced import route
+    for said in ("search for my laptop charger", "search for tide times", f"search the web for {tmp_path}"):
+        assert route(said)["action"] in _ONLINE, said
+
+
+def test_a_folder_and_a_command_are_not_apps(tmp_path):
+    from eli.execution.route_contracts import cannot_take
+    from eli.execution.router_enhanced import route
+    assert route(f"close {tmp_path}")["action"] != "CLOSE_APP"
+    for said in ("run the commands yourself", "run the command please", "run the command for me", "run it"):
+        assert route(said)["action"] not in ("OPEN_APP", "SHELL_EXEC"), said
+    for said in ("run the command ls -la", "run the command: ls -la", "execute the shell command: ls -la"):
+        assert route(said)["args"]["cmd"] == "ls -la", said
+    assert not cannot_take("open command prompt", {"action": "OPEN_APP", "args": {"name": "command prompt"}})
+    assert not cannot_take("open firefox", {"action": "OPEN_APP", "args": {"name": "firefox"}})
+
+
+def test_the_models_own_choice_is_held_to_the_same(tmp_path):
+    from eli.execution.route_contracts import has_what_it_needs
+    assert not has_what_it_needs(f"have a look through {tmp_path}", {"action": "WEB_SEARCH", "args": {"query": str(tmp_path)}})

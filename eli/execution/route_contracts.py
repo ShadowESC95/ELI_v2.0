@@ -205,7 +205,58 @@ def has_what_it_needs(text: Any, intent: Any) -> bool:
     """Whether the model's choice of action has anything to act on. Chosen for "clock off", an alarm
     had no time, and the person was told "No duration or time specified" for something never asked."""
     action = str((intent or {}).get("action") or "") if isinstance(intent, dict) else ""
-    return action not in _NEEDS_A_TIME or bool(_NAMES_A_TIME.search(str(text or "")))
+    return (action not in _NEEDS_A_TIME or bool(_NAMES_A_TIME.search(str(text or "")))) and not cannot_take(text, intent)
+
+
+# ── what an action can take ──────────────────────────────────────────────────────────────────────
+# A rule reads a verb and takes the rest of the sentence as what the verb acts on. Whether that is a thing the
+# action can act on is asked here, once, for every rule and for the model's own choice: the folder in "search
+# ~/projects/kite" went to a web search.
+_WEB_SAID = re.compile(r"\b(?:web|internet|online|google|bing|duckduckgo|wikipedia|youtube|browser|web\s?sites?)\b", re.I)
+_ON_THIS_MACHINE = re.compile(
+    r"(?<![\w:/])(?:~[/\\]|/home/|/Users/|[A-Za-z]:[\\/])"
+    # "search my files for the tax return", not "search for my laptop charger"
+    r"|(?:^|\b(?:in|on|through|inside|within|across)\s+)my\s+(?:\w+\s+)?(?:files?|folders?|director(?:y|ies)|documents?|"
+    r"desktop|downloads|computer|pc|laptop|disks?|drives?|machine|repo(?:sitory)?)(?=\s*(?:$|[,.?!]|for\b|about\b))", re.I)
+
+
+# "the commands yourself", "the rm command on it": what ELI gave to be run, not an app ("command prompt" is one)
+_A_COMMAND = re.compile(r"^(?:[\w.-]+\s+){0,2}commands?(?:\s+(?!prompt\b)[\w'’-]+)*$", re.I)
+
+
+def on_this_machine(text: Any) -> bool:
+    """Whether words name a place on this machine: a path that is here or could only be here, or the
+    user's own files."""
+    import os
+    said = str(text or "")
+    if _ON_THIS_MACHINE.search(said):
+        return True
+    # a path mistyped under a folder that is here ("/mnt/projcts/kite") is still no one else's business
+    if any(os.path.isdir(root) for root in re.findall(r"(?<![\w:/.])(/[\w.-]+)/[\w.-]", said)):
+        return True
+    from eli.memory.document_index import named_paths
+    return bool(named_paths(said))
+
+
+def cannot_take(text: Any, intent: Any) -> str:
+    """Why the action chosen for a message cannot act on what it was given, or "" when it can: a folder is not an
+    app, and what is looked up on the web is words, never a place on this machine (which would also send the user's
+    folder names to a search engine) unless the message says the web."""
+    import os
+    if not isinstance(intent, dict):
+        return ""
+    action = str(intent.get("action") or "").upper()
+    args = intent.get("args") if isinstance(intent.get("args"), dict) else {}
+    name, query = str(args.get("name") or "").strip(), str(args.get("query") or "").strip()
+    if (action.endswith("_APP") and name.startswith(("/", "~", "./", "../")) and os.path.isdir(os.path.expanduser(name))
+            and not name.rstrip("/").endswith(".app")):        # a macOS app is a folder
+        return f"{name!r} is a folder, not an app"
+    if action.endswith("_APP") and _A_COMMAND.match(name):
+        return f"{name!r} is a command, not an app"
+    online = action in ("OPEN_BROWSER", "WEB_FETCH", "NEWS_FETCH") or action.startswith("WEB_")
+    if query and online and on_this_machine(query) and not _WEB_SAID.search(str(text or "")):
+        return f"{query!r} is on this machine, not on the web"
+    return ""
 
 
 def fits(text: Any, intent: Any) -> bool:

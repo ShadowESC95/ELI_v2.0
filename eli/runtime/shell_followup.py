@@ -46,10 +46,33 @@ def extract_shell_from_assistant(text: str) -> str:
     return lines[0] if lines else ""
 
 
+def _current_turn() -> tuple:
+    """(session id, user id) of the turn being answered: the request's own, else the engine's."""
+    try:
+        from eli.kernel import request_context as _rc
+        session, user = _rc.session_id_var.get(), _rc.user_id_var.get()
+        if session is None or user is None:
+            import sys
+            _eng_mod = sys.modules.get("eli.kernel.engine")
+            eng = getattr(_eng_mod, "_engine", None)  # read a running engine; never construct one
+            if eng is not None:
+                session = session if session is not None else getattr(eng, "session_id", None)
+                user = user if user is not None else getattr(eng, "user_id", None)
+        return str(session or ""), str(user or "")
+    except Exception:
+        log.debug("suppressed exception", exc_info=True)
+        return "", ""
+
+
 def _last_assistant_text() -> str:
+    """ELI's last reply in this conversation. Another session's or another person's reply is
+    never what "that command" points at, so with no session known there is nothing to run."""
+    session, user = _current_turn()
+    if not session:
+        return ""
     try:
         from eli.memory.memory import get_memory
-        for turn in reversed(get_memory().get_recent_conversation(limit=8) or []):
+        for turn in reversed(get_memory().get_recent_conversation(limit=8, session_id=session, user_id=user or None) or []):
             role = str((turn or {}).get("role") or "").lower()
             if role in ("assistant", "eli"):
                 content = str((turn or {}).get("content") or "").strip()

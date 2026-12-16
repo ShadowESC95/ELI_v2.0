@@ -1096,3 +1096,20 @@ def test_a_question_about_its_own_speed_or_load_is_about_eli(text, about):
     assert sc.asks_about_own_runtime(text) is about
     if about:
         assert sc.asks_about_own_behaviour(text)
+
+
+def test_a_sentence_does_not_end_inside_quoted_code():
+    from eli.cognition import self_claims as claims
+    assert claims._next_unit("Use `sed s/a. b/c/` first. Then stop.")[0] == "Use `sed s/a. b/c/` first. "
+    assert claims._next_unit("One `tick. Two.\nThree.")[0] == "One `tick. Two.\n"
+
+
+def test_a_wording_of_known_facts_is_not_reasoned_over(monkeypatch):
+    from types import SimpleNamespace
+    from eli.cognition import gguf_inference as g
+    from eli.kernel.engine import CognitiveEngine
+    seen = []
+    monkeypatch.setattr(g, "is_loaded", lambda: True)
+    me = SimpleNamespace(_get_chat_response=lambda *a, **k: seen.append(g._force_no_think_active()) or "Nothing ran.")
+    CognitiveEngine._say_in_own_words(me, "did it run?", "Nothing ran.")
+    assert seen == [True] and not g._force_no_think_active()

@@ -6003,7 +6003,11 @@ def _execute_impl(action: str, args: Optional[Dict[str, Any]] = None) -> Dict[st
                 )
 
             out = (p.stdout or "") + (p.stderr or "")
-            return {"ok": p.returncode == 0, "action": a, "code": p.returncode, "content": out, "response": out}
+            shown = out
+            if not out.strip():
+                shown = (f"`{_cmd_str.strip()}` ran and printed nothing." if p.returncode == 0 else
+                         f"`{_cmd_str.strip()}` ended with exit status {p.returncode} and printed nothing.")
+            return {"ok": p.returncode == 0, "action": a, "code": p.returncode, "ran": True, "content": out, "response": shown}
         except Exception as e:
             return {"ok": False, "action": a, "error": str(e), "content": str(e), "response": str(e)}
     
@@ -12108,7 +12112,8 @@ def _action_post_dispatch(
             import json as _json
 
             # Remediation actions are terminal honest outcomes — skip failure logging.
-            if str(action or "").upper() in _remediation_actions:
+            # (A command that ran and ended with a status of its own is not ELI failing either.)
+            if str(action or "").upper() in _remediation_actions or (isinstance(result, dict) and result.get("ran")):
                 return result
 
             raw_error = result.get("error")

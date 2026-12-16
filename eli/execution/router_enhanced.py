@@ -338,6 +338,19 @@ _SHELL_PREPASS_CMDS = {
 }
 
 
+def _starts_a_program(cmd: str) -> bool:
+    """Whether a line starts with something a shell can run: a program on PATH, a built-in, or a path."""
+    import shutil
+    words = [w for w in str(cmd or "").split() if w != "sudo" and not ("=" in w and w.split("=", 1)[0].isidentifier())]
+    if not words:
+        return False
+    head = words[0].strip("\"'`")
+    if head.startswith(("/", "./", "../", "~", "$")) or "\\" in head:
+        return True
+    from eli.execution.executor_enhanced import _WINDOWS_CMD_BUILTINS
+    return bool(shutil.which(head)) or head.lower() in _SHELL_PREPASS_CMDS or head.lower() in _WINDOWS_CMD_BUILTINS
+
+
 def _eli_shell_prepass(user_text: str):
     """Early-stage shell command detector — fires before OPEN_APP can steal 'run X'."""
     import re as _re
@@ -377,11 +390,12 @@ def _eli_shell_prepass(user_text: str):
             "confidence": 0.96,
             "meta": {"matched_by": "shell.timestamp_diag"},
         }
-    m = _re.match(r"^\s*(?:run|execute)\s+(\S+(?:\s+.*)?)$", text, _re.I)
+    m = _re.match(r"^\s*(?:run|execute)\s+((?:the\s+|this\s+)?(?:shell\s+)?command\s*:?\s+)?(\S+(?:\s+.*)?)$", text, _re.I)
     if m:
-        parts = m.group(1).strip().split()
-        if parts and parts[0].lower() in _SHELL_PREPASS_CMDS:
-            cmd = m.group(1).strip()
+        cmd = m.group(2).strip()
+        head = cmd.split()[0].lower()
+        # after "the command" any program may follow, but "the command for me" names none
+        if head in _SHELL_PREPASS_CMDS or (m.group(1) and head not in ("for", "if", "prompt") and _starts_a_program(cmd)):
             return {
                 "action": "SHELL_EXEC",
                 "args": {"cmd": cmd},
@@ -3827,8 +3841,9 @@ def route(text: str, _clause_depth: int = 0) -> Dict[str, Any]:
             and (not _rest
                  or all(re.sub(r'[.!?,]', '', w).lower() in _DEICTIC for w in _rest))
         )
+        # "run the commands yourself" and "run it" name no program: they are not run as if they did
         if (not re.search(r'\b(script|function|program|code)\b', _cmd, re.I)
-                and not _vague_destructive):
+                and not _vague_destructive and _starts_a_program(_cmd)):
             return _mk("SHELL_EXEC", {"cmd": _cmd}, 0.95, matched_by="shell.run_command",
                        entities={"cmd": _cmd})
 
@@ -5489,7 +5504,7 @@ def route(text: str, _clause_depth: int = 0) -> Dict[str, Any]:
         flags=re.I)
     if m:
         cmd = m.group(1).strip()
-        if cmd:
+        if _starts_a_program(cmd):
             return _mk("SHELL_EXEC", {
                        "cmd": cmd}, 0.95, matched_by="shell.run_command", entities={"cmd": cmd})
 
@@ -9461,8 +9476,8 @@ try:
 
         def _eli_fits(text, candidate):
             try:
-                from eli.execution.route_contracts import fits
-                return fits(text, candidate)
+                from eli.execution.route_contracts import cannot_take, fits
+                return fits(text, candidate) and not cannot_take(text, candidate)
             except Exception:
                 _SWLOG.debug("fits check failed", exc_info=True)
                 return True

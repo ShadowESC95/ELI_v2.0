@@ -1103,7 +1103,9 @@ def _next_unit(buf: str, final: bool = False):
         if m is None:
             return (buf, "") if (final and buf) else (None, buf)
         # "1." and "- " open a list item; they are not a sentence of their own.
-        if m.group(0) != "\n" and _LIST_MARK.match(buf[:m.end()]):
+        # Nor does one end inside `quoted code`, where a "." or "?" is the code's.
+        if m.group(0) != "\n" and (_LIST_MARK.match(buf[:m.end()]) or (
+                "\n" not in m.group(0) and buf[buf.rfind("\n", 0, m.start()) + 1:m.start()].count("`") % 2)):
             at = m.end()
             continue
         return buf[:m.end()], buf[m.end():]
