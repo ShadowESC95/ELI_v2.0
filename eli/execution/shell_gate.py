@@ -130,7 +130,12 @@ _WRAPPERS = {
 # What separates one command from the next in a line: ; && || | & newlines, and the commands run
 # inside $( ), <( ), >( ) and backticks.
 _SEPARATORS = re.compile(r"\$\(|[<>]\(|`|\r?\n")
-_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.S)
+# Variables that make the command after them run something else: "GIT_EXTERNAL_DIFF=x git diff" runs x, which the
+# list above never saw.
+_SETS_WHAT_RUNS = re.compile(
+    r"(?:PATH|IFS|ENV|BASH_ENV|SHELL|EDITOR|VISUAL|BROWSER|\w*PAGER|LESSOPEN|LESSCLOSE|PROMPT_COMMAND|"
+    r"(?:LD|DYLD|GIT|PYTHON|PERL5?|RUBY|NODE|JAVA|_JAVA|JDK_JAVA)_?\w*|\w*(?:ASKPASS|_COMMAND|_SHELL))=.*", re.S)
 
 
 def _commands_in(line: str) -> list:
@@ -188,7 +193,12 @@ def _what_runs(words: list) -> list:
 
 def _refused_part(words: list) -> Optional[str]:
     """Why one simple command is refused, or None."""
+    setting = next((w for w in words if _SETS_WHAT_RUNS.fullmatch(w)), None)
     run = _what_runs(words)
+    # set for the command it stands before, or for the rest of the line
+    if setting and (not run or words.index(setting) < len(words) - len(run)
+                    or run[0].lower() in ("export", "declare", "typeset", "set", "setx")):
+        return setting.split("=", 1)[0] + "="
     if not run:
         return None
     base = re.sub(r"\.(?:exe|com|bat|cmd)$", "", re.split(r"[\\/]", run[0].strip('"\''))[-1].lower())

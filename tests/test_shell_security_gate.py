@@ -149,3 +149,12 @@ def test_every_command_in_a_line_is_judged_not_only_the_first_word(line):
 def test_ordinary_lines_still_run(line):
     from eli.execution.shell_gate import check_command
     assert check_command(line, full_control=False) is None
+
+
+def test_a_variable_that_changes_what_runs_is_judged_with_the_command():
+    """An allowed command ran anything at all with the right variable in front of it."""
+    from eli.execution.shell_gate import check_command
+    for line in ("GIT_EXTERNAL_DIFF='python3 x' git diff", "PATH=/tmp/x ls", "export PATH=/tmp/x; ls", "env LD_PRELOAD=x ls"):
+        assert check_command(line, full_control=False), line
+    for line in ("LC_ALL=C sort x", "FOO=1 make", "git log --format=GIT_X=1", "echo PATH=/x"):
+        assert check_command(line, full_control=False) is None, line
