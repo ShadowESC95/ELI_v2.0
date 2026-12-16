@@ -292,7 +292,8 @@ exist, and said "the audit trail is now active" for logging that was always on.
   `engine._say_in_own_words`), and the new text has to pass the same check. Only what it adds is
   served: told to go on from what it had said, the model wrote its last paragraph out again, and it
   was shown twice (`not_said_yet`). The record's own line is for
-  when no model is loaded or the second reply fails too. Hedges go through the same wording.
+  when no model is loaded or the second reply fails too. Hedges go through the same wording. It is
+  a wording of known facts, so it is written without reasoning first, whatever the Think button says.
 - **What a message brings** (`cognition/supplied_in_message.py`). A question that holds its own facts
   skips the web and the intent model; text quoted or called material is never read for orders; sums and
   date offsets are worked out and handed to the model (`live_reads.live_facts`), which is not a calculator.

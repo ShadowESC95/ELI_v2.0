@@ -589,7 +589,7 @@ is unique under `eli/`; recount the others with `wc -l`.
 | `self_status.py` | 177 | Real, measured self-status for ELI. |
 | `server_util.py` | 255 | Helpers for detecting an existing ELI web server and firewall guidance. |
 | `session_continuity.py` | 223 | Session continuity — live thread memory injected into every CHAT turn. |
-| `shell_followup.py` | 68 | Resolve deictic shell follow-ups ("run that command") from prior assistant output. |
+| `shell_followup.py` | 91 | Resolve deictic shell follow-ups ("run that command") from ELI's last reply in this conversation. |
 | `site_address.py` | 119 | The address behind a site's name or a reference to one ("nasa website", "that website"): from the conversation, then a web search. Never built from the words. |
 | `state_providers.py` | 80 | State providers — the hook that lets components expose save/restore state to a project's "Save State" / "Resume". |
 | `test_generator.py` | 292 | ELI-assisted behavioural test generation (Phase 4). |
@@ -643,7 +643,7 @@ is unique under `eli/`; recount the others with `wc -l`.
 | `operator_actions.py` | 105 | Valid states and helpers for operator (proposal) actions: pending, approved, rejected, blocked, pending_confirmation. |
 | `operator_policy.py` | 62 | The valid operator policy modes: `proposal_only`, `operator_supervised`, `goal_driven`, `observe_only`. Only `observe_only` (silences the autonomy loop) and `goal_driven` (elevated + self-upgrade scheduling) have distinct behavior — `proposal_only`/`operator_supervised` are currently identical code paths. |
 | `portable_intent_contract.py` | 944 | Portable intent rules; hard-blocks document, code and analysis prompts from `PLAY_MEDIA`. The one reading of an "open ..." target that is a website (`web_open_target`) and of the window a command names (`window_target`); "open/start" plus one of ELI's own features is not an app; the language a script request asks for (`infer_script_language`). |
-| `route_contracts.py` | 245 | Small predicates that classify a request for the router; whether an action changes anything (`changes_something`) and whether a sentence tells ELI to do what was matched in it (`fits`). |
+| `route_contracts.py` | 296 | Small predicates that classify a request for the router; whether an action changes anything (`changes_something`), whether a sentence tells ELI to do what was matched in it (`fits`) and whether the action can act on what it was given (`cannot_take`). |
 | `router_enhanced.py` | 9689 | The router: `route(text)` regex-first priority pipeline with LLM-intent fallback (see `architecture.md` §4). |
 | `shell_gate.py` | 241 | The live shell-command gate (`check_command`): destructive patterns and denylisted programs refused in every command of a line (`;` `&&` `\|\|` `\|` `&`, newlines, `$( )`, `<( )`, backticks, wrappers such as sudo/env/nice/timeout/xargs/busybox, `env -S`, `find -delete` / `-exec rm`); Full Control lifts it. Protected from self-patching. |
 

@@ -1513,3 +1513,38 @@ main thread's event loop, and the next processEvents fired it at freed memory.
 **Fix (v2.5.51):** what a collection on another thread finds is kept and freed on the main thread when the test
 ends (tests/conftest.py). ELI's window is not affected: its chat and task text belong to their widgets, and a PDF
 is written on the turn's or the background job's thread, where Qt starts no timer on the window's thread.
+
+## A folder on this machine was searched for on the web
+
+**Symptom:** "search ~/projects/kite" or "search my files for the tax return" opened a web search, with the
+folder's name in it. "Close" and a folder tried to close an app of that name.
+**Cause:** the rule for "search" took whatever followed the verb as words for a search engine, and nothing asked
+whether it was something a web search can act on.
+**Fix (v2.5.52):** every rule's choice, and the intent model's, is held to what the action can take
+(`route_contracts.cannot_take`): a place on this machine is not sent to the web unless the message says the web, and
+a folder is not an app. Such a message is answered in chat, where ELI is given the folder's contents.
+
+## "Run the commands yourself" ran a command called "commands"
+
+**Symptom:** told to run a command it had just given, ELI ran `commands yourself` or `it` in the shell, or looked for an
+app of that name. "Run that command" could also pick up a reply from another conversation.
+**Cause:** the rule for "run ..." took any words after it for a command line, and the last reply was read without
+asking whose it was.
+**Fix (v2.5.52):** "run ..." is a command line only when it starts with a program, a shell built-in or a path, and
+"that command" is the one in this conversation's last reply.
+
+## A command that printed nothing looked like a failure
+
+**Symptom:** a command that worked and printed nothing was answered with "No user-visible response was produced for
+action SHELL_EXEC". A command that answers with its exit status (`grep` ends with 1 when nothing matches) was
+counted as ELI's shell failing, and ELI gave its shell a poor success rate.
+**Fix (v2.5.52):** a command that ran says so, with its exit status when that was not 0. Its exit status is its own
+answer and is no longer counted against ELI's shell.
+
+## A blocked program could be run through a variable
+
+**Symptom:** with Full Control off, `GIT_EXTERNAL_DIFF="python3 x" git diff` ran the program the variable named, though
+`python3 x` itself is refused.
+**Cause:** the gate read past a variable set in front of a command, and judged the command alone.
+**Fix (v2.5.52):** a variable that changes what runs (`PATH`, `LD_PRELOAD`, git's own and the pagers') is refused like the
+programs it could start.

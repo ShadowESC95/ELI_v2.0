@@ -162,6 +162,9 @@ playing. Three pieces of form now decide, none of them a list of phrases:
   The router asks it of the word-matching stages; the engine asks it of whatever the intent
   model resolves. A candidate that does not fit is passed over and recorded
   (`router.not_an_instruction`), and that turn is not sent to the intent model.
+- `route_contracts.cannot_take(text, intent)` is asked in the same two places: whether the action
+  can act on what it was given. A folder or a command is not an app, and a place on this machine
+  is never looked up on the web unless the message says the web.
 - A message of commands and talk ("see, you can do it! open spotify") is routed as
   `message.instructions_and_talk`: the engine carries the commands out through the executor
   and answers the rest through the full pipeline, with the result in front of the model and
