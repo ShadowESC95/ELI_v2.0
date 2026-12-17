@@ -1548,3 +1548,10 @@ answer and is no longer counted against ELI's shell.
 **Cause:** the gate read past a variable set in front of a command, and judged the command alone.
 **Fix (v2.5.52):** a variable that changes what runs (`PATH`, `LD_PRELOAD`, git's own and the pagers') is refused like the
 programs it could start.
+
+## ELI without its window ran on the processor only
+
+**Symptom:** started without a window (the server, an eval), ELI loaded the model without the graphics card, although
+the GPU runtime was installed.
+**Cause:** the model library was loaded before the GPU pack was switched on, and it can be chosen only once.
+**Fix (v2.5.53):** the pack is switched on first.
