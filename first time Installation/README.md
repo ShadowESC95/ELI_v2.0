@@ -1,6 +1,6 @@
 # ELI v2 — First-Time Installation
 
-**Current release: 2.5.52** — https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.52
+**Current release: 2.5.53** — https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.53
 
 | Document | Who it's for |
 |----------|----------------|
