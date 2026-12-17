@@ -190,6 +190,38 @@ def test_the_pin_is_not_a_version_upstream_publishes_and_every_parser_reads_it()
     assert re.fullmatch(r"\d+(?:\.\d+)+", pin)  # the wheel patterns in eli_gpu_pack stop at anything else
 
 
+def test_a_download_is_tried_again_when_the_server_is_down_and_not_when_the_file_is_missing(monkeypatch):
+    """One 504 from a download server ended the Linux job of a release."""
+    from urllib.error import HTTPError
+    source = _source_module()
+    monkeypatch.setattr(source.time, "sleep", lambda _s: None)
+    answers = [504, 503, None]
+
+    def opened(url, timeout=None):
+        code = answers.pop(0)
+        if code:
+            raise HTTPError(url, code, "x", {}, None)
+        return "the file"
+    monkeypatch.setattr(source.urllib.request, "urlopen", opened)
+    assert source._open("https://files.example/a") == "the file"
+    answers[:] = [404, None]
+    with pytest.raises(HTTPError):
+        source._open("https://files.example/b")
+
+
+def test_the_gpu_pack_is_switched_on_before_the_model_library_is_loaded():
+    """ELI without its window (the terminal, the API) loaded the processor-only library first, and a GPU pack that was
+    installed was never used."""
+    import subprocess
+    import sys
+    seen = subprocess.run([sys.executable, "-c", (
+        "import sys\n"
+        "from eli.core import gpu_pack_runtime as pack\n"
+        "pack.try_activate_gpu_pack = lambda **k: print('switched on', 'llama_cpp' in sys.modules)\n"
+        "import eli.cognition.gguf_inference\n")], capture_output=True, text=True, cwd=ROOT)
+    assert "switched on False" in seen.stdout, seen.stdout + seen.stderr
+
+
 def test_a_binding_change_that_no_longer_applies_stops_the_build(tmp_path):
     source = _source_module()
     (tmp_path / "llama_cpp").mkdir()

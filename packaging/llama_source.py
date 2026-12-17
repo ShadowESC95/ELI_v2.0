@@ -33,6 +33,8 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -41,8 +43,8 @@ PIN = HERE / "llama_cpp_constraints.txt"
 
 # upstream's release v0.3.38 of the bindings, then the llama.cpp release named in LLAMA_CPP_TAG (rather than the
 # one 0.3.38 vendors, f5e6915c2: a model family newer than that fails with "unknown model architecture"). A moved
-# tag or a changed archive stops the build. `--propose TAG` moves LLAMA_CPP to another llama.cpp release
-# (runtime-update.yml tries each new one against the build checks below and the whole test suite).
+# tag or a changed archive stops the build. `--propose TAG` moves LLAMA_CPP to another llama.cpp release, when the
+# owner chooses to: a release of ELI keeps the llama.cpp it was built with, on every machine.
 LLAMA_CPP_TAG = "v1.1.1"
 BINDINGS = ("https://github.com/abetlen/llama-cpp-python/archive/12b4de4141a7419080b451b8254a21abc99fb97f.tar.gz",
             "c36e3f5e18be4022ce4796b500964878a6440ebe57d0ffc366195c9115715f7e")
@@ -185,11 +187,23 @@ def pinned_version() -> str:
     return pins[0]
 
 
+def _open(request):
+    """A server that is down for a moment is asked again: one 504 ended a release build."""
+    for wait in (5, 30, 120, None):
+        try:
+            return urllib.request.urlopen(request, timeout=300)
+        except urllib.error.URLError as failure:
+            if wait is None or getattr(failure, "code", 500) < 500:
+                raise
+            print(f"{getattr(request, 'full_url', request)}: {failure}; trying again in {wait} s", file=sys.stderr)
+            time.sleep(wait)
+
+
 def _fetch(source: tuple, into: Path) -> None:
     url, sha256 = source
     into.parent.mkdir(parents=True, exist_ok=True)
     archive = into.parent / (sha256 + ".tar.gz")
-    with urllib.request.urlopen(url, timeout=300) as reply, open(archive, "wb") as out:
+    with _open(url) as reply, open(archive, "wb") as out:
         shutil.copyfileobj(reply, out)
     found = hashlib.sha256(archive.read_bytes()).hexdigest()
     if found != sha256:
@@ -578,7 +592,7 @@ def _github(url: str, accept: str = "application/vnd.github+json") -> bytes:
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token and url.startswith("https://api.github.com/"):
         request.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(request, timeout=300) as reply:
+    with _open(request) as reply:
         return reply.read()
 
 

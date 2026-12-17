@@ -90,6 +90,10 @@ try:
     quiet_loader_errors()
 except Exception:
     _SWLOG.debug("the loader's error mode was left as it was", exc_info=True)
+# Before the first import of llama_cpp: after it, the bundled processor-only build stays for the process. Only the
+# window switched the GPU pack on, so ELI without a window (the terminal, the API) never used it.
+from eli.core.gpu_pack_runtime import try_activate_gpu_pack
+try_activate_gpu_pack(verify=False)
 try:
     from llama_cpp import Llama, LlamaGrammar
     RUNTIME_ERROR = ""
