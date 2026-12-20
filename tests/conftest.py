@@ -7,6 +7,9 @@ os.environ["ELI_TEST_MODE"] = "1"
 os.environ["ELI_FORCE_CPU"] = "1"
 _MACHINE_CUDA_DEVICES = os.environ.get("CUDA_VISIBLE_DEVICES")
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")  # the real GPU libraries load; the card stays the app's, as on CI
+# A GPU pack installed in this checkout stays the app's too: importing gguf_inference switches it on, and its
+# llama_cpp then came before the one a test put first, on this machine and not on CI.
+os.environ["ELI_DISABLE_GPU_PACK"] = "1"
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
