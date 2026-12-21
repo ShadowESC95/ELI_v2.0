@@ -1555,3 +1555,11 @@ programs it could start.
 the GPU runtime was installed.
 **Cause:** the model library was loaded before the GPU pack was switched on, and it can be chosen only once.
 **Fix (v2.5.53):** the pack is switched on first.
+
+## The startup model window did not fit a smaller screen
+
+**Symptom:** on a smaller monitor the last options of the startup model window, and its OK and Cancel buttons, were
+below the bottom of the screen, with no way to reach them.
+**Fix (v2.5.54):** the options scroll, OK and Cancel stay under them, and the window is no taller or wider than the
+screen it opens on. The mouse wheel over a box that was not clicked into scrolls the options instead of changing
+the box's value.
