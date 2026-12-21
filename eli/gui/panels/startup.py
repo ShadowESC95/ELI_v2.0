@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from eli.gui.panels._qt import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget,
+    QAbstractSpinBox, QEvent, QFrame, QScrollArea, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget,
     QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QLabel, QLineEdit, QTimer,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
     QTabWidget, QThread, QVBoxLayout, QHBoxLayout, QWidget, Qt,
@@ -557,9 +557,20 @@ class StartupModelSelectionDialog(QDialog):
         self.setMinimumWidth(760)
         self._models = list(models or [])
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(10)
+        # The options scroll, and OK and Cancel stay under them: on a short screen the last options and the buttons
+        # were below the bottom of the screen, with no way to reach them.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(14, 14, 14, 14)
+        outer.setSpacing(10)
+        self._options = QScrollArea()
+        self._options.setWidgetResizable(True)
+        self._options.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget()
+        self._options.setWidget(body)
+        outer.addWidget(self._options, 1)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(outer.spacing())
 
         intro = QLabel(
             "Choose which model to load for this session.\n\n"
@@ -1079,7 +1090,12 @@ class StartupModelSelectionDialog(QDialog):
         self.accept = _accept_wrapper
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        outer.addWidget(buttons)
+        # the wheel scrolls the options: over a box it changed the box's value (a context size, the GPU layers)
+        for box in body.findChildren(QComboBox) + body.findChildren(QAbstractSpinBox):
+            box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            box.installEventFilter(self)
+        self._fit_to_screen(body, buttons)
 
         self.provider_combo.currentIndexChanged.connect(self._sync_provider_controls)
         self.gguf_combo.currentIndexChanged.connect(self._sync_model_path_from_combo)
@@ -1089,6 +1105,27 @@ class StartupModelSelectionDialog(QDialog):
             self.provider_combo.setCurrentIndex(provider_idx)
         self._select_model_path(current_model_path)
         self._sync_provider_controls()
+
+    def _fit_to_screen(self, body: "QWidget", buttons: "QWidget") -> None:
+        """As tall as the options need, and no taller or wider than the screen the window opens on."""
+        screen = self.screen() if hasattr(self, "screen") else None
+        screen = screen or QApplication.primaryScreen()
+        if screen is None:
+            return
+        room = screen.availableGeometry()
+        margins = self.layout().contentsMargins()
+        want = (body.sizeHint().height() + buttons.sizeHint().height() + self.layout().spacing()
+                + margins.top() + margins.bottom())
+        self.setMinimumWidth(min(self.minimumWidth(), room.width()))
+        self.resize(min(max(self.sizeHint().width(), self.minimumWidth()), room.width()), min(want, room.height()))
+
+    def eventFilter(self, watched, event):
+        # a box the pointer passes over while the options scroll is left as it is, unless it was clicked into first
+        if (event.type() == QEvent.Type.Wheel and isinstance(watched, (QComboBox, QAbstractSpinBox))
+                and not watched.hasFocus()):
+            QApplication.sendEvent(self._options.verticalScrollBar(), event)
+            return True
+        return super().eventFilter(watched, event)
 
     def _fetch_ollama_names(self, timeout: int = 5):
         host = self.ollama_host_input.text().strip() or "http://localhost:11434"

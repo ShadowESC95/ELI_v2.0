@@ -140,3 +140,26 @@ def test_the_windows_workers_outlive_it_until_they_finish():
     src = inspect.getsource(startup.StartupModelSelectionDialog)
     assert "_PlanPreviewThread(self._plan_generation, model_path, overrides, self)" not in src
     assert "_run_worker(" in src and hasattr(startup, "_WORKERS")
+
+
+def test_the_options_scroll_and_ok_and_cancel_stay_on_a_short_screen(app, tmp_path):
+    """On a smaller monitor the last options and the buttons were below the bottom of the screen."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QAbstractSpinBox, QDialogButtonBox
+    model = tmp_path / "a.gguf"
+    model.write_bytes(b"x")
+    d = _dialog([{"source": "custom", "name": "a.gguf", "path": str(model), "size_gb": 0.1}], str(model))
+    room = (d.screen() or app.primaryScreen()).availableGeometry()
+    assert d.height() <= room.height() and d.width() <= room.width()
+    buttons = d.findChild(QDialogButtonBox)
+    assert not d._options.isAncestorOf(buttons), "OK and Cancel are outside what scrolls"
+    assert d._options.isAncestorOf(d.load_now_checkbox), "the last option scrolls into view"
+    # the wheel over a box that was not clicked into scrolls the options and leaves the box's value
+    box = next(b for b in d._options.widget().findChildren(QAbstractSpinBox) if b.isEnabled())
+    before = box.value()
+    wheel = QWheelEvent(QPointF(1, 1), QPointF(1, 1), QPoint(0, 0), QPoint(0, 120), Qt.MouseButton.NoButton,
+                        Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
+    app.sendEvent(box, wheel)
+    assert box.value() == before
+
