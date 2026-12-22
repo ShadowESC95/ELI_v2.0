@@ -1563,3 +1563,24 @@ below the bottom of the screen, with no way to reach them.
 **Fix (v2.5.54):** the options scroll, OK and Cancel stay under them, and the window is no taller or wider than the
 screen it opens on. The mouse wheel over a box that was not clicked into scrolls the options instead of changing
 the box's value.
+
+## A Bluetooth headset is not heard while another microphone is plugged in
+
+**Symptom:** with a Bluetooth headset connected (and set as the input in the system's sound settings), the web page
+heard it but the desktop window heard nothing of what was said, while a USB microphone (a VR headset's, a webcam's)
+was still plugged in.
+**Cause:** ELI ranked microphones by name: anything with "USB" in its name was tried first, and one sitting in the
+room delivers sound, so it passed the check. A Bluetooth headset on Linux is reachable only through PipeWire's
+sources, which came after every hardware device, so it was never tried.
+**Fix (v2.5.55):** the input the system is set to is tried first, as a browser uses it; a loopback of the speakers
+(a `.monitor`, Stereo Mix) is never taken as that choice. The other devices follow in the order they had. Connect the
+headset, then press Mic. To use another microphone, choose it in Settings ▸ Audio or in the system's sound settings.
+
+## The microphone was opened at every start with the Mic off
+
+**Symptom:** the microphone came on (a privacy light, a busy device) each time the window opened, before Mic was
+pressed; on Windows the window sometimes never finished opening.
+**Cause:** the Settings page asked for the listener to show its state, and asking made one: it found and opened a
+microphone on the window's thread. On Windows opening the sound system there could wait for good.
+**Fix (v2.5.55):** the page shows the listener's state only when it runs; the microphone opens when Mic is pressed.
+

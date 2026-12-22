@@ -120,10 +120,12 @@ See `docs/CROSS_PLATFORM.md` for the full matrix and install commands per OS.
 
 ## Speech-to-text (`audio_stt.py`, `local_whisper_stt.py`, `mic_resolver.py`)
 
-**Microphone selection (`mic_resolver.py`, v2.3.44).** On every OS, ELI builds a ranked list of
-PortAudio inputs — USB and headset/Bluetooth (AirPods, Turtle Beach Chat, Trust USB, …) before
-built-in, webcam, and virtual loopback routes — and probes each in an isolated subprocess at the
-device's native sample rate until one delivers live audio. Linux additionally tries
+**Microphone selection (`mic_resolver.py`, v2.3.44; v2.5.55).** On every OS, ELI first tries the
+input the system is set to (on Linux the PipeWire/Pulse default source, a Bluetooth headset once it
+connects; elsewhere PortAudio's default input), unless it is a loopback of the speakers. Then a
+ranked list of PortAudio inputs — USB and headset/Bluetooth (AirPods, Turtle Beach Chat, Trust USB,
+…) before built-in, webcam, and virtual loopback routes. Each is probed in an isolated subprocess at
+the device's native sample rate until one delivers live audio. Linux additionally tries
 PipeWire/Pulse sources with a process-local `PULSE_SOURCE` pin after direct hardware. Honours
 `ELI_MIC_DEVICE_INDEX` (explicit override) and `ELI_MIC_AUTORESOLVE=0` (OS default only).
 Diagnostic: `python -m eli.tools.mic_diag`.

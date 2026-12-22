@@ -184,7 +184,7 @@ OS-level binaries; the installers handle these best-effort:
 | Feature | System dep | Linux (`install.sh`) | macOS (`install.sh`) | Windows (`install.ps1`) |
 |---|---|---|---|---|
 | Screen OCR | `tesseract` | apt/dnf/pacman | brew | winget (UB-Mannheim) |
-| Voice input (mic) | PortAudio + ranked auto-resolve (`mic_resolver.py`) | apt/dnf/pacman | brew | bundled in PyAudio wheel; ranks USB/headset/Bluetooth before built-in |
+| Voice input (mic) | PortAudio + ranked auto-resolve (`mic_resolver.py`) | apt/dnf/pacman | brew | bundled in PyAudio wheel; tries the system's chosen input first, then ranks USB/headset/Bluetooth before built-in |
 | Media playback / Whisper | `ffmpeg`, `mpv` | apt/dnf/pacman | brew | winget (FFmpeg, mpv) |
 | Desktop control | xdotool, wmctrl, scrot, xclip/wl-clipboard, libnotify | apt/dnf/pacman | native APIs | native APIs |
 | GPU offload | CUDA / **AMD ROCm** / Vulkan / Metal | CUDA `--install-cuda`; **AMD auto-detected → ROCm/hipBLAS build, then Vulkan**; Intel Arc / iGPU, Qualcomm → Vulkan | Metal (built in) | CUDA `/cuda` (winget); packaged app: CUDA or Vulkan GPU pack |
