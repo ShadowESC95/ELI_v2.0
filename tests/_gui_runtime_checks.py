@@ -117,15 +117,11 @@ def build_window(window_module: str) -> dict:
     root.setLevel(logging.DEBUG)
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
-    try:
-        # Building the settings page reaches the recogniser, which opens the microphone.
-        import eli.perception.audio_stt as _stt
-        _stt._get_recognizer = lambda *a, **k: None
-    except Exception:
-        pass
     # No event processing: the first queued event is the model picker, a dialog waiting for a click.
     window = importlib.import_module(window_module).EliMainWindow()
-    return {"tabs": [window.tabs.tabText(i) for i in range(window.tabs.count())], "failed": failed}
+    from eli.perception import audio_stt, mic_resolver
+    return {"tabs": [window.tabs.tabText(i) for i in range(window.tabs.count())], "failed": failed,
+            "microphone": audio_stt._AUDIO_STT is not None or mic_resolver._CACHED is not None}
 
 
 def settings_saves(window_module: str) -> dict:
@@ -136,11 +132,6 @@ def settings_saves(window_module: str) -> dict:
     ELI_TEST_SETTINGS_CASES names the folder the cases keep their models in."""
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])  # noqa: F841
-    try:
-        import eli.perception.audio_stt as _stt
-        _stt._get_recognizer = lambda *a, **k: None
-    except Exception:
-        pass
     root = pathlib.Path(os.environ["ELI_TEST_SETTINGS_CASES"])
     bundled = root / "models" / "gguf" / "base"
     bundled.mkdir(parents=True, exist_ok=True)

@@ -7301,19 +7301,18 @@ class EliMainWindow(QMainWindow):
             last_e = profile.get("last_energy", "?")
             last_d = profile.get("last_duration_s", "?")
 
-            # Live recognizer state if present.
+            # The listener's state when it runs. Asking for the listener made one: the settings page opened the
+            # microphone at every start with the Mic off, and on Windows the window could wait on it for good.
             live_threshold = "?"
             live_pause = "?"
             live_dynamic = "?"
             try:
-                from eli.perception.audio_stt import get_audio_stt as _g
-                stt_obj = _g()
-                if stt_obj is not None:
-                    rec = getattr(stt_obj, "recognizer", None)
-                    if rec is not None:
-                        live_threshold = f"{getattr(rec, 'energy_threshold', '?'):.0f}"
-                        live_pause = f"{getattr(rec, 'pause_threshold', '?')}"
-                        live_dynamic = str(getattr(rec, 'dynamic_energy_threshold', '?'))
+                from eli.perception.audio_stt import _get_recognizer
+                rec = _get_recognizer()
+                if rec is not None:
+                    live_threshold = f"{getattr(rec, 'energy_threshold', '?'):.0f}"
+                    live_pause = f"{getattr(rec, 'pause_threshold', '?')}"
+                    live_dynamic = str(getattr(rec, 'dynamic_energy_threshold', '?'))
             except Exception:
                 log.debug("suppressed exception", exc_info=True)
 

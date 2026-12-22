@@ -52,3 +52,6 @@ def test_the_window_builds_with_every_tab(tmp_path):
     built = _run("window", tmp_path)
     assert not built["failed"], "tabs that fell back to 'unavailable':\n" + "\n".join(built["failed"])
     assert any("Chat" in t for t in built["tabs"]) and any("Settings" in t for t in built["tabs"])
+    # the settings page made the listener to show its state: every start opened the microphone with the Mic off,
+    # and on Windows the build waited on it past five minutes about one time in forty
+    assert not built["microphone"], "building the window opened or probed a microphone"
