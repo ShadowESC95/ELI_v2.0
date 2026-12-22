@@ -470,7 +470,7 @@ SECURITY.md, not in a public issue.
 
 ## Tested on & known limitations
 
-*Last updated 2026-12-21 (v2.5.54).*
+*Last updated 2026-12-22 (v2.5.55).*
 
 I'd rather tell you exactly what I've run than pretend it's flawless everywhere.
 
