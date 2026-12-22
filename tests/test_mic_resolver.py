@@ -174,27 +174,38 @@ def test_os_default_breaks_ties_not_beats_usb():
     assert a[0] == b[0] and a[1] < b[1]
 
 
-def test_linux_hardware_usb_before_pulse(monkeypatch):
-    monkeypatch.setattr(mr.sys, "platform", "linux")
-    default_idx = 0
-    devices = [
-        (0, "default"),
-        (5, "Example USB Microphone: USB Audio (hw:1,0)"),
-        (8, "pulse"),
-    ]
+def _offered(monkeypatch, platform, default_idx, devices, default_source=None):
+    monkeypatch.setattr(mr.sys, "platform", platform)
     monkeypatch.setattr(mr, "_enumerate_input_devices", lambda: (default_idx, devices))
-    monkeypatch.setattr(mr, "_pulse_device_index", lambda: 8)
-    monkeypatch.setattr(
-        mr,
-        "_pulse_sources",
-        lambda: (["alsa_input.usb-example"], "alsa_input.usb-example"),
-    )
-    cands = mr._candidates()
-    labels = [c[2] for c in cands]
-    assert labels[0] == "portaudio:5:Example USB Microphone: USB Audio (hw:1,0)"
-    usb_pos = next(i for i, l in enumerate(labels) if l.startswith("portaudio:5:"))
-    pulse_pos = next(i for i, l in enumerate(labels) if l.startswith("pulse:"))
-    assert usb_pos < pulse_pos
+    monkeypatch.setattr(mr, "_pulse_device_index", lambda: next((i for i, nm in devices if nm == "pulse"), None))
+    monkeypatch.setattr(mr, "_pulse_sources", lambda: ([default_source] if default_source else [], default_source))
+    return [c[2] for c in mr._candidates()]
+
+
+_LINUX = [(0, "default"), (5, "Example USB Microphone: USB Audio (hw:1,0)"), (8, "pulse"),
+          (25, "bluez_input.00_11_22_33_44_55.0"), (26, "alsa_output.example.monitor")]
+
+
+def test_the_input_the_system_is_set_to_comes_before_a_usb_microphone(monkeypatch):
+    """A USB microphone left in the room came before the Bluetooth headset being worn, which the system had moved
+    its input to and a browser on the machine heard."""
+    labels = _offered(monkeypatch, "linux", 0, _LINUX, "bluez_input.00_11_22_33_44_55.0")
+    assert labels[0] == "portaudio:25:bluez_input.00_11_22_33_44_55.0"
+    assert labels[1] == "portaudio:5:Example USB Microphone: USB Audio (hw:1,0)", "the rest keep their order"
+    assert len(labels) == len(set(labels)), "the chosen input is not offered twice"
+    # PortAudio without its own list of sources: the source is pinned through the 'pulse' device
+    labels = _offered(monkeypatch, "linux", 0, [d for d in _LINUX if d[0] != 25], "bluez_input.00_11_22_33_44_55.0")
+    assert labels[0] == "pulse:bluez_input.00_11_22_33_44_55.0"
+
+
+def test_a_loopback_of_the_speakers_is_no_chosen_input(monkeypatch):
+    assert _offered(monkeypatch, "linux", 0, _LINUX, "alsa_output.example.monitor")[0].startswith("portaudio:5:")
+    # without pactl the ALSA default may be a loopback: hardware first, as before
+    assert _offered(monkeypatch, "linux", 0, _LINUX)[0].startswith("portaudio:5:")
+    win = [(0, "Microphone Array (Example Audio)"), (1, "Microsoft Sound Mapper - Input"), (2, "Stereo Mix (Example Audio)"),
+           (3, "Example USB Microphone")]
+    assert _offered(monkeypatch, "win32", 1, win)[0] == "portaudio:1:Microsoft Sound Mapper - Input"
+    assert _offered(monkeypatch, "win32", 2, win)[0] == "portaudio:3:Example USB Microphone"
 
 
 def test_windows_ranked_portaudio_candidates(monkeypatch):

@@ -424,30 +424,57 @@ def _portaudio_candidates(*, exclude_pulse_wrapper: bool = True) -> List[Tuple[O
     return [(idx, None, f"portaudio:{idx}:{nm}", nm) for idx, nm in items]
 
 
+# What the speakers play, looped back as an input: never a microphone.
+_LOOPBACK = (".monitor", "monitor of", "stereo mix", "loopback", "what u hear", "wave out mix")
+
+
+def _is_loopback(name: str) -> bool:
+    low = (name or "").lower()
+    return any(v in low for v in _LOOPBACK)
+
+
+def _chosen_input(default_idx: Optional[int], devices: List[Tuple[int, str]], pulse_idx: Optional[int],
+                  default_source: Optional[str]) -> Optional[Tuple[Optional[int], Optional[str], str, Optional[str]]]:
+    """The input the system is set to, probed first: the person chose it, or the system moved to it when a headset
+    connected, and it is what a browser on the same machine hears. Ranked by name instead, a USB microphone left in
+    the room came before the Bluetooth headset being worn. On Linux the Pulse/PipeWire default source, by its own
+    PortAudio device where PortAudio lists sources, else pinned through the 'pulse' device; unknown without pactl, as
+    the ALSA default may be a loopback. Elsewhere PortAudio's default input. A loopback of an output is no choice."""
+    if sys.platform.startswith("linux"):
+        if not default_source or _is_loopback(default_source):
+            return None
+        idx = next((i for i, nm in devices if nm == default_source), None)
+        if idx is not None:
+            return (idx, None, f"portaudio:{idx}:{default_source}", default_source)
+        return None if pulse_idx is None else (pulse_idx, default_source, f"pulse:{default_source}", "pulse")
+    name = next((nm for i, nm in devices if i == default_idx), None)
+    if name is None or _is_loopback(name):
+        return None
+    return (default_idx, None, f"portaudio:{default_idx}:{name}", name)
+
+
 def _candidates() -> List[Tuple[Optional[int], Optional[str], str, Optional[str]]]:
-    """Ordered (device_index, pulse_source, label, device_name) candidates to probe.
+    """Ordered (device_index, pulse_source, label, device_name) candidates to probe: the input the system is set
+    to (_chosen_input), then the PortAudio inputs by name, then on Linux the Pulse/PipeWire sources.
 
     device_name is captured alongside the index in the same enumeration, so the pair
     stays consistent even though the index alone would not be.
     """
     cands: List[Tuple[Optional[int], Optional[str], str, Optional[str]]] = []
-    cands.extend(_portaudio_candidates())
+    pulse_idx, sources, default = None, [], None
     if sys.platform.startswith("linux"):
-        # Pulse/PipeWire routes after direct hardware — the pulse wrapper can probe
-        # LIVE at 16 kHz yet stay silent under sr's native sample rate.
         pulse_idx = _pulse_device_index()
         sources, default = _pulse_sources()
-        if pulse_idx is not None:
-            if default:
-                cands.append((pulse_idx, default, f"pulse:{default}", "pulse"))
-            cands.append((pulse_idx, None, "pulse:default-source", "pulse"))
-            for s in sources:
-                if default and s == default:
-                    continue
-                cands.append((pulse_idx, s, f"pulse:{s}", "pulse"))
-    if not cands:
-        cands.append((None, None, "portaudio:default", None))
-    return cands
+    chosen = _chosen_input(*_enumerate_input_devices(), pulse_idx, default)
+    if chosen is not None:
+        cands.append(chosen)
+    cands.extend(_portaudio_candidates())
+    if pulse_idx is not None:
+        cands.append((pulse_idx, None, "pulse:default-source", "pulse"))
+        cands.extend((pulse_idx, s, f"pulse:{s}", "pulse") for s in sources)
+    seen = set()
+    cands = [c for c in cands if (c[0], c[1]) not in seen and not seen.add((c[0], c[1]))]
+    return cands or [(None, None, "portaudio:default", None)]
 
 
 def resolve_capture(force: bool = False) -> CaptureChoice:
