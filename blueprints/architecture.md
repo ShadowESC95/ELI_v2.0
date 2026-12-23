@@ -373,17 +373,18 @@ are trust-gated (§ plugin table below).
 templates in `config/templates/db/`: `user.sqlite3` (memory, conversation, knowledge graph,
 learning tables and the audit ledger `runtime_events`), `agent.sqlite3` (self-improvement
 records and agent metrics), `system_index.sqlite3` (OS index) and `coding_memory.sqlite3`
-(coding bug fixes). Four are created on first use (`core/paths.py`): `orchestrator_audit.sqlite3`
+(coding bug fixes), and four more (`core/paths.py`): `orchestrator_audit.sqlite3`
 (the append-only orchestrator/DAG audit ledger), `capability_state.sqlite3` (current state per
 capability), `documents.sqlite3` (the document index) and `agenda.sqlite3` (calendar and
-reminders).
-The blank `user.sqlite3` template holds 28 tables plus three FTS5 indexes: `memories`,
-`memories_archive`, `memory_meta`, `memory_lineage`, `semantic`, `conversation_turns`, `conversations`,
-`session_summaries`, `kg_entities`, `kg_relations`, `recall_log`, `runtime_events`,
+reminders). The first run builds every table of all eight (`core/init_data.py`), and the blank templates
+(`config/templates/db/`) are that first run with no rows.
+The blank `user.sqlite3` template holds 32 tables plus three FTS5 indexes: `memories`,
+`memories_archive`, `memory_meta`, `memory_lineage`, `memory_claims`, `semantic`, `conversation_turns`,
+`conversations`, `session_summaries`, `kg_entities`, `kg_relations`, `recall_log`, `runtime_events`,
 `learning_replay`, `observations`, `habits`, `habit_events`, `habit_rules`, `user_patterns`,
 `user_model`, `eli_stances`, `belief_revisions`, `corrections`, `failures`,
-`error_tracking`, `improvements`, `capability_proposals`, `news_articles`,
-`news_reflections`. Self-improvement records (`improvements`, `failures`, `corrections`,
+`error_tracking`, `improvements`, `capability_proposals`, `emotion_events`, `working_memory_pins`,
+`fact_backfill_log`, `news_articles`, `news_reflections`. Self-improvement records (`improvements`, `failures`, `corrections`,
 `capability_proposals`, `error_tracking`) are written to `agent.sqlite3`; the copies in the
 user database are empty. Recall is hybrid: keyword, FTS5, FAISS, knowledge graph and
 recent conversation, merged and reranked (§7).

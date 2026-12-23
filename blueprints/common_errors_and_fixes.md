@@ -1584,3 +1584,18 @@ pressed; on Windows the window sometimes never finished opening.
 microphone on the window's thread. On Windows opening the sound system there could wait for good.
 **Fix (v2.5.55):** the page shows the listener's state only when it runs; the microphone opens when Mic is pressed.
 
+
+## A new install started with stores whose tables were made only on first use, and the shipped templates were months old
+
+**Symptom:** the blank databases a download starts from (`config/templates/db/`) had not changed since 3 October:
+four files, where an install in use has eight; ELI's own memory store (`agent.sqlite3`) held 3 tables of its 29, and
+the user's store lacked the claims spine, the emotion timeline, the working-memory pins and the fact backfill log.
+**Cause:** the first run (`init_data.init_all_data`) built only some stores; the rest of the tables were made by the
+code that writes them, the first time it did. The template check compared the templates with that first run, so it
+passed.
+**Fix (v2.5.56):** the first run builds every store and every table, each by the code that owns it (the agent store
+as a memory store like the user's, with its lessons and self-repair records; the calendar, capability state, audit
+ledger, document index and job queue). `tools/seed_template_dbs.py --check` now also fails on any table the code
+creates (a `CREATE TABLE` in `eli/`) that the first run does not build, on a store with no template and on a
+template of a store no longer built, so the templates cannot fall behind again. The eight templates were rebuilt,
+still with no rows.

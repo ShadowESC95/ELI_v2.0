@@ -9,7 +9,8 @@ ensures every table exists — no personal memories are written.
 
 ```
 artifacts/
-  db/              SQLite stores (user, agent, system_index, coding_memory, …)
+  db/              SQLite stores (user, agent, system_index, coding_memory, agenda, capability_state,
+                   orchestrator_audit, documents)
   vectors/         memory search index
   runtime/         snapshots, world model
   conversations/   chat logs

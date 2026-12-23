@@ -1390,14 +1390,22 @@ item belongs:
 - **Knowledge-graph entities & relations** — named things and how they connect.
 - **User Model brief** — a compact, pre-rendered summary of who you are, refreshed over time.
 
-### B.2 — Where it's stored (four local databases + three indexes)
+### B.2 — Where it's stored (eight local databases + three indexes)
 Everything is plain local files on your machine — no server, no cloud:
 - **`user.sqlite3`** — the main store: memories, conversation turns, habits, patterns, the User
   Model, and the knowledge graph.
-- **`agent.sqlite3`** — ELI's internal agent activity and performance metrics.
+- **`agent.sqlite3`** — ELI's own memory: its lessons, its mistakes and fixes, and its agents' activity
+  and performance metrics.
 - **`system_index.sqlite3`** — an index of your apps, executables, files, and folders (so "open
   the file manager" is instant).
 - **`coding_memory.sqlite3`** — remembered code bug-fixes.
+- **`agenda.sqlite3`** — ELI's own calendar and reminders.
+- **`documents.sqlite3`** — the text of every document ELI has read, so it can quote and search them.
+- **`capability_state.sqlite3`** and **`orchestrator_audit.sqlite3`** — what each action can do right
+  now, and the tamper-evident record of what ran.
+
+A new install starts with every table of every one of them already built and empty; nothing of yours is
+written until you use ELI.
 
 On top of the relational data sit three search indexes:
 - **FAISS vector index** — every stored text is turned into an "embedding" (a list of numbers

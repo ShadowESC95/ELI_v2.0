@@ -217,18 +217,23 @@ A single class that owns most persistent concerns:
 
 ## Schema
 
-The blank `user.sqlite3` template (`config/templates/db/user.sqlite3`) holds 28 tables and three
+The blank `user.sqlite3` template (`config/templates/db/user.sqlite3`) holds 32 tables and three
 FTS5 indexes. `memories` (+ `memories_fts`), `memories_archive`, `memory_meta`, `memory_lineage`,
-`semantic`, `conversation_turns`, `conversations`, `session_summaries`, `kg_entities` (+ FTS),
+`memory_claims`, `semantic`, `conversation_turns`, `conversations`, `session_summaries`, `kg_entities` (+ FTS),
 `kg_relations`, `recall_log`, `runtime_events`, `learning_replay`, `observations`, `habits`,
 `habit_events`, `habit_rules`, `user_patterns`, `user_model`, `eli_stances`, `belief_revisions`,
-`corrections`, `failures`, `error_tracking`, `improvements`, `capability_proposals`,
-`news_articles` (+ FTS), `news_reflections`. `memory_claims` is created on first use
-(`claims.ensure_schema`). `agent.sqlite3` holds `agent_dispatches` and `agent_metrics` (all its
-blank template has) and the self-improvement tables.
+`corrections`, `failures`, `error_tracking`, `improvements`, `capability_proposals`, `emotion_events`,
+`working_memory_pins`, `fact_backfill_log`, `news_articles` (+ FTS), `news_reflections`. `agent.sqlite3` is a
+memory store too (`get_agent_memory`): the memory schema, `agent_dispatches`, `agent_metrics`, `lessons` and the
+self-improvement tables (`code_patches`), 29 tables in all.
+
+Every table is built on the first run (`core/init_data.init_all_data`), each by the code that owns it, and the
+templates are that first run with no rows. `tools/seed_template_dbs.py --check` fails on a table the code creates
+that the first run does not build, so a table made only on first use cannot be missing from a new install again:
+until v2.5.56 the templates were four files, and the agent store's held 2 tables.
 
 `emotion_events` is owned by `cognition/emotion_timeline.py`, not the `Memory` class: it opens
-`user.sqlite3` directly and creates its table on first use. Columns: `ts`, `user_id`,
+`user.sqlite3` directly; the first run builds its table. Columns: `ts`, `user_id`,
 `session_id`, `detected`, `expressed`, `valence` (`negative`, `positive` or `neutral`),
 `confidence`, `source`, `arousal`, `user_text` and `eli_prior_action` (the action ELI ran on the
 preceding turn, so it can ask whether the mood turned because of something it did). Reads come
