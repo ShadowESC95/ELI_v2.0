@@ -1,7 +1,7 @@
 # ELI v2.0 — New User Installation Guide
 
 > **Updated for v2.5.36.** One hardware-aware GUI wizard.  
-> Releases: https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.55  
+> Releases: https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.56  
 > Full guide: **`first time Installation/INSTALLATION_GUIDE.md`**
 
 **Version:** 2.5.36 · open source under the GNU AGPL 3.0 (from v2.5.43)
