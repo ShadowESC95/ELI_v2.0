@@ -35,9 +35,22 @@ def _templates():
     return sorted(TEMPLATES.glob("*.sqlite3"))
 
 
-def test_the_four_blank_databases_are_shipped():
-    assert {p.name for p in _templates()} == {
-        "agent.sqlite3", "coding_memory.sqlite3", "system_index.sqlite3", "user.sqlite3"}
+def _tables(db):
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        return {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    finally:
+        con.close()
+
+
+def test_elis_own_memory_ships_the_whole_memory_schema(tmp_path):
+    """agent.sqlite3 is a memory store like the user's (get_agent_memory); its template held the two
+    dispatch tables, and the rest was made on first use."""
+    from eli.memory.memory import Memory
+    Memory(db_path=tmp_path / "blank.sqlite3")
+    schema = _tables(tmp_path / "blank.sqlite3")
+    for name in ("user.sqlite3", "agent.sqlite3"):
+        assert not schema - _tables(TEMPLATES / name), f"{name} lacks {sorted(schema - _tables(TEMPLATES / name))}"
 
 
 def test_no_template_holds_a_single_row_of_data():

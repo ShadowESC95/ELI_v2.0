@@ -3,10 +3,16 @@
 
 Writes config/templates/db/*.sqlite3 — copied by install.sh when artifacts/db
 is empty. Uses a temp ELI_DATA_DIR + ELI_DB_DIR so every store lands in staging.
+
+--check holds the templates to a fresh first run (eli.core.init_data.init_all_data): a store it builds with
+no template, a template of a store it no longer builds, a table or column missing from a template, and a
+table the code creates (a CREATE TABLE in eli/) that the first run does not build, so a store whose tables
+were made only on first use could not ship without them again.
 """
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -15,6 +21,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+TEMPLATES = ROOT / "config" / "templates" / "db"
+# The code whose tables are made after the first run, and why; every other CREATE TABLE in eli/ is built by it.
+MADE_LATER = {
+    "eli/tools/image_engine/image_engine/memory.py": "the history of made pictures, made with the first one",
+    "eli/gui/eli_pro_audio_gui_v2_0.py": "the window's own store, used only when ELI's memory package cannot be imported",
+}
+_CREATES = re.compile(r"CREATE\s+(?:VIRTUAL\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[\"`\[]?(\w+)[\"`\]]?\s*(?:\(|USING\b)",
+                      re.I)
 
 
 def _normalise_journal_mode(p: Path) -> None:
@@ -54,20 +69,54 @@ def _columns(db_path: Path) -> dict[str, set[str]]:
         return {t: {r[1] for r in conn.execute(f'PRAGMA table_info("{t}")')} for t in _table_set(db_path)}
 
 
-def _check_templates_current() -> int:
-    """Compare git templates against a fresh init_all_data staging build."""
-    import tempfile
-    staging = Path(tempfile.mkdtemp(prefix="eli_db_check_"))
-    db_dir = staging / "db"
-    db_dir.mkdir(parents=True, exist_ok=True)
-    os.environ["ELI_DATA_DIR"] = str(staging)
-    os.environ["ELI_DB_DIR"] = str(db_dir)
+def _first_run(prefix: str) -> tuple[Path, list]:
+    """A fresh first run in a staging folder of its own: (its data folder, the steps' results)."""
+    staging = Path(tempfile.mkdtemp(prefix=prefix))
+    for var, sub in (("ELI_DATA_DIR", "data"), ("ELI_CONFIG_DIR", "config"), ("ELI_CACHE_DIR", "cache")):
+        (staging / sub).mkdir(parents=True, exist_ok=True)
+        os.environ[var] = str(staging / sub)
+    os.environ["ELI_DB_DIR"] = str(staging / "data" / "db")
+    os.environ["ELI_PERSONA_AUTO_PATH"] = str(staging / "config" / "persona.auto.txt")
+    for var in ("ELI_USER_DB", "ELI_MEMORY_DB", "ELI_AGENT_DB"):
+        os.environ.pop(var, None)
 
     from eli.core.init_data import init_all_data
 
-    init_all_data()
-    out = ROOT / "config" / "templates" / "db"
+    return staging, init_all_data(verbose=prefix.startswith("eli_db_seed"))
+
+
+def tables_not_built(data: Path) -> dict[str, list[str]]:
+    """The tables the code creates that the first run in `data` did not build: {table: [files]}."""
+    built: set[str] = set()
+    for f in data.rglob("*"):
+        if f.is_file() and f.suffix in (".sqlite3", ".sqlite", ".db"):
+            built |= _table_set(f)
+    missing: dict[str, list[str]] = {}
+    for py in sorted((ROOT / "eli").rglob("*.py")):
+        rel = py.relative_to(ROOT).as_posix()
+        if rel in MADE_LATER:
+            continue
+        for name in set(_CREATES.findall(py.read_text(encoding="utf-8", errors="replace"))) - built:
+            missing.setdefault(name, []).append(rel)
+    return missing
+
+
+def _check_templates_current() -> int:
+    """Compare git templates against a fresh init_all_data staging build."""
+    staging, results = _first_run("eli_db_check_")
+    db_dir = staging / "data" / "db"
+    out = TEMPLATES
     ok = True
+    for name, step_ok, detail in results:
+        if not step_ok:
+            print(f"[ERR] first-run step {name} failed: {detail}", file=sys.stderr)
+            ok = False
+    for table, files in sorted(tables_not_built(staging / "data").items()):
+        print(f"[ERR] {table} ({', '.join(files)}) is not built by the first run", file=sys.stderr)
+        ok = False
+    for stale in sorted({p.name for p in out.glob("*.sqlite3")} - {p.name for p in db_dir.glob("*.sqlite3")}):
+        print(f"[ERR] template {stale} is of a store the first run does not build", file=sys.stderr)
+        ok = False
     for live in sorted(db_dir.glob("*.sqlite3")):
         template = out / live.name
         if not template.exists():
@@ -98,23 +147,20 @@ def _check_templates_current() -> int:
 def main() -> int:
     if "--check" in sys.argv:
         return _check_templates_current()
-    staging = Path(tempfile.mkdtemp(prefix="eli_db_seed_"))
-    db_dir = staging / "db"
-    db_dir.mkdir(parents=True, exist_ok=True)
-    out = ROOT / "config" / "templates" / "db"
+    staging, results = _first_run("eli_db_seed_")
+    db_dir = staging / "data" / "db"
+    out = TEMPLATES
     out.mkdir(parents=True, exist_ok=True)
 
-    os.environ["ELI_DATA_DIR"] = str(staging)
-    os.environ["ELI_DB_DIR"] = str(db_dir)
-
-    from eli.core.init_data import init_all_data
     from eli.core import memory_reset as mr
 
-    results = init_all_data(verbose=True)
     failed = [n for n, ok, _ in results if not ok]
     if failed:
         print(f"[WARN] init steps deferred: {', '.join(failed)}")
 
+    for stale in sorted(set(out.glob("*.sqlite3")) - {out / p.name for p in db_dir.glob("*.sqlite3")}):
+        stale.unlink()
+        print(f"  [OK] removed {stale.name}: the first run no longer builds it")
     copied = 0
     for p in sorted(db_dir.glob("*.sqlite3")):
         mr.clear_db(p)

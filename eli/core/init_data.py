@@ -12,10 +12,14 @@ the installer AND on every boot.
 
 Stores covered (see eli/core/paths.py for locations):
   • user.sqlite3         — memory, conversations, habits, patterns, user_model,
-                           observations, session_summaries, knowledge-graph
+                           observations, session_summaries, knowledge-graph, news,
+                           runtime events, claims, emotion timeline, pins
   • system_index.sqlite3 — desktop apps / executables / recent files / user dirs
   • coding_memory.sqlite3 — code bug-fix memory
-  • agent.sqlite3        — agent dispatch + metrics telemetry
+  • agent.sqlite3        — agent dispatch + metrics telemetry, ELI's own memory,
+                           lessons, self-repair records
+  • agenda, capability_state, orchestrator_audit, documents
+                         — stores of their own; the job queue under jobs/
 
 Usage:
     python -m eli.core.init_data            # build everything, print a report
@@ -59,6 +63,15 @@ def init_all_data(verbose: bool = False) -> List[Tuple[str, bool, str]]:
             results.append((name, True, str(detail)))
         except Exception as e:  # pragma: no cover - defensive
             results.append((name, False, f"{type(e).__name__}: {e}"))
+
+    def _built(conn, *makers) -> None:
+        """Run each table maker on `conn`, then commit and close it."""
+        try:
+            for make in makers:
+                make(conn)
+            conn.commit()
+        finally:
+            conn.close()
 
     # 0) Data directories (idempotent mkdir via platformdirs/paths).
     def _paths():
@@ -162,11 +175,24 @@ def init_all_data(verbose: bool = False) -> List[Tuple[str, bool, str]]:
         return "coding_bug_fixes"
     _step("coding_memory", _coding)
 
-    # 6) agent.sqlite3 — agent dispatch + metrics telemetry.
+    # 6) agent.sqlite3 — agent dispatch + metrics telemetry, ELI's own memory (a Memory store like the
+    #    user's: the memory schema, the profile tables its upkeep reads and the events it records), its
+    #    lessons and its self-repair records.
     def _agent():
+        import sqlite3
         from eli.cognition.agent_bus import ensure_agent_tables
+        from eli.core.paths import agent_db_path
+        from eli.memory import get_agent_memory
+        from eli.runtime import evidence_ledger, lessons
+        from eli.runtime.profile_extractor import ensure_profile_tables
+        from eli.runtime.self_improvement import _ensure_failure_tables
         ensure_agent_tables()
-        return "agent_dispatches, agent_metrics"
+        get_agent_memory()
+        ensure_profile_tables(agent_db_path())
+        _built(evidence_ledger._connect(agent_db_path()))
+        _built(lessons._connect())
+        _built(sqlite3.connect(str(agent_db_path()), timeout=30), _ensure_failure_tables)
+        return "agent_dispatches, agent_metrics, memory schema, profile, runtime_events, lessons, self-repair"
     _step("agent", _agent)
 
     # 7) user.sqlite3 news cache schema (news_articles + FTS) and reflections. Constructing
@@ -183,17 +209,39 @@ def init_all_data(verbose: bool = False) -> List[Tuple[str, bool, str]]:
     # 8) user.sqlite3 — runtime-events evidence ledger (telemetry signatures used by
     #    autonomy/goal-genesis). Schema only; no events written.
     def _events():
-        from eli.runtime.evidence_ledger import _connect, ensure_schema
-        conn = _connect()
-        try:
-            ensure_schema(conn)
-            conn.commit()
-        finally:
-            conn.close()
+        from eli.runtime.evidence_ledger import _connect
+        _built(_connect())
         return "runtime_events"
     _step("user.runtime_events", _events)
 
-    # 9) persona.auto.txt — runtime overlay seeded from template when absent.
+    # 9) user.sqlite3 — the tables the modules that write them would otherwise make on first use, so a
+    #    fresh install and the shipped templates hold every table (tools/seed_template_dbs.py --check
+    #    finds one the code makes that the first run does not).
+    def _user_owned():
+        import sqlite3
+        from eli.cognition import emotion_timeline
+        from eli.cognition.working_memory import WorkingMemory
+        from eli.core.paths import user_db_path
+        from eli.memory import claims
+        _built(sqlite3.connect(str(user_db_path()), timeout=30),
+               emotion_timeline._ensure, claims.ensure_schema, WorkingMemory._ensure_table)
+        return "emotion_events, memory_claims, working_memory_pins"
+    _step("user.owned", _user_owned)
+
+    # 10) The stores of their own: ELI's calendar, capability state, the orchestrator's audit ledger,
+    #     the document index and the job queue.
+    def _own_stores():
+        from eli.memory.document_index import DocumentIndex
+        from eli.planning import jobqueue
+        from eli.runtime import agenda, capability_state, orchestrator_audit_ledger
+        for conn in (agenda._connect(), capability_state._connect(), orchestrator_audit_ledger._connect(),
+                     jobqueue._db()):
+            _built(conn)
+        DocumentIndex()
+        return "agenda, capability_state, orchestrator_audit, documents, jobs"
+    _step("own_stores", _own_stores)
+
+    # 11) persona.auto.txt — runtime overlay seeded from template when absent.
     _step("persona.overlay", seed_persona_overlay)
 
     if verbose:

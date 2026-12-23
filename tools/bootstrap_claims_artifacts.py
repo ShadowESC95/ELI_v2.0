@@ -15,12 +15,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 MIN_CAPS = 200
-_EXPECTED_DBS = (
-    "user.sqlite3",
-    "agent.sqlite3",
-    "system_index.sqlite3",
-    "coding_memory.sqlite3",
-)
 
 
 def store_dir() -> Path:
@@ -45,11 +39,12 @@ def _ensure_db_stores() -> bool:
         from eli.core.init_data import init_all_data
 
         init_all_data()
-        missing = [n for n in _EXPECTED_DBS if not (artifact_dir / n).exists()]
+        expected = sorted(p.name for p in template_dir.glob("*.sqlite3"))
+        missing = [n for n in expected if not (artifact_dir / n).exists()]
         if missing:
             print(f"[WARN] DB stores missing after init: {', '.join(missing)}", file=sys.stderr)
             return False
-        print(f"[OK] database stores ({len(_EXPECTED_DBS)} blank SQLite files)")
+        print(f"[OK] database stores ({len(expected)} blank SQLite files)")
         return True
     except Exception as e:
         print(f"[WARN] DB bootstrap skipped: {e}", file=sys.stderr)

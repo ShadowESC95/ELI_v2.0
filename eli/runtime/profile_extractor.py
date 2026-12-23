@@ -170,6 +170,9 @@ def ensure_profile_tables(db_path: Path | None = None) -> None:
     backfill_semantic_from_patterns(cur)
     reconcile_single_valued_patterns(cur)
 
+    # Which sessions the fact backfill has mined.
+    cur.execute("CREATE TABLE IF NOT EXISTS fact_backfill_log (session_id TEXT PRIMARY KEY, ts REAL)")
+
     con.commit()
     con.close()
 
@@ -1576,15 +1579,10 @@ def backfill_facts_from_sessions(
             """
         ).fetchall()
 
-        # An explicit log, not an inference. "Does the stored summary contain a USER FACTS section"
-        # doesn't work: write_llm_session_summary persists a processed summary, not the raw
-        # sectioned output, so the test never matched and every run re-summarised the whole history.
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS fact_backfill_log (
-                session_id TEXT PRIMARY KEY,
-                ts REAL
-            )""")
-        con.commit()
+        # An explicit log (fact_backfill_log, made by ensure_profile_tables), not an inference. "Does the
+        # stored summary contain a USER FACTS section" doesn't work: write_llm_session_summary persists a
+        # processed summary, not the raw sectioned output, so the test never matched and every run
+        # re-summarised the whole history.
         done: set = set()
         try:
             done = {str(r[0]) for r in

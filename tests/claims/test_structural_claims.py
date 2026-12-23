@@ -1,5 +1,5 @@
 """CLAIM: the headline structural facts hold — the 14-agent bus, 5 reasoning
-modes, 12 main GUI tabs, 4 SQLite stores, and the load-bearing callables the
+modes, 12 main GUI tabs, every shipped SQLite store, and the load-bearing callables the
 blueprints describe (netguard, evidence-planner, report-pipeline, autonomy ticks,
 grounding gate, etc.) all actually exist and are wired.
 """
@@ -61,8 +61,8 @@ def test_main_tab_creator_defined_and_called(creator):
     assert f"self.{creator}()" in _GUI_SRC, f"{creator} not called in init"
 
 
-# ── 4 SQLite stores ──────────────────────────────────────────────────────────
-_DBS = ["user.sqlite3", "agent.sqlite3", "system_index.sqlite3", "coding_memory.sqlite3"]
+# ── every SQLite store a download ships ─────────────────────────────────────
+_DBS = sorted(p.name for p in (H.REPO / "config" / "templates" / "db").glob("*.sqlite3"))
 
 
 @pytest.mark.parametrize("db", _DBS, ids=_DBS)

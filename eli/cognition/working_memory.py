@@ -295,23 +295,28 @@ class WorkingMemory:
                     pass
         return saved
 
+    @staticmethod
+    def _ensure_table(conn: Any) -> None:
+        """working_memory_pins, as persist() writes it and the first run builds it."""
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS working_memory_pins (
+                key TEXT PRIMARY KEY,
+                text TEXT NOT NULL,
+                source TEXT DEFAULT 'auto',
+                importance REAL DEFAULT 0.5,
+                hit_count INTEGER DEFAULT 1,
+                saved_at REAL
+            )
+        """)
+        if "last_hit" not in {r[1] for r in conn.execute("PRAGMA table_info(working_memory_pins)")}:
+            conn.execute("ALTER TABLE working_memory_pins ADD COLUMN last_hit REAL")
+
     def persist(self, db_path: str) -> None:
         """Persist high-importance pinned facts to SQLite for cross-session recovery."""
         import sqlite3
         try:
             conn = sqlite3.connect(str(db_path))
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS working_memory_pins (
-                    key TEXT PRIMARY KEY,
-                    text TEXT NOT NULL,
-                    source TEXT DEFAULT 'auto',
-                    importance REAL DEFAULT 0.5,
-                    hit_count INTEGER DEFAULT 1,
-                    saved_at REAL
-                )
-            """)
-            if "last_hit" not in {r[1] for r in conn.execute("PRAGMA table_info(working_memory_pins)")}:
-                conn.execute("ALTER TABLE working_memory_pins ADD COLUMN last_hit REAL")
+            self._ensure_table(conn)
             conn.execute("DELETE FROM working_memory_pins")
             for key, fact in self._facts.items():
                 # A recalled memory is already in long-term memory and comes back when it is
