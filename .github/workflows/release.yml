@@ -386,6 +386,7 @@ jobs:
           ./configure --prefix=/usr/local --disable-mac-universal --disable-static
           make
           sudo make install
+          sudo cp include/pa_mac_core.h /usr/local/include/   # PyAudio needs it on a Mac, and make install leaves it out
 
       - name: Install dependencies (core hard-fails; optional extras degrade loudly)
         run: |
