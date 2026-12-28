@@ -103,7 +103,7 @@ def test_a_published_pack_is_never_rebuilt_over():
 def test_everything_that_installs_the_runtime_takes_it_from_that_source(path, installs):
     text = (ROOT / path).read_text()
     assert text.count('llama_src="$(python packaging/llama_source.py)"') == installs
-    assert text.count('pip install "$llama_src"') == installs
+    assert len(re.findall(r'(?:pip install|\bget) "\$llama_src"', text)) == installs
     assert "pip install llama-cpp-python" not in text
 
 
@@ -155,12 +155,15 @@ def test_a_push_asks_for_no_more_mac_runners_than_github_gives_at_once():
 def test_the_mac_app_carries_cpu_code_for_the_processor_it_runs_on():
     """Every release job sets SOURCE_DATE_EPOCH, which turns llama.cpp's tuning for the build machine
     off, and nothing else named a target: the Mac's bundled engine was plain ARMv8.0, without the
-    dot-product instructions ggml's quantised kernels use. Every arm64 Mac runs Apple M1's."""
+    dot-product instructions ggml's quantised kernels use. Every arm64 Mac runs Apple M1's, and every Intel
+    Mac on macOS 13 has AVX2."""
     wf = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
     runs = "\n".join(str(step.get("run") or "") for step in wf["jobs"]["build-macos"]["steps"])
-    (line,) = [ln for ln in runs.splitlines() if 'pip install "$llama_src"' in ln]
-    assert "-DCMAKE_C_FLAGS=-mcpu=apple-m1" in line and "-DCMAKE_CXX_FLAGS=-mcpu=apple-m1" in line
-    assert "-DGGML_NATIVE=OFF" in line and "GGML_METAL" not in line      # Metal and Accelerate as upstream sets them
+    (line,) = [ln for ln in runs.splitlines() if ln.rstrip().endswith('"$llama_src"')]
+    assert "-DGGML_NATIVE=OFF ${{ matrix.engine }}" in line
+    macs = {m["kind"]: m["engine"] for m in wf["jobs"]["build-macos"]["strategy"]["matrix"]["include"]}
+    assert all(f"-DCMAKE_{c}_FLAGS=-mcpu=apple-m1" in macs["arm64"] and f"-DCMAKE_{c}_FLAGS=-march=x86-64-v3" in macs["intel"]
+               for c in ("C", "CXX")) and "GGML_METAL" not in macs["arm64"]      # Metal and Accelerate as upstream sets them
 
 
 @pytest.mark.parametrize("path", [".github/workflows/release.yml", "packaging/ci_linux_deps.sh"])

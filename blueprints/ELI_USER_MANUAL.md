@@ -149,7 +149,8 @@ Windows, macOS and Linux** before it can publish.
   it), **ELI Server (phone and web)** (Start Menu only — not on the desktop; that used to open two
   windows), and **Uninstall** (Start Menu and desktop). Only one ELI window runs at a time
   (v2.4.23+).
-- **macOS (Apple Silicon):** open the `.dmg`, drag **ELI** into Applications. First launch is
+- **macOS:** take the `-macos-arm64.dmg` for a Mac with an Apple chip (macOS 14 or later) or the
+  `-macos-intel.dmg` for an Intel one (macOS 13.5 or later); Apple menu → About This Mac says which. Open it, drag **ELI** into Applications. First launch is
   right-click → **Open** (the app is not signed with an Apple developer ID or notarised).
   Apple-GPU acceleration is built in — nothing to set up.
 - **Linux:** `chmod +x ELI_v2-<version>-x86_64.AppImage` and run it. On first launch it offers

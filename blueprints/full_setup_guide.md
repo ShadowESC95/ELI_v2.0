@@ -3,7 +3,7 @@
 > **Updated for v2.5.36 (November 2026).** Release **v2.5.56** on GitHub; open source
 > under the GNU AGPL 3.0 (with the terms in NOTICE) from this release on.
 > Primary install: **prebuilt installers on GitHub Releases** — `ELI-Setup-<v>.exe`
-> (Windows), the `.dmg` (macOS, Apple Silicon), the `.AppImage` (Linux). Every packaged
+> (Windows), the `.dmg` (macOS, one for Apple chips and one for Intel), the `.AppImage` (Linux). Every packaged
 > app is started in CI before a release goes out, and the Windows installer is run first.
 > Data lives in a per-user `ELI_v2` folder and survives upgrades; `--fresh-start` resets it.
 

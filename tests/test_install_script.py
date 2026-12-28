@@ -298,8 +298,10 @@ def test_both_installers_install_eli_within_the_lock_and_fall_back_the_same_way(
     install kept the newest Qt's add-on packages beside the locked Qt. And on Windows a lock
     that could not be met ended the installer, where install.sh went on to the ranges."""
     sh = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
-    assert '_LOCKED=(-c "$REQ")' in sh
-    assert sh.index('_LOCKED=(-c "$REQ")') < sh.index('_pip install -e ".[full]"') < sh.index("--ignore-installed")
+    locked = '_LOCKED=(-c "$SCRIPT_DIR/requirements.lock.txt")'
+    assert sh.index(locked) < sh.index('_pip install -e ".[full]"') < sh.index("--ignore-installed")
+    # a Mac's file names ranges, and an Intel Mac was given packages with no build for one
+    assert any('_LOCKED[@]' in l and "-r " in l for l in sh.splitlines() if "--ignore-installed" in l)
     ps = _ps1_code()
     assert '$Locked = @("-c", $RequirementsFile)' in ps and "@EliTarget @Locked" in ps
     assert ps.index("@EliTarget @Locked") < ps.index("-r $RequirementsFile --quiet")

@@ -79,6 +79,7 @@ So: the wizard makes **chat + memory + voice + GUI** complete and hardware-aware
 | Linux, editable / older system | `*-linux-portable.tar.gz` | `./ELI_Setup.sh` |
 | Debian / Ubuntu package | `ELI_v2-*-amd64.deb` | `eli-v2` (first start installs into `~/.local/share/ELI_v2`) |
 | macOS Apple Silicon | `*-macos-arm64.dmg` | Drag to Applications |
+| macOS Intel | `*-macos-intel.dmg` | Drag to Applications |
 | Clone / developer | git checkout | `./scripts/eli_setup.sh` |
 | Android Termux | tree / clone | `bash scripts/install_android.sh` |
 

@@ -2,7 +2,7 @@
 
 > **Updated for v2.5.36 (November 2026).** The primary way to install ELI is now the
 > **prebuilt installers on GitHub Releases** — `ELI-Setup-<v>.exe` (Windows),
-> the `.dmg` (macOS, Apple Silicon), the `.AppImage` (Linux). All three are built in CI and
+> the `.dmg` (macOS, one for Apple chips and one for Intel), the `.AppImage` (Linux). All three are built in CI and
 > started there before a release goes out (the Windows installer is run first); the macOS
 > app is only ad-hoc signed, so macOS asks once before opening it. First launch offers GPU
 > acceleration (NVIDIA CUDA / AMD or Intel Vulkan; Apple Metal is built in) and a starter

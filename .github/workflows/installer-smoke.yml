@@ -48,8 +48,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the oldest and the current Ubuntu a runner offers, Apple silicon, and Windows
-        os: [ubuntu-22.04, ubuntu-24.04, macos-latest, windows-latest]
+        # the oldest and the current Ubuntu a runner offers, both kinds of Mac, and Windows
+        os: [ubuntu-22.04, ubuntu-24.04, macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

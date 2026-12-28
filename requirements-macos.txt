@@ -40,7 +40,7 @@ faiss-cpu>=1.7
 
 # TTS
 piper-tts>=1.4
-onnxruntime>=1.25; python_version >= "3.11"
+onnxruntime>=1.23; python_version >= "3.11"   # the last with an Intel Mac build is 1.23.2
 onnxruntime>=1.15; python_version < "3.11"   # the newest with a Python 3.10 build is older
 openwakeword>=0.4.0  # local self-trained wake-word detector (no account)
 pyttsx3>=2.9
@@ -55,10 +55,11 @@ PyAudio>=0.2
 audioop-lts>=0.2.1; python_version >= "3.13"
 
 # Image generation
-diffusers>=0.37
-safetensors>=0.7
-accelerate>=1.13
-transformers>=5.6
+# PyTorch and what runs on it: no build for Intel Macs since 2.2, which cannot read NumPy 2.
+diffusers>=0.37; platform_machine != "x86_64"
+safetensors>=0.7; platform_machine != "x86_64"
+accelerate>=1.13; platform_machine != "x86_64"
+transformers>=5.6; platform_machine != "x86_64"
 tokenizers>=0.22,<=0.23.0
 
 # Documents / reports
@@ -69,7 +70,7 @@ python-docx>=1.1
 
 # PyTorch (MPS — Apple Silicon or CPU)
 # pip install torch torchvision torchaudio
-torch>=2.0
+torch>=2.0; platform_machine != "x86_64"
 
 python-dateutil>=2.9
 filelock>=3.29

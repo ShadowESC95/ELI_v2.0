@@ -2,8 +2,10 @@
 # ELI v2 — package the PyInstaller .app into a drag-to-Applications .dmg.
 #
 # Prerequisite: `pyinstaller --noconfirm ELI.spec` (produces dist/ELI.app).
-# Usage:        bash packaging/macos/build-dmg.sh
-# Output:       dist/ELI_v2-<version>-macos-<arch>.dmg  (+ .sha256)
+# Usage:        bash packaging/macos/build-dmg.sh, with the MACOSX_DEPLOYMENT_TARGET of the build: the oldest
+#               macOS the app is for (without it, this Mac's own)
+# Output:       dist/ELI_v2-<version>-macos-arm64.dmg on an Apple-chip Mac, -macos-intel.dmg on an
+#               Intel one (+ .sha256): the app runs on the kind of Mac it was built on.
 #
 # Signing: the app is ad-hoc signed (required on Apple Silicon). Distribution
 # without Gatekeeper warnings needs a Developer ID certificate + notarization —
@@ -23,10 +25,18 @@ import gen_version_info; print(gen_version_info.project_version(pathlib.Path(r'$
 ")"
 [ -n "$VERSION" ] || fail "could not read version from pyproject.toml"
 ARCH="$(uname -m)"
-DMG="$ROOT/dist/ELI_v2-${VERSION}-macos-${ARCH}.dmg"
+case "$ARCH" in
+    x86_64) KIND=intel; MACS="Macs with an Intel processor" ;;
+    *)      KIND="$ARCH"; MACS="Macs with an Apple chip (M1 or later)" ;;
+esac
+OLDEST="${MACOSX_DEPLOYMENT_TARGET:-$(sw_vers -productVersion | cut -d. -f1,2)}"
+DMG="$ROOT/dist/ELI_v2-${VERSION}-macos-${KIND}.dmg"
 
 [ -d "$APP" ] || fail "dist/ELI.app not found — run: pyinstaller --noconfirm ELI.spec"
 [ -x "$APP/Contents/MacOS/ELI" ] || fail "ELI.app is missing its executable — the PyInstaller build is incomplete"
+
+"${PYTHON:-python3}" "$ROOT/packaging/macos/app_check.py" "$APP" --arch "$ARCH" --macos "$OLDEST" \
+    || fail "ELI.app would not open on every Mac it is for"
 
 echo "[build-dmg] ad-hoc signing ELI.app (required on Apple Silicon)"
 codesign --force --deep --sign - "$APP" || fail "ad-hoc codesign failed"
@@ -51,7 +61,9 @@ done
 # The app is not notarized by Apple (that needs an Apple Developer ID), so macOS stops it the first time it is
 # opened. From macOS 15 a right-click > Open no longer lets it through: the way is in System Settings, and the
 # volume says so where the app is dragged from.
-cat > "$STAGE/Read me first - opening ELI.txt" <<'README'
+{ printf 'This ELI is for %s with macOS %s or later.\n' "$MACS" "$OLDEST"
+  printf 'Which one a Mac is: Apple menu > About This Mac. "Chip" is an Apple chip, "Processor" is Intel.\n\n'
+  cat; } > "$STAGE/Read me first - opening ELI.txt" <<'README'
 Opening ELI the first time
 
 1. Drag ELI into the Applications folder, and open it from there.

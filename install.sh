@@ -1021,9 +1021,11 @@ else
 fi
 # The lock bounds this install too. Without it pip took the newest of everything here and the
 # lock replaced it below: the newest Qt's add-on packages stayed behind, built for a Qt no
-# longer installed. Where the lock cannot be met on this Python, as before.
+# longer installed. A Mac's own file names ranges, and the lock bounds them too: an Intel Mac was given
+# packages with no ready-made build for one (cryptography, zeroconf) and needed compilers for them.
+# Where the lock cannot be met on this Python, as before.
 _LOCKED=()
-[ "$REQ" = "$SCRIPT_DIR/requirements.lock.txt" ] && _LOCKED=(-c "$REQ")
+[ "$USE_LATEST" -eq 0 ] && [ -f "$SCRIPT_DIR/requirements.lock.txt" ] && _LOCKED=(-c "$SCRIPT_DIR/requirements.lock.txt")
 if ! ( cd "$SCRIPT_DIR" && _pip install -e ".[full]" ${_LOCKED[@]+"${_LOCKED[@]}"} ) \
    && ! ( cd "$SCRIPT_DIR" && _pip install -e ".[full]" ); then
     # pip installs a set all or nothing. Install ELI itself; its dependencies follow below.
@@ -1059,7 +1061,7 @@ REQ_INSTALL="$(_requirements_but_the_installed_engine "$REQ")"
 # The lock pins versions captured on ONE python/distro. Where a pin has no build, or one
 # package fails to compile, pip installs none of the set (GUI toolkit included). The lock is
 # a nicety, not a requirement: fall back to the RANGES, as a set, then one at a time.
-if ! _pip install ${_PIP_LINKS[@]+"${_PIP_LINKS[@]}"} -r "$REQ_INSTALL" --quiet --ignore-installed; then
+if ! _pip install ${_PIP_LINKS[@]+"${_PIP_LINKS[@]}"} ${_LOCKED[@]+"${_LOCKED[@]}"} -r "$REQ_INSTALL" --quiet --ignore-installed; then
     RANGES="$SCRIPT_DIR/requirements-full.txt"
     { [ "$OS" != "Darwin" ] && [ -f "$RANGES" ]; } || RANGES="$REQ"
     warn "The dependency set did not install as a whole on $("$PYTHON_VENV" -V 2>&1)."

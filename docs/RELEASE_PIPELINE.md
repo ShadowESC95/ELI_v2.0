@@ -17,7 +17,8 @@ produces on the Release page:
 |---|---|
 | `ELI-Setup-<v>.exe` | Windows installer (Inno Setup, per-user, no admin) |
 | `ELI_v2-<v>-windows-x64.zip` | Windows portable — unzip, run `ELI\ELI.exe` |
-| `ELI_v2-<v>-macos-arm64.dmg` | macOS Apple Silicon — drag ELI.app to Applications |
+| `ELI_v2-<v>-macos-arm64.dmg` | macOS 14 or later on an Apple chip (M1 or later): drag ELI.app to Applications |
+| `ELI_v2-<v>-macos-intel.dmg` | macOS 13.5 or later on an Intel processor: the same, without image generation (PyTorch has no Intel Mac build); models run on the processor |
 | `ELI_v2-<v>-x86_64.AppImage` | Linux — `chmod +x` and run (needs glibc 2.39 or newer; needs libfuse2, or `--appimage-extract-and-run`) |
 | `ELI_v2-<v>-linux-portable.tar.gz` | classic source tarball (`./ELI_Setup.sh`) with the Piper voices, the text embedder, the GPU packs and offline GUI wheels |
 | `ELI_v2-<v>-gpl-sources.tar.gz` | the exact source of the GPL packages the builds carry (piper-tts with espeak-ng, PyAutoGUI's helpers), listed in its `SOURCES.md`, and `LGPL_SOURCES.md` beside it: each LGPL package the builds carry (Qt for Python and the Qt inside it, zeroconf, chardet, python-xlib, ...), its version and the address of that version's source (`packaging/gpl_sources.py`) |

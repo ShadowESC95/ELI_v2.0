@@ -8,7 +8,8 @@
 # Builds in parallel and uploads to the GitHub Release for that tag:
 #   Windows : ELI-Setup-<v>.exe (Inno Setup) + ELI_v2-<v>-windows-x64.zip (portable, ELI.exe inside)
 #   WoA     : ELI_v2-<v>-windows-arm64-portable.zip (lean, experimental — cross-built on ubuntu)
-#   macOS   : ELI_v2-<v>-macos-arm64.dmg (drag-to-Applications, ad-hoc signed)
+#   macOS   : ELI_v2-<v>-macos-arm64.dmg (Apple chip) + ELI_v2-<v>-macos-intel.dmg (Intel), each
+#             drag-to-Applications, ad-hoc signed, and opened from the .dmg before it is published
 #   Linux   : ELI_v2-<v>-x86_64.AppImage + ELI_v2-<v>-linux-portable.tar.gz
 #             + ELI_v2-<v>-gpl-sources.tar.gz (source of the GPL packages every build carries)
 #   Source  : eli_v2_0-<v>.whl + sdist .tar.gz + .deb + windows-portable.zip
@@ -334,9 +335,32 @@ jobs:
       ELI_REQUIRE_VOICES: "1"
       ELI_REQUIRE_EMBEDDER: "1"
       GH_TOKEN: ${{ github.token }}
-    name: macos (app + dmg, arm64)
+      # The oldest macOS the app is for. Everything compiled below is built for it, not for the runner's (the engine
+      # was built for macOS 26 only), uv takes no package made for a newer one, and app_check.py holds the
+      # finished app to it.
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.oldest }}
+      UV_SYSTEM_PYTHON: "1"
+      UV_CONSTRAINT: ${{github.workspace}}/packaging/llama_cpp_constraints.txt ${{github.workspace}}/.build-constraints/lock.txt
+    name: macos (app + dmg, ${{ matrix.kind }})
     needs: guard
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Every Apple chip runs the M1's instructions; faiss and onnxruntime are made for macOS 14 and later.
+          - kind: arm64
+            runner: macos-latest
+            oldest: "14.0"
+            platform: aarch64-apple-darwin
+            engine: -DCMAKE_C_FLAGS=-mcpu=apple-m1 -DCMAKE_CXX_FLAGS=-mcpu=apple-m1
+          # Every Intel Mac on macOS 13 has AVX2. Metal is off, as in llama.cpp's own Intel build: its shaders
+          # are written for Apple's GPUs. macos-15-intel is GitHub's last Intel image (until autumn 2027).
+          - kind: intel
+            runner: macos-15-intel
+            oldest: "13.5"
+            platform: x86_64-apple-darwin
+            engine: -DGGML_METAL=OFF -DCMAKE_C_FLAGS=-march=x86-64-v3 -DCMAKE_CXX_FLAGS=-march=x86-64-v3
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -350,23 +374,34 @@ jobs:
       - name: Set SOURCE_DATE_EPOCH (reproducible timestamps)
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
-      - name: System build deps (portaudio for PyAudio)
-        run: brew install portaudio
+      - name: PortAudio for PyAudio (Homebrew's is built for the runner's macOS only)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 5 --retry-delay 5 -o portaudio.tgz https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz
+          echo "47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def  portaudio.tgz" | shasum -a 256 -c -
+          tar -xzf portaudio.tgz
+          cd portaudio
+          sed -i '' 's/ -Werror//' configure   # a newer clang warns about what 2021's did not
+          ./configure --prefix=/usr/local --disable-mac-universal --disable-static
+          make
+          sudo make install
 
       - name: Install dependencies (core hard-fails; optional extras degrade loudly)
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip wheel
-          pip install -r requirements-build.txt
-          # Every arm64 Mac runs Apple M1's instructions. With no target named (SOURCE_DATE_EPOCH turns
-          # llama.cpp's own tuning off) ggml's CPU code was plain ARMv8.0, without the dot-product
-          # instructions its quantised kernels use. Metal and Accelerate stay built in, as upstream sets them.
+          # uv, not pip: pip takes the packages made for the runner's own macOS.
+          python -m pip install --upgrade pip wheel "uv==0.13.5"
+          get() { uv pip install --python-platform ${{ matrix.platform }} "$@"; }
+          get -r requirements-build.txt
+          # The processor is named: with SOURCE_DATE_EPOCH llama.cpp's own tuning is off, and ggml's CPU code was
+          # plain ARMv8.0, without the dot-product instructions its quantised kernels use.
           llama_src="$(python packaging/llama_source.py)"
-          CMAKE_ARGS="-DGGML_NATIVE=OFF -DCMAKE_C_FLAGS=-mcpu=apple-m1 -DCMAKE_CXX_FLAGS=-mcpu=apple-m1" pip install "$llama_src"
-          pip install ".[$(echo $REQUIRED_EXTRAS | tr ' ' ',')]"
+          CMAKE_ARGS="-DGGML_NATIVE=OFF ${{ matrix.engine }}" get "$llama_src"
+          get ".[$(echo $REQUIRED_EXTRAS | tr ' ' ',')]"
           for extra in $OPTIONAL_EXTRAS; do
-            pip install ".[$extra]" \
-              || echo "::warning::optional extra '$extra' has no installable wheels on macos-arm64 — shipped build degrades cleanly without it"
+            get ".[$extra]" \
+              || echo "::warning::optional extra '$extra' has no installable wheels for macos-${{ matrix.kind }} — shipped build degrades cleanly without it"
           done
 
       - name: Generate capability manifests (bundled introspection data)
@@ -399,23 +434,46 @@ jobs:
           cd dist
           rm -rf ELI ELI.app
           for f in *.dmg; do
-            shasum -a 256 "$f" >> SHA256SUMS-macos.txt
+            shasum -a 256 "$f" >> SHA256SUMS-macos-${{ matrix.kind }}.txt
             size=$(stat -f%z "$f")
             if [ "$size" -ge 2147483648 ]; then
               echo "::error::$f is $size bytes — over GitHub's 2 GiB release-asset limit. Trim OPTIONAL_EXTRAS in release.yml."
               exit 1
             fi
           done
-          cat SHA256SUMS-macos.txt
+          cat SHA256SUMS-macos-${{ matrix.kind }}.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: eli-macos
+          name: eli-macos-${{ matrix.kind }}
           retention-days: 3   # build intermediates; the publish job consumes them immediately
           path: |
             dist/*.dmg
-            dist/SHA256SUMS-macos.txt
+            dist/SHA256SUMS-macos-${{ matrix.kind }}.txt
           if-no-files-found: error
+
+  open-macos:
+    # The finished .dmg on a Mac that did not build it, with the oldest macOS a runner of its kind has.
+    name: open the dmg (${{ matrix.kind }})
+    needs: build-macos
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: arm64, runner: macos-15}
+          - {kind: intel, runner: macos-15-intel}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: eli-macos-${{ matrix.kind }}
+          path: dist
+      - name: macOS opens the app from the .dmg, it passes its own test, and it stays open
+        run: |
+          bash packaging/macos/open_check.sh dist/*.dmg "selftest OK" --selftest
+          bash packaging/macos/open_check.sh dist/*.dmg
 
   build-linux:
     env:
@@ -763,7 +821,7 @@ jobs:
   release:
     name: publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [guard, tests, build-windows, build-macos, build-linux, build-source-artifacts]
+    needs: [guard, tests, build-windows, build-macos, open-macos, build-linux, build-source-artifacts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

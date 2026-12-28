@@ -142,10 +142,11 @@ llm = [
     "llama-cpp-python>=0.3.35",
 ]
 # Image generation. accelerate needs PyTorch, which the installers take from the index for this GPU.
+# Not on an Intel Mac: PyTorch's last build for one (2.2) cannot read the NumPy the rest of ELI needs.
 image = [
-    "diffusers>=0.20",
-    "safetensors>=0.3",
-    "accelerate>=0.20",
+    "diffusers>=0.20; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "safetensors>=0.3; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "accelerate>=0.20; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 # Test-suite drivers (API subprocess tests, lint gates, MQTT probe). Cross-platform.
 test = [

@@ -45,7 +45,8 @@ Windows on ARM) and offline Windows wheelhouses — listed in `docs/RELEASE_PIPE
 |---|---|---|---|---|---|
 | `ELI-Setup-<v>.exe` | ~1.2 GB | Windows | Frozen Inno Setup → `%LOCALAPPDATA%\Programs\ELI` | chat model | Most Windows users |
 | `ELI_v2-<v>-windows-x64.zip` | ~1.4 GB | Windows | `ELI\ELI.exe` (no Setup.bat / install.ps1) | chat model | Unzip-and-run |
-| `ELI_v2-<v>-macos-arm64.dmg` | ~1.4 GB | macOS (Apple Silicon) | App bundle | chat model | Mac users |
+| `ELI_v2-<v>-macos-arm64.dmg` | ~1.4 GB | macOS 14+, Apple chip | App bundle | chat model | Macs with an M1 or later |
+| `ELI_v2-<v>-macos-intel.dmg` | ~1.4 GB | macOS 13.5+, Intel | App bundle | chat model | Intel Macs |
 | `ELI_v2-<v>-x86_64.AppImage` | ~1.4 GB | Linux, glibc 2.39 or newer | Double-click app | chat model | Most Linux users |
 | `ELI_v2-<v>-linux-portable.tar.gz` | ~2.0 GB | Linux, older than the AppImage needs too | Source + `ELI_Setup.sh` (venv), voices, embedder, GPU packs, offline GUI wheels | Python deps + chat model | Older systems / editable / CPU laptops |
 | `SHA256SUMS.txt` | tiny | — | Checksums | — | verifying your download |

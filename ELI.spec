@@ -28,6 +28,7 @@ Design notes
 """
 
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -485,7 +486,8 @@ if sys.platform == "darwin":
             "CFBundleDisplayName": "ELI v2.0",
             "CFBundleShortVersionString": APP_VERSION,
             "NSHighResolutionCapable": True,
-            "LSMinimumSystemVersion": "12.0",
+            # the oldest macOS it was built for: packaging/macos/app_check.py holds every file in the app to it
+            "LSMinimumSystemVersion": os.environ.get("MACOSX_DEPLOYMENT_TARGET") or ".".join(platform.mac_ver()[0].split(".")[:2]),
             "NSMicrophoneUsageDescription":
                 "ELI uses the microphone for voice conversations and wake-word listening.",
             "NSCameraUsageDescription":
