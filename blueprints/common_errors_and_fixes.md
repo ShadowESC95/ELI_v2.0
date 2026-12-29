@@ -1599,3 +1599,13 @@ ledger, document index and job queue). `tools/seed_template_dbs.py --check` now 
 creates (a `CREATE TABLE` in `eli/`) that the first run does not build, on a store with no template and on a
 template of a store no longer built, so the templates cannot fall behind again. The eight templates were rebuilt,
 still with no rows.
+
+## "You can't open the application ELI because it is not supported on this Mac"
+
+**Symptom:** the `.dmg` downloads and opens, and macOS refuses the app inside it.
+**Cause:** there was one Mac app, for Apple chips only, and some of its programs needed the newest macOS although
+the app claimed macOS 12. It had only ever been run in the folder it was built in, never opened as a download.
+**Fix (v2.5.57):** two apps. `-macos-arm64.dmg` is for a Mac with an Apple chip, macOS 14 or later;
+`-macos-intel.dmg` for an Intel one, macOS 13.5 or later (Apple menu → About This Mac says which). Every file in
+them is checked for the processor and the macOS it needs, and a release is published only once macOS has opened
+the finished download on both kinds of Mac. An Intel Mac runs models on its processor and has no image generation.
