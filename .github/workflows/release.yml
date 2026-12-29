@@ -395,6 +395,11 @@ jobs:
           python -m pip install --upgrade pip wheel "uv==0.13.5"
           get() { uv pip install --python-platform ${{ matrix.platform }} "$@"; }
           get -r requirements-build.txt
+          # zeroconf is published for one kind of Mac only (0.131 for Intel, later ones for Apple chips). Built here for the oldest
+          # macOS the app is for, it is still named for the runner's, which uv then refuses.
+          python -m pip wheel --no-deps --no-binary zeroconf --wheel-dir own-wheels zeroconf
+          python -m wheel tags --remove --platform-tag "macosx_${MACOSX_DEPLOYMENT_TARGET%%.*}_0_$(uname -m)" own-wheels/zeroconf-*.whl
+          get own-wheels/zeroconf-*.whl
           # The processor is named: with SOURCE_DATE_EPOCH llama.cpp's own tuning is off, and ggml's CPU code was
           # plain ARMv8.0, without the dot-product instructions its quantised kernels use.
           llama_src="$(python packaging/llama_source.py)"

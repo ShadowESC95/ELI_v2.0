@@ -410,8 +410,8 @@ def test_which_one_is_answered_by_number_or_by_name(agenda, proposals, answer):
     assert got["action"] == "REMOVE_EVENT"
     gone = ex.execute("REMOVE_EVENT", got["args"])
     assert gone["ok"] and gone["response"].startswith("Removed from your calendar: Dentist check-up")
-    left = ex.execute("LIST_EVENTS", {"text": "what's on my calendar this month"})["response"]
-    assert "Dentist appointment" in left and "check-up" not in left
+    # what is left, not the month's list: in the last days of a month the appointment is in the next one
+    assert [e["title"] for e in ag.find("dentist", user_id="owner")] == ["Dentist appointment"]
 
 
 def test_the_answer_to_what_the_image_should_show_makes_it(proposals):

@@ -426,6 +426,11 @@ a = Analysis(
 
 pyz = PYZ(a.pure)
 
+if sys.platform == "darwin":
+    # SpeechRecognition's FLAC programs, for Intel Macs only, which app_check.py stops an Apple chip's app on. They are for online
+    # recognisers ELI never calls.
+    a.binaries, a.datas = ([f for f in files if not f[0].startswith("speech_recognition/flac-")] for files in (a.binaries, a.datas))
+
 # Windows version resource — generated from pyproject.toml at build time.
 version_rc = None
 if sys.platform == "win32":
