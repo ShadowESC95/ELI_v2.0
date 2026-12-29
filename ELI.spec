@@ -104,6 +104,7 @@ DATA_PREFIXES = [
     "README.md",
     "models/README.txt",
     "models/MODEL_LICENSES.md",
+    "packaging/notices",  # terms of libraries compiled into a package that does not name them
 ]
 
 datas: list[tuple[str, str]] = []

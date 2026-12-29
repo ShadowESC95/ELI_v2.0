@@ -419,3 +419,15 @@ def test_elis_own_package_is_not_a_gpl_source_to_fetch(monkeypatch):
     monkeypatch.setattr(gs, "_home_page", lambda d: "")
     monkeypatch.setattr(gs, "_compiled", lambda d: False)
     assert [d["name"] for d in gs.gpl_distributions()] == ["some-agpl-tool"]
+
+
+def test_intels_libraries_inside_the_speech_engine_go_with_intels_terms():
+    """ctranslate2 names only its own MIT licence, and holds Intel's maths library and, on Windows and Intel Macs, its
+    OpenMP runtime: their terms are stored here and staged in every frozen build."""
+    notices = REPO / "packaging" / "notices"
+    stored = {p.relative_to(notices).as_posix() for p in notices.rglob("*.txt")}
+    assert stored == {"intel-onemkl/LICENSE.txt", "intel-openmp/LICENSE.txt", "intel-openmp/third-party-programs.txt"}
+    sources = (notices / "SOURCES.md").read_text(encoding="utf-8")
+    assert all(f"`{name}`" in sources for name in stored)
+    assert '"packaging/notices",' in (REPO / "ELI.spec").read_text(encoding="utf-8")
+    assert "`packaging/notices/`" in (REPO / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")

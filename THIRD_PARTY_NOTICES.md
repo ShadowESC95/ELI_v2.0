@@ -72,6 +72,7 @@ package whose source it cannot find is not released.
 | **llama-cpp-python** | MIT | GGUF inference. Releases bundle 0.3.38.2: upstream's 0.3.38 with llama.cpp v1.1.1 (MIT) swapped in by `packaging/llama_source.py` |
 | **faiss-cpu** | MIT (with BSD-3-Clause parts) | Vector memory index |
 | **faster-whisper** / **ctranslate2** | MIT | Local speech-to-text |
+| **Intel oneMKL**, **Intel OpenMP runtime** | Intel Simplified Software License; Intel End User License Agreement for Developer Tools (a redistributable) | Inside ctranslate2: oneMKL in its x86-64 builds, the OpenMP runtime on Windows and Intel Macs. Terms: `packaging/notices/` |
 | **piper-tts** | GPL-3.0-or-later (espeak-ng inside) | Local text-to-speech; see the note above |
 | **onnxruntime** | MIT | Runs the Piper voices and the wake-word features |
 | **FastAPI** / **Starlette** / **uvicorn** | MIT / BSD-3-Clause / BSD-3-Clause | Web server |
