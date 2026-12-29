@@ -255,6 +255,7 @@ def test_the_mac_app_leaves_out_yaras_own_openssl():
     darwin = spec.split('if sys.platform == "darwin":\n    # yara-python', 1)
     assert len(darwin) == 2 and 'excludes.append("yara")' in darwin[1].split("\n\n", 1)[0]
     assert spec.index('excludes.append("yara")') < spec.index("a = Analysis("), "added after the list is used"
+    assert 'excludes.append("mss.linux")' in darwin[1].split("\n\n", 1)[0], "its X11 libraries stopped the Intel app"
 
 
 def test_the_mac_app_gives_a_reason_for_every_protected_resource_its_code_reaches():

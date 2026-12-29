@@ -406,6 +406,9 @@ if sys.platform == "darwin":
     # the app stopped at launch ("Symbol not found: _CRYPTO_calloc"). The macOS app ships without
     # YARA, and its security scan says "yara-python is not installed".
     excludes.append("yara")
+    # The Linux half of the screenshot library asks for X11, and Homebrew's copy on an Intel build machine, built for a
+    # newer macOS than the app is for, came along with it.
+    excludes.append("mss.linux")
 
 a = Analysis(
     [str(ENTRY)],
