@@ -4,7 +4,7 @@
 
 **Please do _not_ open a public GitHub issue for security vulnerabilities.**
 
-Report them privately by email to **jaybridgeman0095@gmail.com**. Please include:
+Report them privately by email to **clearbuild.tech@proton.me**. Please include:
 
 - a description of the issue and its impact,
 - steps to reproduce (or a proof of concept),

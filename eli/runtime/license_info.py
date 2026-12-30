@@ -27,7 +27,7 @@ _COMPANIONS = ("NOTICE", "THIRD_PARTY_NOTICES.md", "models/MODEL_LICENSES.md")
 SUMMARY = (
     "ELI v2.0 — open source under the GNU Affero General Public License, version 3 only.\n"
     "Copyright (c) 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95)\n"
-    "<jaybridgeman0095@gmail.com>.\n"
+    "<clearbuild.tech@proton.me>.\n"
     "\n"
     "You may use, study, change and share ELI under the AGPL-3.0 and the additional\n"
     "terms in its NOTICE: a copy you give out, or let people use over a network, comes\n"

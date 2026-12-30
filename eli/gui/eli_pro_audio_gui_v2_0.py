@@ -11371,7 +11371,7 @@ class EliMainWindow(QMainWindow):
             f"</ul>"
             f"<hr>"
             # the licence's appropriate legal notices: copyright, no warranty, the licence and the source
-            f"<p>© 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) &lt;jaybridgeman0095@gmail.com&gt;</p>"
+            f"<p>© 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) &lt;clearbuild.tech@proton.me&gt;</p>"
             f"<p>Free software under the GNU Affero General Public License, version 3 only, with the "
             f"additional terms in its NOTICE (the full text: <code>ELI --license</code>). It comes with "
             f"ABSOLUTELY NO WARRANTY. Source: "

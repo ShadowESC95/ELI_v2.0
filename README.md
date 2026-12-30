@@ -626,7 +626,7 @@ what works, what breaks, what's missing shapes future releases and tells me whet
 
 ELI v2.0 is **open source** under the **[GNU Affero General Public License, version 3 only](LICENSE)**
 (AGPL-3.0-only), with the additional terms in **[NOTICE](NOTICE)** — © 2026 Jason Fitzgibbon Bridgeman
-(GitHub: [ShadowESC95](https://github.com/ShadowESC95), <jaybridgeman0095@gmail.com>). You may use,
+(GitHub: [ShadowESC95](https://github.com/ShadowESC95), <clearbuild.tech@proton.me>). You may use,
 study, change and share it. Anyone who gives out a copy, changed or not, or lets people use a changed
 copy over a network, must offer its complete source under the same licence. The NOTICE's terms
 (the licence's section 7): keep the NOTICE and the author's attributions; a changed version is marked

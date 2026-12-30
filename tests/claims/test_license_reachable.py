@@ -39,7 +39,7 @@ def test_license_is_the_agpl_3_0_with_the_notice_terms():
     assert hashlib.sha256((REPO / "LICENSE").read_bytes()).hexdigest() == \
         "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0", "the licence text must be the GNU text unchanged"
     notice = (REPO / "NOTICE").read_text(encoding="utf-8")
-    assert "Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) <jaybridgeman0095@gmail.com>" in notice
+    assert "Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95) <clearbuild.tech@proton.me>" in notice
     assert "version 3 only" in notice and "Additional terms (section 7" in notice
     for term in ("7(b)", "7(c)", "7(e)"):
         assert term in notice, term
