@@ -1,6 +1,6 @@
 # ELI v2.0 — The Complete Setup Guide (Plain English)
 
-> Release **v2.5.57** on GitHub; open source
+> Release **v2.5.58** on GitHub; open source
 > under the GNU AGPL 3.0, with the terms in NOTICE.
 > Primary install: **prebuilt installers on GitHub Releases** — `ELI-Setup-<v>.exe`
 > (Windows), the `.dmg` (macOS, one for Apple chips and one for Intel), the `.AppImage` (Linux). Every packaged

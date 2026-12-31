@@ -1,28 +1,28 @@
 # ELI v2 — public launch copy-paste
 
-> **Current release: v2.5.57 (December 2026).** ELI v2 is open source under the GNU AGPL
+> **Current release: v2.5.58 (December 2026).** ELI v2 is open source under the GNU AGPL
 > 3.0 with the terms in NOTICE (v2.5.35 and earlier: PolyForm Noncommercial; v2.5.36 to v2.5.42: Apache-2.0). What each
 > release fixes is in its notes.
 
 ## Links (share these)
 
 - **Repo:** https://github.com/ShadowESC95/ELI_v2.0
-- **Release v2.5.57:** https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.57
+- **Release v2.5.58:** https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.58
 - **License:** AGPL-3.0-only with the NOTICE's terms (open source; models and voices keep their own licences — see `models/MODEL_LICENSES.md`)
 
 ## Easiest install — Linux
 
 ```bash
 # AppImage (recommended)
-wget https://github.com/ShadowESC95/ELI_v2.0/releases/download/v2.5.57/ELI_v2-2.5.57-x86_64.AppImage
-chmod +x ELI_v2-2.5.57-x86_64.AppImage
-./ELI_v2-2.5.57-x86_64.AppImage
+wget https://github.com/ShadowESC95/ELI_v2.0/releases/download/v2.5.58/ELI_v2-2.5.58-x86_64.AppImage
+chmod +x ELI_v2-2.5.58-x86_64.AppImage
+./ELI_v2-2.5.58-x86_64.AppImage
 ```
 
 ```bash
 # Portable tarball (source + voices)
-wget https://github.com/ShadowESC95/ELI_v2.0/releases/download/v2.5.57/ELI_v2-2.5.57-linux-portable.tar.gz
-tar -xzf ELI_v2-2.5.57-linux-portable.tar.gz && cd ELI_v2-2.5.57-linux-portable
+wget https://github.com/ShadowESC95/ELI_v2.0/releases/download/v2.5.58/ELI_v2-2.5.58-linux-portable.tar.gz
+tar -xzf ELI_v2-2.5.58-linux-portable.tar.gz && cd ELI_v2-2.5.58-linux-portable
 chmod +x ELI_Setup.sh && ./ELI_Setup.sh
 ```
 
@@ -31,18 +31,18 @@ Fedora 40+); on older systems use the portable tarball, which runs on the system
 libraries. NVIDIA GPU recommended; AMD/Intel (Vulkan) and CPU-only supported.
 
 **Phone / tablet (LAN):** after install, run `./scripts/eli_serve.sh --lan --https` (AppImage:
-`./ELI_v2-2.5.57-x86_64.AppImage --server --lan --https`) — HTTPS unlocks the microphone on mobile
+`./ELI_v2-2.5.58-x86_64.AppImage --server --lan --https`) — HTTPS unlocks the microphone on mobile
 browsers.
 
 ## Easiest install — Windows
 
-1. Download `ELI-Setup-2.5.57.exe` or `ELI_v2-2.5.57-windows-x64.zip` from the release page
+1. Download `ELI-Setup-2.5.58.exe` or `ELI_v2-2.5.58-windows-x64.zip` from the release page
 2. Install or extract → run **ELI**
 3. Set your headset **Chat** mic as the default recording device if voice input is silent
 
 ## Easiest install — macOS
 
-1. Download `ELI_v2-2.5.57-macos-arm64.dmg` for a Mac with an Apple chip, or the `-macos-intel.dmg` for an Intel one
+1. Download `ELI_v2-2.5.58-macos-arm64.dmg` for a Mac with an Apple chip, or the `-macos-intel.dmg` for an Intel one
    (Apple menu → About This Mac says "Chip" or "Processor")
 2. Drag to Applications and open it; macOS says it cannot verify ELI (not notarized): click Done, then
    System Settings → Privacy & Security → Open Anyway
@@ -50,7 +50,7 @@ browsers.
 
 ## Hacker News / Reddit one-liner
 
-> **ELI v2.5.57.** Open-source (AGPL-3.0), local-first AI assistant (~212k lines of Python, 232 capabilities, GGUF, PySide6 GUI, offline-by-default). https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.57
+> **ELI v2.5.58.** Open-source (AGPL-3.0), local-first AI assistant (~212k lines of Python, 232 capabilities, GGUF, PySide6 GUI, offline-by-default). https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.58
 
 ## What to say it is
 

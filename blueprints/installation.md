@@ -74,7 +74,7 @@ packages on a desktop (it takes only the graphics libraries, `libGL`/`libEGL` an
 `libxcb`, from the system). Download and run it **directly**:
 
 ```bash
-V=2.5.57
+V=2.5.58
 wget "https://github.com/ShadowESC95/ELI_v2.0/releases/download/v$V/ELI_v2-$V-x86_64.AppImage"
 chmod +x "ELI_v2-$V-x86_64.AppImage"
 "./ELI_v2-$V-x86_64.AppImage"

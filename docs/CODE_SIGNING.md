@@ -3,7 +3,7 @@
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org).
 
-> **Not in force yet.** Releases up to v2.5.57 carry no signature: the steps under *Turning signing on* are still
+> **Not in force yet.** Releases up to v2.5.58 carry no signature: the steps under *Turning signing on* are still
 > to be done. This page is the policy the signed builds will follow.
 
 ELI v2 is open source (GNU AGPL 3.0). Its Windows builds are to be signed so that Windows' Smart App Control, which

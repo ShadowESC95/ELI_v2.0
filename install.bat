@@ -1,8 +1,7 @@
 @echo off
 REM ELI v2.0 - Windows installer (delegates to the full-featured PowerShell installer)
-REM   install.bat            -> CUDA install from the frozen lock + GPU verify + DB init
-REM   install.bat /cpu       -> CPU-only
-REM   install.bat /cuda      -> also auto-install the CUDA toolkit (winget) if missing
+REM   install.bat            -> install from the frozen lock, with the engine for this computer, and set the database up
+REM   install.bat /cpu       -> the same without the graphics card
 REM   install.bat /latest    -> version ranges instead of the frozen lock
 setlocal
 set SCRIPT_DIR=%~dp0
