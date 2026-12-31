@@ -41,7 +41,7 @@ A frozen build (AppImage, Windows or macOS app) prints the app itself with
     `SUMMARIZE_FILE`, `FILE_AUDIT`, `OPEN_FILE_SYSTEM`); PDFs, images and documents
     (`ANALYZE_PDF`, `ANALYZE_PDF_FOLDER`, `ANALYZE_IMAGE`, `OCR_IMAGE`, `CONVERT_DOCUMENT`);
     the screen and clipboard (`SCREENSHOT`, `SCREEN_READ_ANALYZE`, `SCREEN_LOCATE`,
-    `GET_CLIPBOARD`); code (`GENERATE_SCRIPT`, `GENERATE_PROJECT`, `FIX_FILE`,
+    `GET_CLIPBOARD`); code (`GENERATE_SCRIPT`, `GENERATE_PROJECT`, `GENERATE_CODE` and their aliases, `FIX_FILE`,
     `CONFIRM_CODE_FIX`, `EXAMINE_CODE`, `CODEBASE_GRAPH`, `OPEN_IDE`, `OPEN_IN_IDE`); ELI's
     own settings and persona (`PERSONA_LOCK_SET`, `PERSONA_LOCK_CLEAR`, `PERSONA_REFRESH`,
     `SET_USER_NAME`, `SET_AI_MODE`, `SET_VOICE`, `SET_TONE`, `CLEAR_TONE`,
@@ -51,8 +51,8 @@ A frozen build (AppImage, Windows or macOS app) prints the app itself with
     `TRAIN_VOICE`, `WAKE_SET`, `WAKE_ENROLL`, `WAKE_TRAIN`); proactive mode
     (`PROACTIVE_START`, `PROACTIVE_STOP`).
 
-  In v2.5.39 that withholds 75 of the executor's 208 actions. If the owner-only list cannot
-  be loaded, nothing is exposed. The rest — status and diagnostics, time and date, notes,
+  133 of the executor's 208 actions remain. If the owner-only list cannot be loaded, nothing is
+  exposed. The rest — status and diagnostics, time and date, notes,
   memory recall and storage, media and window control, opening apps and URLs, timers,
   documents, web search and news (still behind ELI's network switch) — is exposed.
 - **Actions that carry others stay inside the scope.** `CHAT`, `MULTI_COMMAND` and `SEQUENCE`

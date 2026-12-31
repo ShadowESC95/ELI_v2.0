@@ -123,17 +123,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/cognition/context_synthesiser.py` (3)
 
-### Line 649 — `def build_persona_handoff()`
+### Line 650 — `def build_persona_handoff()`
 
 - **Except:** `_SkipWorldState`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  647|                 + "\n".join(f"  {p}" for p in _world_parts)
-  648|             )
-  649|     except _SkipWorldState:
-  650|         pass          # not a world question — nothing about rooms reaches the model
+  648|                 + "\n".join(f"  {p}" for p in _world_parts)
+  649|             )
+  650|     except _SkipWorldState:
+  651|         pass          # not a world question — nothing about rooms reaches the model
 ```
 
 ### Line 180 — `def synthesise()`
@@ -220,17 +220,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/cognition/llm_intent.py` (1)
 
-### Line 245 — `def is_plain_statement()`
+### Line 252 — `def is_plain_statement()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  243|         if _attachment_marker_path(t):
-  244|             return False
-  245|     except Exception:
-  246|         pass
+  250|         if _attachment_marker_path(t):
+  251|             return False
+  252|     except Exception:
+  253|         pass
 ```
 
 ## `eli/cognition/output_governor.py` (4)
@@ -401,30 +401,30 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
   212|             pass
 ```
 
-### Line 334 — `def persist()`
+### Line 339 — `def persist()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  332|             conn.commit()
-  333|             conn.close()
-  334|         except Exception:
-  335|             pass
+  337|             conn.commit()
+  338|             conn.close()
+  339|         except Exception:
+  340|             pass
 ```
 
-### Line 373 — `def restore()`
+### Line 378 — `def restore()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  371|             self._evict_stale()
-  372|             loaded = min(loaded, len(self._facts))
-  373|         except Exception:
-  374|             pass
+  376|             self._evict_stale()
+  377|             loaded = min(loaded, len(self._facts))
+  378|         except Exception:
+  379|             pass
 ```
 
 ### Line 268 — `def context_block()`
@@ -470,17 +470,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/core/dag.py` (1)
 
-### Line 390 — `def _emit()`
+### Line 456 — `def _emit()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  388|                 try:
-  389|                     self.on_event(o.id, o)
-  390|                 except Exception:
-  391|                     pass
+  454|                 try:
+  455|                     self.on_event(o.id, o)
+  456|                 except Exception:
+  457|                     pass
 ```
 
 ## `eli/core/db_paths.py` (1)
@@ -515,99 +515,99 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/core/init_data.py` (1)
 
-### Line 42 — `def init_all_data()`
+### Line 57 — `def init_all_data()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   40|         if hint:
-   41|             results.append(("platform_hint", True, hint))
-   42|     except Exception:
-   43|         pass
+   55|         if hint:
+   56|             results.append(("platform_hint", True, hint))
+   57|     except Exception:
+   58|         pass
 ```
 
 ## `eli/core/legacy_paths.py` (1)
 
-### Line 60 — `def migrate_text_file()`
+### Line 32 — `def migrate_text_file()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Try/return fallback — exception swallowed to return None/False/default.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   58|             )
-   59|             return canonical_path
-   60|         except Exception:
-   61|             pass
+   30|             )
+   31|             return canonical_path
+   32|         except Exception:
+   33|             pass
 ```
 
 ## `eli/core/model_download.py` (5)
 
-### Line 246 — `def _load_override_catalog()`
+### Line 254 — `def _load_override_catalog()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Settings read/write — silent pass can leave stale config or failed deletes unnoticed.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  244|     try:
-  245|         candidates.append(models_dir() / "catalog.json")
-  246|     except Exception:
-  247|         pass
+  252|     try:
+  253|         candidates.append(models_dir() / "catalog.json")
+  254|     except Exception:
+  255|         pass
 ```
 
-### Line 206 — `def aux_status()`
+### Line 214 — `def aux_status()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  204|             out["size_mib"] = round(nbytes / (1024 * 1024), 1)
-  205|             out["size_gib_actual"] = round(file_size_gib(path), 2)
-  206|         except Exception:
-  207|             pass
+  212|             out["size_mib"] = round(nbytes / (1024 * 1024), 1)
+  213|             out["size_gib_actual"] = round(file_size_gib(path), 2)
+  214|         except Exception:
+  215|             pass
 ```
 
-### Line 565 — `def interactive_select()`
+### Line 588 — `def interactive_select()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  563|             from eli.core.hardware_profile import detect_hardware
-  564|             free = (getattr(detect_hardware(), "free_vram_mb", 0) or 0) / 1024.0
-  565|         except Exception:
-  566|             pass
+  586|             from eli.core.hardware_profile import detect_hardware
+  587|             free = (getattr(detect_hardware(), "free_vram_mb", 0) or 0) / 1024.0
+  588|         except Exception:
+  589|             pass
 ```
 
-### Line 436 — `def download_model()`
+### Line 456 — `def download_model()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  434|                     try:
-  435|                         progress_cb(downloaded, total)
-  436|                     except Exception:
-  437|                         pass
+  454|                     try:
+  455|                         progress_cb(downloaded, total)
+  456|                     except Exception:
+  457|                         pass
 ```
 
-### Line 450 — `def download_model()`
+### Line 473 — `def download_model()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  448|                             try:
-  449|                                 progress_cb(downloaded, total)
-  450|                             except Exception:
-  451|                                 pass
+  471|                             try:
+  472|                                 progress_cb(downloaded, total)
+  473|                             except Exception:
+  474|                                 pass
 ```
 
 ## `eli/core/model_tier.py` (2)
@@ -681,60 +681,60 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/core/runtime_settings.py` (2)
 
-### Line 296 — `def pinned_gpu_layers_for_model()`
+### Line 305 — `def pinned_gpu_layers_for_model()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Invalid env override — falls back to default; silent pass hides misconfiguration.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  294|             if int(s.get("hw_profile_n_gpu_layers") or 0) == pin:
-  295|                 return None
-  296|         except Exception:
-  297|             pass
+  303|             if int(s.get("hw_profile_n_gpu_layers") or 0) == pin:
+  304|                 return None
+  305|         except Exception:
+  306|             pass
 ```
 
-### Line 697 — `def save_settings()`
+### Line 739 — `def save_settings()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Invalid env override — falls back to default; silent pass hides misconfiguration.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  695|     if "n_threads" in existing:
-  696|         try: existing["n_threads"] = int(existing["n_threads"])
-  697|         except Exception: pass
-  698|     if "n_gpu_layers" in existing:
+  737|     if "n_threads" in existing:
+  738|         try: existing["n_threads"] = int(existing["n_threads"])
+  739|         except Exception: pass
+  740|     if "n_gpu_layers" in existing:
 ```
 
 ## `eli/execution/portable_intent_contract.py` (1)
 
-### Line 641 — `def try_route()`
+### Line 801 — `def try_route()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  639|             if raw_m:
-  640|                 query = _clean_target(raw_m.group(1))
-  641|         except Exception:
-  642|             pass
+  799|             if raw_m:
+  800|                 query = _clean_target(raw_m.group(1))
+  801|         except Exception:
+  802|             pass
 ```
 
 ## `eli/execution/router_enhanced.py` (1)
 
-### Line 6487 — `def _eli_self_improvement_phrase_guard()`
+### Line 6801 — `def _eli_self_improvement_phrase_guard()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
- 6485|                 },
- 6486|             }
- 6487|     except Exception:
- 6488|         pass
+ 6799|                 },
+ 6800|             }
+ 6801|     except Exception:
+ 6802|         pass
 ```
 
 ## `eli/gui/docks/operator_console_dock.py` (3)
@@ -780,246 +780,246 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/gui/eli_pro_audio_gui_v2_0.py` (12)
 
-### Line 2516 — `def _on_auto_speak_toggled()`
+### Line 2460 — `def _on_auto_speak_toggled()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
- 2514|         self._tts_auto = checked
- 2515|         try: self.auto_speak_btn.setText('🔊 Auto-Speak: ON' if checked else '🔇 Auto-Speak: OFF')
- 2516|         except Exception: pass
- 2517| 
+ 2458|         self._tts_auto = checked
+ 2459|         try: self.auto_speak_btn.setText('🔊 Auto-Speak: ON' if checked else '🔇 Auto-Speak: OFF')
+ 2460|         except Exception: pass
+ 2461| 
 ```
 
-### Line 11016 — `def _build_proactive_ground_truth()`
+### Line 10268 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-11014|             except Exception: pass
-11015|             _acon.close()
-11016|         except Exception: pass
-11017| 
+10266|             except Exception: pass
+10267|             _acon.close()
+10268|         except Exception: pass
+10269| 
 ```
 
-### Line 11027 — `def _build_proactive_ground_truth()`
+### Line 10279 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-11025|                                  session_id="proactive-gui", user_id="local-user")
-11026|             ground["bus_context"] = (_dr.memory_context or "")[:1200]
-11027|         except Exception: pass
-11028| 
+10277|                                  session_id="proactive-gui", user_id="local-user")
+10278|             ground["bus_context"] = (_dr.memory_context or "")[:1200]
+10279|         except Exception: pass
+10280| 
 ```
 
-### Line 10966 — `def _build_proactive_ground_truth()`
+### Line 10218 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-10964|             try:
-10965|                 ground["memories"] = self._central_memory.recall_memory(_q[:300], limit=10) or []
-10966|             except Exception: pass
-10967|             try:
+10216|             try:
+10217|                 ground["memories"] = self._central_memory.recall_memory(_q[:300], limit=10) or []
+10218|             except Exception: pass
+10219|             try:
 ```
 
-### Line 10969 — `def _build_proactive_ground_truth()`
+### Line 10221 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-10967|             try:
-10968|                 ground["recent_conv"] = self._central_memory.get_recent_conversation(limit=20) or []
-10969|             except Exception: pass
-10970|             try:
+10219|             try:
+10220|                 ground["recent_conv"] = self._central_memory.get_recent_conversation(limit=20) or []
+10221|             except Exception: pass
+10222|             try:
 ```
 
-### Line 10972 — `def _build_proactive_ground_truth()`
+### Line 10224 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-10970|             try:
-10971|                 ground["memory_stats"] = memory_system.get_stats() if memory_system else {}
-10972|             except Exception: pass
-10973|             try:
+10222|             try:
+10223|                 ground["memory_stats"] = memory_system.get_stats() if memory_system else {}
+10224|             except Exception: pass
+10225|             try:
 ```
 
-### Line 10977 — `def _build_proactive_ground_truth()`
+### Line 10229 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-10975|                 if vs:
-10976|                     ground["faiss_count"] = vs.ntotal
-10977|             except Exception: pass
-10978| 
+10227|                 if vs:
+10228|                     ground["faiss_count"] = vs.ntotal
+10229|             except Exception: pass
+10230| 
 ```
 
-### Line 10983 — `def _build_proactive_ground_truth()`
+### Line 10235 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-10981|             try:
-10982|                 ground["daemon_patterns"] = self._proactive_daemon.analyze_user_patterns() or []
-10983|             except Exception: pass
-10984|             try:
+10233|             try:
+10234|                 ground["daemon_patterns"] = self._proactive_daemon.analyze_user_patterns() or []
+10235|             except Exception: pass
+10236|             try:
 ```
 
-### Line 10988 — `def _build_proactive_ground_truth()`
+### Line 10240 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-10986|                 if mem_h and hasattr(mem_h, "get_habit_rules"):
-10987|                     ground["habit_rules"] = mem_h.get_habit_rules(enabled_only=True) or []
-10988|             except Exception: pass
-10989| 
+10238|                 if mem_h and hasattr(mem_h, "get_habit_rules"):
+10239|                     ground["habit_rules"] = mem_h.get_habit_rules(enabled_only=True) or []
+10240|             except Exception: pass
+10241| 
 ```
 
-### Line 10999 — `def _build_proactive_ground_truth()`
+### Line 10251 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-10997|                     "SELECT user_input, error, occurrence_count FROM failures "
-10998|                     "ORDER BY timestamp DESC LIMIT 8").fetchall()]
-10999|             except Exception: pass
-11000|             try:
+10249|                     "SELECT user_input, error, occurrence_count FROM failures "
+10250|                     "ORDER BY timestamp DESC LIMIT 8").fetchall()]
+10251|             except Exception: pass
+10252|             try:
 ```
 
-### Line 11004 — `def _build_proactive_ground_truth()`
+### Line 10256 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-11002|                     "SELECT category, detail FROM improvements "
-11003|                     "ORDER BY timestamp DESC LIMIT 8").fetchall()]
-11004|             except Exception: pass
-11005|             try:
+10254|                     "SELECT category, detail FROM improvements "
+10255|                     "ORDER BY timestamp DESC LIMIT 8").fetchall()]
+10256|             except Exception: pass
+10257|             try:
 ```
 
-### Line 11014 — `def _build_proactive_ground_truth()`
+### Line 10266 — `def _build_proactive_ground_truth()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-11012|                     except Exception:
-11013|                         ground["agent_obs"].append({"raw": str(content)[:150]})
-11014|             except Exception: pass
-11015|             _acon.close()
+10264|                     except Exception:
+10265|                         ground["agent_obs"].append({"raw": str(content)[:150]})
+10266|             except Exception: pass
+10267|             _acon.close()
 ```
 
 ## `eli/gui/panels/settings.py` (2)
 
-### Line 448 — `def _populate_models_table()`
+### Line 459 — `def _populate_models_table()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  446|                 size_str = f"{m.get('size_gb', 0.0):.2f} GB"
-  447|                 rows.append((m.get("name", "?"), "GGUF", size_str, m.get("path", "")))
-  448|         except Exception:
-  449|             pass
+  457|                 size_str = f"{m.get('size_gb', 0.0):.2f} GB"
+  458|                 rows.append((m.get("name", "?"), "GGUF", size_str, m.get("path", "")))
+  459|         except Exception:
+  460|             pass
 ```
 
-### Line 458 — `def _populate_models_table()`
+### Line 469 — `def _populate_models_table()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  456|             for name in ollama_names:
-  457|                 rows.append((name, "Ollama", "\u2014", host))
-  458|         except Exception:
-  459|             pass
+  467|             for name in ollama_names:
+  468|                 rows.append((name, "Ollama", "\u2014", host))
+  469|         except Exception:
+  470|             pass
 ```
 
 ## `eli/gui/panels/startup.py` (2)
 
-### Line 1117 — `def _populate_compute_mode_combo()`
+### Line 1177 — `def _populate_compute_mode_combo()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
- 1115|             from eli.core.runtime_settings import load_settings as _ls_cm
- 1116|             _saved = str((_ls_cm() or {}).get("compute_mode") or "auto").lower()
- 1117|         except Exception:
- 1118|             pass
+ 1175|             from eli.core.runtime_settings import load_settings as _ls_cm
+ 1176|             _saved = str((_ls_cm() or {}).get("compute_mode") or "auto").lower()
+ 1177|         except Exception:
+ 1178|             pass
 ```
 
-### Line 1330 — `def showEvent()`
+### Line 1359 — `def showEvent()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
- 1328|                 if path and self.selected_provider() != "ollama" and Path(path).is_file():
- 1329|                     self._select_model_path(path)
- 1330|             except Exception:
- 1331|                 pass
+ 1357|                 if path and self.selected_provider() != "ollama" and Path(path).is_file():
+ 1358|                     self._select_model_path(path)
+ 1359|             except Exception:
+ 1360|                 pass
 ```
 
 ## `eli/integrations/ollama/client.py` (1)
 
-### Line 402 — `def get_active_model()`
+### Line 403 — `def get_active_model()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  400|         if v:
-  401|             return v
-  402|     except Exception:
-  403|         pass
+  401|         if v:
+  402|             return v
+  403|     except Exception:
+  404|         pass
 ```
 
 ## `eli/kernel/engine.py` (5)
 
-### Line 1915 — `module-level`
+### Line 1941 — `module-level`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
- 1913|     from eli.contracts.grounded_control import FILE_EVIDENCE_ACTIONS as _ELI_FILE_EVIDENCE_ACTIONS
- 1914|     _ELI_PHASE19_GROUNDED_FOLLOWUP_ACTIONS |= _ELI_FILE_EVIDENCE_ACTIONS
- 1915| except Exception:
- 1916|     pass
+ 1939|     from eli.contracts.grounded_control import FILE_EVIDENCE_ACTIONS as _ELI_FILE_EVIDENCE_ACTIONS
+ 1940|     _ELI_PHASE19_GROUNDED_FOLLOWUP_ACTIONS |= _ELI_FILE_EVIDENCE_ACTIONS
+ 1941| except Exception:
+ 1942|     pass
 ```
 
 ### Line 794 — `def _eli_bad_identity_self_report_output()`
@@ -1035,43 +1035,43 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
   795|         pass  # a plain-text reply isn't JSON — expected, fall through to the text checks
 ```
 
-### Line 7071 — `def _get_chat_response()`
+### Line 7124 — `def _get_chat_response()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
- 7069|             if _ggi_cancel.is_cancel_requested():
- 7070|                 return ""
- 7071|         except Exception:
- 7072|             pass
+ 7122|             if _ggi_cancel.is_cancel_requested():
+ 7123|                 return ""
+ 7124|         except Exception:
+ 7125|             pass
 ```
 
-### Line 10453 — `def _correction_repair()`
+### Line 10565 — `def _correction_repair()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Try/return fallback — exception swallowed to return None/False/default.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-10451|             if gguf_inference is not None and gguf_inference.is_cancel_requested():
-10452|                 return None
-10453|         except Exception:
-10454|             pass
+10563|             if gguf_inference is not None and gguf_inference.is_cancel_requested():
+10564|                 return None
+10565|         except Exception:
+10566|             pass
 ```
 
-### Line 7364 — `def _get_chat_response()`
+### Line 7417 — `def _get_chat_response()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
- 7362|                     if _ggi_cancel2.is_cancel_requested():
- 7363|                         return ""
- 7364|                 except Exception:
- 7365|                     pass
+ 7415|                     if _ggi_cancel2.is_cancel_requested():
+ 7416|                         return ""
+ 7417|                 except Exception:
+ 7418|                     pass
 ```
 
 ## `eli/kernel/scheduler.py` (1)
@@ -1132,58 +1132,58 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/learning/dataset_builder.py` (1)
 
-### Line 341 — `def load_jsonish_file()`
+### Line 349 — `def load_jsonish_file()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Settings read/write — silent pass can leave stale config or failed deletes unnoticed.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  339|         obj = json.loads(raw)
-  340|         return obj if isinstance(obj, list) else [obj]
-  341|     except Exception:
-  342|         pass
+  347|         obj = json.loads(raw)
+  348|         return obj if isinstance(obj, list) else [obj]
+  349|     except Exception:
+  350|         pass
 ```
 
 ## `eli/learning/lora_eval.py` (3)
 
-### Line 62 — `def _patch_dynamic_cache_seen_tokens()`
+### Line 59 — `def _patch_dynamic_cache_seen_tokens()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   60|         try:
-   61|             DynamicCache.seen_tokens = property(_get_seen_tokens)
-   62|         except Exception:
-   63|             pass
+   57|         try:
+   58|             DynamicCache.seen_tokens = property(_get_seen_tokens)
+   59|         except Exception:
+   60|             pass
 ```
 
-### Line 93 — `def _patch_transformers_cache_compat_v2()`
+### Line 90 — `def _patch_transformers_cache_compat_v2()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   91|         try:
-   92|             DynamicCache.get_max_length = _get_max_length
-   93|         except Exception:
-   94|             pass
+   88|         try:
+   89|             DynamicCache.get_max_length = _get_max_length
+   90|         except Exception:
+   91|             pass
 ```
 
-### Line 108 — `def _patch_transformers_cache_compat_v2()`
+### Line 105 — `def _patch_transformers_cache_compat_v2()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  106|         try:
-  107|             DynamicCache.get_usable_length = _get_usable_length
-  108|         except Exception:
-  109|             pass
+  103|         try:
+  104|             DynamicCache.get_usable_length = _get_usable_length
+  105|         except Exception:
+  106|             pass
 ```
 
 ## `eli/memory/__init__.py` (2)
@@ -1229,17 +1229,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
  2934|             pass
 ```
 
-### Line 5494 — `def get_dashboard_counts()`
+### Line 5496 — `def get_dashboard_counts()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
- 5492|             if _eli_table_exists(conn, "semantic"):
- 5493|                 try: semantic_count = conn.execute("SELECT COUNT(*) FROM semantic").fetchone()[0] or 0
- 5494|                 except Exception: pass
- 5495| 
+ 5494|             if _eli_table_exists(conn, "semantic"):
+ 5495|                 try: semantic_count = conn.execute("SELECT COUNT(*) FROM semantic").fetchone()[0] or 0
+ 5496|                 except Exception: pass
+ 5497| 
 ```
 
 ## `eli/memory/memory_truth.py` (1)
@@ -1259,17 +1259,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/memory/vector_store.py` (1)
 
-### Line 55 — `def embedder_footprint_gib()`
+### Line 56 — `def embedder_footprint_gib()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   53|         if path and os.path.exists(path):
-   54|             return file_size_gib(path)
-   55|     except Exception:
-   56|         pass
+   54|         if path and os.path.exists(path):
+   55|             return file_size_gib(path)
+   56|     except Exception:
+   57|         pass
 ```
 
 ## `eli/perception/analyze_csv.py` (3)
@@ -1330,17 +1330,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/perception/local_whisper_stt.py` (1)
 
-### Line 158 — `def resident_footprint_gib()`
+### Line 161 — `def resident_footprint_gib()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  156|         if hub.is_dir():
-  157|             return dir_size_gib(hub)
-  158|     except Exception:
-  159|         pass
+  159|         if hub.is_dir():
+  160|             return dir_size_gib(hub)
+  161|     except Exception:
+  162|         pass
 ```
 
 ## `eli/perception/log_rotation.py` (2)
@@ -1373,71 +1373,71 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/perception/os_controller.py` (1)
 
-### Line 362 — `def set_volume()`
+### Line 536 — `def set_volume()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Fallback chain probe (tool/browser/player) — silent failure causes wrong 'nothing works' UX.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  360|                 subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"], check=True, capture_output=True)
-  361|                 return {"ok": True, "content": "Unmuted", "response": "Unmuted"}
-  362|         except Exception as e:
-  363|             pass  # fall through to wpctl
+  534|                 subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"], check=True, capture_output=True)
+  535|                 return {"ok": True, "content": "Unmuted", "response": "Unmuted"}
+  536|         except Exception as e:
+  537|             pass  # fall through to wpctl
 ```
 
 ## `eli/perception/vision.py` (4)
 
-### Line 127 — `def _candidate_model_dirs()`
+### Line 133 — `def _candidate_model_dirs()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  125|             dirs.append(Path(mp).expanduser().parent)
-  126|         dirs.append(Path(_c.get_model_dir()))
-  127|     except Exception:
-  128|         pass
+  131|             dirs.append(Path(mp).expanduser().parent)
+  132|         dirs.append(Path(_c.get_model_dir()))
+  133|     except Exception:
+  134|         pass
 ```
 
-### Line 132 — `def _candidate_model_dirs()`
+### Line 138 — `def _candidate_model_dirs()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  130|         from eli.core.paths import project_root
-  131|         dirs.append(Path(project_root()) / "models")
-  132|     except Exception:
-  133|         pass
+  136|         from eli.core.paths import project_root
+  137|         dirs.append(Path(project_root()) / "models")
+  138|     except Exception:
+  139|         pass
 ```
 
-### Line 525 — `def _close_vl()`
+### Line 535 — `def _close_vl()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Best-effort teardown (close socket/file/mpv) — non-fatal but should log for diagnosis.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  523|         if llm is not None:
-  524|             llm.close()
-  525|     except Exception:
-  526|         pass
+  533|         if llm is not None:
+  534|             llm.close()
+  535|     except Exception:
+  536|         pass
 ```
 
-### Line 474 — `def _patched()`
+### Line 479 — `def _patched()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Unclassified best-effort block — review whether failure should surface to operator logs.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  472|             try:
-  473|                 params.use_gpu = False
-  474|             except Exception:
-  475|                 pass
+  477|             try:
+  478|                 params.use_gpu = False
+  479|             except Exception:
+  480|                 pass
 ```
 
 ## `eli/planning/goal_store.py` (1)
@@ -1608,17 +1608,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/runtime/api_users.py` (1)
 
-### Line 50 — `def _load_raw()`
+### Line 51 — `def _load_raw()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Settings read/write — silent pass can leave stale config or failed deletes unnoticed.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   48|             if isinstance(data, list):
-   49|                 return [d for d in data if isinstance(d, dict)]
-   50|     except Exception:
-   51|         pass
+   49|             if isinstance(data, list):
+   50|                 return [d for d in data if isinstance(d, dict)]
+   51|     except Exception:
+   52|         pass
 ```
 
 ## `eli/runtime/approval_engine.py` (1)
@@ -1638,17 +1638,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/runtime/control_contracts.py` (1)
 
-### Line 575 — `def _trace_header_line()`
+### Line 599 — `def _trace_header_line()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  573|             from eli.cognition.agent_bus import _confidence_label as _lbl
-  574|             label = _lbl(agg_val)
-  575|         except Exception:
-  576|             pass
+  597|             from eli.cognition.agent_bus import _confidence_label as _lbl
+  598|             label = _lbl(agg_val)
+  599|         except Exception:
+  600|             pass
 ```
 
 ## `eli/runtime/device_names.py` (4)
@@ -1735,17 +1735,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/runtime/evidence_ledger.py` (1)
 
-### Line 608 — `def recent_generated_artifacts()`
+### Line 610 — `def recent_generated_artifacts()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Best-effort teardown (close socket/file/mpv) — non-fatal but should log for diagnosis.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  606|         try:
-  607|             conn.close()
-  608|         except Exception:
-  609|             pass
+  608|         try:
+  609|             conn.close()
+  610|         except Exception:
+  611|             pass
 ```
 
 ## `eli/runtime/experimental_inventory.py` (1)
@@ -1849,17 +1849,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/runtime/license_info.py` (1)
 
-### Line 116 — `def print_license()`
+### Line 128 — `def print_license()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Settings read/write — silent pass can leave stale config or failed deletes unnoticed.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  114|         try:
-  115|             sys.stdout.write(SUMMARY)
-  116|         except Exception:
-  117|             pass
+  126|         try:
+  127|             sys.stdout.write(SUMMARY)
+  128|         except Exception:
+  129|             pass
 ```
 
 ## `eli/runtime/operator_state.py` (2)
@@ -2006,30 +2006,30 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/runtime/server_util.py` (2)
 
-### Line 51 — `def effective_api_port()`
+### Line 52 — `def effective_api_port()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   49|         if v:
-   50|             return int(v)
-   51|     except Exception:
-   52|         pass
+   50|         if v:
+   51|             return int(v)
+   52|     except Exception:
+   53|         pass
 ```
 
-### Line 44 — `def effective_api_port()`
+### Line 45 — `def effective_api_port()`
 
 - **Except:** `(TypeError, ValueError)`
 - **Why it exists / risk:** Invalid env override — falls back to default; silent pass hides misconfiguration.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   42|         try:
-   43|             return int(env)
-   44|         except (TypeError, ValueError):
-   45|             pass
+   43|         try:
+   44|             return int(env)
+   45|         except (TypeError, ValueError):
+   46|             pass
 ```
 
 ## `eli/runtime/stage_packet_store.py` (1)
@@ -2090,30 +2090,30 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
    95|         pass
 ```
 
-### Line 202 — `def ensure_user_model_row()`
+### Line 204 — `def ensure_user_model_row()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  200|         finally:
-  201|             con.close()
-  202|     except Exception:
-  203|         pass
+  202|         finally:
+  203|             con.close()
+  204|     except Exception:
+  205|         pass
 ```
 
-### Line 370 — `def _upsert()`
+### Line 372 — `def _upsert()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  368|         finally:
-  369|             con.close()
-  370|     except Exception:
-  371|         pass
+  370|         finally:
+  371|             con.close()
+  372|     except Exception:
+  373|         pass
 ```
 
 ## `eli/runtime/user_visible_response_surface.py` (2)
@@ -2146,71 +2146,71 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/tools/api.py` (2)
 
-### Line 51 — `def actions()`
+### Line 91 — `def _listed()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   49|                 if n:
-   50|                     names.add(n)
-   51|         except Exception:
-   52|             pass
+   89|                 if n:
+   90|                     names.add(n)
+   91|         except Exception:
+   92|             pass
 ```
 
-### Line 65 — `def actions()`
+### Line 105 — `def _listed()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-   63|                         if n:
-   64|                             names.add(n)
-   65|             except Exception:
-   66|                 pass
+  103|                         if n:
+  104|                             names.add(n)
+  105|             except Exception:
+  106|                 pass
 ```
 
 ## `eli/tools/image_engine/gui_bridge.py` (3)
 
-### Line 452 — `def _write_runtime_artifact()`
+### Line 483 — `def _write_runtime_artifact()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Settings read/write — silent pass can leave stale config or failed deletes unnoticed.
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  450|             encoding="utf-8",
-  451|         )
-  452|     except Exception:
-  453|         pass
+  481|             encoding="utf-8",
+  482|         )
+  483|     except Exception:
+  484|         pass
 ```
 
-### Line 412 — `def generate_images()`
+### Line 443 — `def generate_images()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  410|             _gguf.unload_model()
-  411|             _swapped = True
-  412|         except Exception:
-  413|             pass
+  441|             _gguf.unload_model()
+  442|             _swapped = True
+  443|         except Exception:
+  444|             pass
 ```
 
-### Line 421 — `def generate_images()`
+### Line 452 — `def generate_images()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  419|                 from eli.cognition import gguf_inference as _gguf
-  420|                 _gguf.reload_model(await_completion=False)  # restore chat LLM in background
-  421|             except Exception:
-  422|                 pass
+  450|                 from eli.cognition import gguf_inference as _gguf
+  451|                 _gguf.reload_model(await_completion=False)  # restore chat LLM in background
+  452|             except Exception:
+  453|                 pass
 ```
 
 ## `eli/tools/image_engine/image_engine/visual_core.py` (1)
@@ -2273,17 +2273,17 @@ v2.3.84 converted **469** handlers (where `log = get_logger(__name__)` was alrea
 
 ## `eli/tools/registry/capability_updater.py` (1)
 
-### Line 178 — `def update_capability_manifest()`
+### Line 201 — `def update_capability_manifest()`
 
 - **Except:** `Exception`
 - **Why it exists / risk:** Optional import or platform module — failure means feature degrades; should log at debug (converted where safe).
 - **Action:** Convert to `log.debug(..., exc_info=True)` when logger is in scope; never add new silent passes.
 
 ```python
-  176|         _doc = generate_capabilities_doc()
-  177|         doc_needs_phrase = _doc.get("needs_phrase", [])
-  178|     except Exception:
-  179|         pass
+  199|         _doc = generate_capabilities_doc(manifest=target)
+  200|         doc_needs_phrase = _doc.get("needs_phrase", [])
+  201|     except Exception:
+  202|         pass
 ```
 
 ## `eli/world/agency/reflection_bridge.py` (1)

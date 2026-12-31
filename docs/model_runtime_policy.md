@@ -17,8 +17,7 @@ Only `.gguf` files are selectable. Each place that lists them searches its own f
   (`eli/gui/app.py --setup`, which also offers the saved model wherever it is)
   (`hardware_profile.discover_models`): every `.gguf`, at any depth, under `paths.models_dir()`
   (`ELI_MODELS_DIR`, else `models/` in a source checkout and `<data dir>/models` in an install,
-  where `eli.core.model_download` saves) and the program's own `models/`. Until 2.5.36 it searched
-  only the program's `models/`.
+  where `eli.core.model_download` saves) and the program's own `models/`.
 
 ## Non-runtime model assets
 
@@ -67,7 +66,7 @@ measures on the loaded model:
   (`model_output_tokens.learn_control_tokens`).
 - **Choosing actions**: each model file is quizzed once in the background with ordinary remarks and
   ordinary commands, through the same resolver it would use (`cognition/action_trust.py`). A model
-  that picks actions for talk gets the rules and chat only, and never the 165-action resolver.
+  that picks actions for talk gets the rules and chat only, and never the resolver that offers it every action.
   The verdict is kept in `runtime/action_trust.json`. `ELI_MODEL_CHOOSES_ACTIONS=1` or `0` decides
   it by hand.
 - **Not stopping**: a reply that reads as going nowhere is ended (`gguf_inference.reads_as_runaway`,

@@ -58,7 +58,7 @@ Concretely:
 | Public shopfront | GitHub Pages on your own domain, built and deployed by the template's `publish-site.yml` (Cloudflare Pages or Netlify can serve the same static output) | Free static hosting, and a domain makes it *ELI's* marketplace rather than "a GitHub repo" |
 | Signing key | Offline, on your machine, backed up | Never in CI. See §4 |
 
-**Why this and not a server.** You are one person. A VPS running a store is a
+**Why this and not a server.** A VPS running a store is a
 service you must keep patched, backed up, and online, and it is a target
 precisely because it distributes executable code to other people's machines. The
 architecture above has no server to compromise: a static JSON index and signed
@@ -66,7 +66,7 @@ artifacts on a CDN. Even if someone took over the hosting, they could not forge 
 listing, because they would not have the signing key — the client checks the
 signature, not the origin.
 
-**On the specific options you asked about:**
+**Other places people ask about:**
 
 - **GitHub** — yes, as above. The decisive feature is not hosting, it is that the
   PR workflow gives you quarantine, review history and approval-by-merge for free,

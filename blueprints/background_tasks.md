@@ -1,5 +1,3 @@
-> **Updated for v2.5.36.**
-
 # ELI Background Tasks & Unified Code Generation
 
 Two related additions:
@@ -18,7 +16,7 @@ Two related additions:
 |---|---|---|
 | `CODE_SOLVE` | the coding agent | the coding agent (unchanged) |
 | `GENERATE_SCRIPT` | inline single-shot prompt + static checks | **still a single generation.** The executor's portable script hook (`_eli_v3_generate_script`) answers GENERATE_SCRIPT / CREATE_SCRIPT / WRITE_SCRIPT before `_execute_impl` is reached: one model generation, refused when it is a stub, one standard-library-only retry when Python does not compile, saved under `scripts/`, then checked by `generated_script_guard` (a template or chatter is moved to `invalid/` and reported as failed). The branch in `_execute_impl` that routes through `eli.coding.solve` first (`ELI_GENERATE_SCRIPT_AGENT`) is never reached |
-| Self-upgrade (`self_improvement.generate_code_patch`) | LLM patch + import-verify | now also **consults the coding engine's long-term bug memory**: classifies the failure and injects prior fixes for that bug class into the patch prompt |
+| Self-upgrade (`self_improvement.generate_code_patch`) | LLM patch + import-verify | also **consults the coding engine's long-term bug memory**: classifies the failure and injects prior fixes for that bug class into the patch prompt |
 
 So "implement and test X", "fix this .py file", and "improve ELI" share one engine and one
 bug-memory — the same consolidation move applied to `recall_memory`; a plain "write a
@@ -54,7 +52,7 @@ runs live in-process Python work (agent runs) for the session.
   (`_record_failed_job`); one someone asked for reaches them by desktop notification and the proactive
   queue (`_tell_the_person`). What goes wrong after a job is kept on the job, `meta.after_job_error`.
 - **Model calls from a job.** Daemons get an empty reply while a person is talking
-  (`ELI_BG_DEFER_WINDOW`). A job is started by a turn, so that blanked every job: it now waits, and
+  (`ELI_BG_DEFER_WINDOW`). A job a person started waits instead, and
   re-runs a call that a turn cut short (`gguf_inference.set_job_inference`).
 
 ### When ELI backgrounds a task (`eli/coding/cost.py`)

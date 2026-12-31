@@ -21,7 +21,7 @@ so the number below is reasoned from the boot sequence, not measured.
 | **GGUF model load** | **dominant** | the model file off disk (e.g. 4.36 GB for a 7B, **15.6 GB for a 24B**) + GPU offload |
 | Vision (Moondream) | none by default | loads with the text model only when `vision_coresident` is on (then first, so the text model's plan is sized to what is left); otherwise a vision request loads it when needed |
 | faster-whisper `small.en` | low–med | CPU int8, or GPU int8_float16 only when the card holds it beside the language model's planned layers |
-| daemons + 231-cap manifest + persona_updater | low | DB/CPU |
+| daemons + capability manifest + persona_updater | low | DB/CPU |
 
 **Estimate *(est.)*:** ~15–40 s warm-cache on the 7B (dominated by the model load);
 materially worse cold and on the 24B (15.6 GB).
@@ -121,9 +121,9 @@ but real.
 
 ## 5. Testing strategy (two layers + the gaps)
 
-**Layer 1 — code correctness:** **572 pytest files in `tests/` (593 with its
-subfolders)** — routing patterns, contracts, executor gates, memory, kernel,
-perception/voice, packaging. The full suite runs locally; CI runs a subset (below).
+**Layer 1 — code correctness:** **591 pytest files** under `tests/` — routing patterns, contracts, executor gates, memory, kernel,
+perception/voice, packaging. The full suite runs locally and before every release; every push
+runs a subset (below).
 
 **Layer 2 — behavioural eval:** `tools/eval/` (see `tools/eval/README.md`) drives the
 **real pipeline** and asserts on telemetry (action / grounding / response_mode /
@@ -133,12 +133,12 @@ latency) + text. Cases seeded from fixed bug-logs as permanent regression guards
 1. **CI covers a subset.** `.github/workflows/cross-platform-smoke.yml` runs on every push
    to `main` and every pull request, on Linux, macOS and Windows and several Python
    versions: a list of self-contained test files, the claims suite and the eval router
-   cases. Installer, GPU-pack and release workflows sit beside it. The full suite is not run
-   in CI.
+   cases. Installer, GPU-pack and release workflows sit beside it. The full suite runs in the
+   release workflow, on Linux, against the release's own libraries.
 2. **Runtime coverage, not pytest coverage.** `tools/eval/profile_runtime.py` replays stored
    conversations and the eval cases under `sys.settrace` and reports the lines executed per
-   file, which actions route and which agents fire (route, agents or engine mode). Nothing
-   measures pytest coverage.
+   file, which actions route and which agents fire (route, agents or engine mode). Pytest
+   coverage is measured by `scripts/coverage_full.sh` (`docs/COVERAGE.md`), by hand, not in CI.
 3. **Behavioural eval has 93 cases** (`tools/eval/cases.yaml`); keep adding one per bug fixed
    from a log.
 4. **Latency and model comparison are recorded, not enforced.** `run_eval.py --history`
@@ -162,21 +162,16 @@ latency) + text. Cases seeded from fixed bug-logs as permanent regression guards
 
 ---
 
-## Update — 2026-06-09 (scheduled-task dedup; clean shutdown; STT VRAM)
-- **Scheduled-task dedup.** Standing nightly jobs (testgen/eval/report) were re-armed on every boot
-  AND on completion with no dedup, accumulating copies (observed: 4× testgen / 3× eval).
-  `schedule_request` now keeps ONE entry per (kind, request) for recurring jobs, and
-  `restore_scheduled_tasks` collapses existing duplicates on boot. With the model-load VRAM
-  interlock (a background worker waits for `gguf_inference.is_loaded()` and skips rather than
-  cold-loading a second model), background jobs can no longer pile up or starve the main model at
-  boot.
-- **Clean shutdown (no segfault).** The GUI exited via `sys.exit(app.exec())`, so CPython ran
-  llama.cpp + FAISS C++ destructors at interpreter teardown and segfaulted — AFTER state was
-  already flushed (session summary written), so nothing was lost, but it dumped core. `main()` now
-  runs the shutdown/atexit flush (memory + session summary + explicit model unload) then
-  `os._exit(rc)`, bypassing the destructor pass.
-- **STT no longer starves the main model:** faster-whisper is VRAM-aware. It goes on the GPU
-  only when the card holds its measured footprint beside every layer the language model's
-  plan puts there, else on the CPU (`ELI_WHISPER_DEVICE` overrides), so the main model keeps
-  its GPU layers (on the 8 GB development card at the time, gpu_layers went from 11 to 99).
-  See `perception.md`.
+## 7. Traps already met
+
+- **Standing jobs multiplied.** Nightly jobs (testgen, eval, report) were re-armed at every start and on
+  completion. `schedule_request` keeps one entry per kind and request, and `restore_scheduled_tasks`
+  collapses duplicates at start.
+- **Background work loaded a second model.** A background worker waits for
+  `gguf_inference.is_loaded()` and skips its turn instead of loading one of its own.
+- **Closing ELI crashed after everything was saved.** Python's teardown ran llama.cpp's and FAISS's
+  destructors. `main()` flushes memory and the session summary, unloads the model, then leaves with
+  `os._exit(rc)`.
+- **Speech recognition took the model's graphics memory.** faster-whisper goes on the card only when
+  it fits beside every layer the model's plan puts there (`ELI_WHISPER_DEVICE` overrides). See
+  `perception.md`.

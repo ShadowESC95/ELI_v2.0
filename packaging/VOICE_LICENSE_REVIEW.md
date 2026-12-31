@@ -3,8 +3,8 @@
 This report is packaging guidance, not a replacement for formal legal review.
 Voice licences follow the dataset each voice was trained on, as its upstream
 `MODEL_CARD` on [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices)
-states it (read 2026-11-20). From v2.5.36 ELI's code is Apache-2.0, so a release
-bundle may be passed on commercially; every voice in it keeps its own licence.
+states it (read 2026-11-20). ELI v2's code is AGPL-3.0-only, which lets a release
+bundle be passed on commercially; every voice in it keeps its own licence.
 
 ## Voices kept out of every release
 
@@ -55,7 +55,7 @@ release builds. A user may still download them for personal use.
 
 ## Packaging rule
 
-- Do **not** include voices classified `exclude` or `noncommercial_risk` in a distribution bundle; under Apache-2.0 every public release bundle can be passed on commercially.
+- Do **not** include voices classified `exclude` or `noncommercial_risk` in a distribution bundle: ELI's own licence lets every public release bundle be passed on commercially.
 - Do **not** assume repository-level metadata resolves dataset/model-card licensing conflicts.
 - Retain MODEL_CARD/license evidence for any voice approved for shipping.
 

@@ -1,6 +1,6 @@
 # Which script do I run? — ELI v2.0 portable
 
-> **Updated for v2.5.36 (November 2026).** The primary way to install ELI is now the
+> The primary way to install ELI is the
 > **prebuilt installers on GitHub Releases** — `ELI-Setup-<v>.exe` (Windows),
 > the `.dmg` (macOS, one for Apple chips and one for Intel), the `.AppImage` (Linux). All three are built in CI and
 > started there before a release goes out (the Windows installer is run first); the macOS

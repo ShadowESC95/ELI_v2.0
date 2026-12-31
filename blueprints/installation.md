@@ -1,6 +1,6 @@
-# Installation — one-click setup, cross-platform (2026-11-20)
+# Installation — one-click setup, on every system
 
-> **Updated for v2.5.36 (November 2026).** One hardware-aware GUI wizard for every supported OS.
+> One hardware-aware GUI wizard for every supported OS.
 > Primary install: GitHub Releases (`ELI-Setup-*.exe`, Linux AppImage, macOS dmg, portable → `./ELI_Setup.sh`).
 > Core wizard stages hard-fail until nomic + voice + chat model are present. Windows desktop = ELI
 > (plus an Uninstall shortcut; ELI Server is in the Start Menu only; GUI singleton). The web page's
@@ -37,18 +37,18 @@ slate — schema only, no personal data), the **nomic embedder**, and the defaul
 
 ## Which download should I get? (GitHub Releases)
 
-Every release ships the platform assets below plus `SHA256SUMS.txt` (sizes are v2.5.35's). It
+Every release ships the platform assets below plus `SHA256SUMS.txt` (sizes are v2.5.57's). It
 also carries developer packages — the wheel, the sdist, a `.deb`, Windows source portables (x64 and
 Windows on ARM) and offline Windows wheelhouses — listed in `docs/RELEASE_PIPELINE.md`.
 
 | Download | Size | Platform | What's inside | First run needs internet for | Best for |
 |---|---|---|---|---|---|
 | `ELI-Setup-<v>.exe` | ~1.2 GB | Windows | Frozen Inno Setup → `%LOCALAPPDATA%\Programs\ELI` | chat model | Most Windows users |
-| `ELI_v2-<v>-windows-x64.zip` | ~1.4 GB | Windows | `ELI\ELI.exe` (no Setup.bat / install.ps1) | chat model | Unzip-and-run |
-| `ELI_v2-<v>-macos-arm64.dmg` | ~1.4 GB | macOS 14+, Apple chip | App bundle | chat model | Macs with an M1 or later |
-| `ELI_v2-<v>-macos-intel.dmg` | ~1.4 GB | macOS 13.5+, Intel | App bundle | chat model | Intel Macs |
+| `ELI_v2-<v>-windows-x64.zip` | ~1.3 GB | Windows | `ELI\ELI.exe` (no Setup.bat / install.ps1) | chat model | Unzip-and-run |
+| `ELI_v2-<v>-macos-arm64.dmg` | ~1.3 GB | macOS 14+, Apple chip | App bundle | chat model | Macs with an M1 or later |
+| `ELI_v2-<v>-macos-intel.dmg` | ~1.2 GB | macOS 13.5+, Intel | App bundle | chat model | Intel Macs |
 | `ELI_v2-<v>-x86_64.AppImage` | ~1.4 GB | Linux, glibc 2.39 or newer | Double-click app | chat model | Most Linux users |
-| `ELI_v2-<v>-linux-portable.tar.gz` | ~2.0 GB | Linux, older than the AppImage needs too | Source + `ELI_Setup.sh` (venv), voices, embedder, GPU packs, offline GUI wheels | Python deps + chat model | Older systems / editable / CPU laptops |
+| `ELI_v2-<v>-linux-portable.tar.gz` | ~1.0 GB | Linux, older than the AppImage needs too | Source + `ELI_Setup.sh` (venv), voices, embedder, GPU packs, offline GUI wheels | Python deps + chat model | Older systems / editable / CPU laptops |
 | `SHA256SUMS.txt` | tiny | — | Checksums | — | verifying your download |
 
 **In plain terms:**
@@ -56,9 +56,9 @@ Windows on ARM) and offline Windows wheelhouses — listed in `docs/RELEASE_PIPE
 - Want the source tree → **linux-portable.tar.gz** → `./ELI_Setup.sh` (`INSTALL_ELI.sh` and
   `scripts/install_eli.sh` lead to the same place).
 - **Linux: the AppImage needs glibc 2.39 or newer** (`ldd --version`). That is Ubuntu 24.04+, Debian 13+, Fedora 40+, Linux Mint 22+, Pop!_OS 24.04+, RHEL / AlmaLinux / Rocky 10+, openSUSE Leap 16+ and Tumbleweed, Arch. On Ubuntu 22.04, Debian 12, Mint 21 or RHEL 9 it does not start and says so; use **linux-portable.tar.gz** there, which installs from source against the system's own libraries.
-- Frozen builds bundle **nomic** + **Piper voice weights**. Piper speaks through a Piper program when one is found and otherwise through the Piper library ELI installs (`piper-tts`), so the weights are all a Windows install needs (since v2.5.30).
+- Frozen builds bundle **nomic** + **Piper voice weights**. Piper speaks through a Piper program when one is found and otherwise through the Piper library ELI installs (`piper-tts`), so the weights are all a Windows install needs.
 - **No download bundles a chat model.** First launch / wizard fetches one.
-- Windows: the desktop gets **ELI** (and an **Uninstall ELI** shortcut); ELI Server is in the Start Menu only. If two windows open, close one — v2.4.72+ refuses a second GUI instance.
+- Windows: the desktop gets **ELI** (and an **Uninstall ELI** shortcut); ELI Server is in the Start Menu only. If two windows open, close one: ELI refuses a second window.
 
 > **Model size vs. your GPU matters more than which download you pick.** Choose a model that
 > fits your VRAM — e.g. **Qwen3-8B / Qwen2.5-7B** on an 8 GB GPU. Very large models (30B+) run
@@ -68,31 +68,27 @@ Windows on ARM) and offline Windows wheelhouses — listed in `docs/RELEASE_PIPE
 ## Linux — Arch and other lean distros
 
 The **AppImage** is the easiest path on any current distro (glibc 2.39 or newer): it bundles
-its own **Python 3.12** (so whichever Python the distro ships is irrelevant) and, since
-**v2.1.21**, every Qt xcb library it needs — so it launches out of the box with no extra
+its own **Python 3.12** (so whichever Python the distro ships is irrelevant) and
+every Qt xcb library it needs — so it launches out of the box with no extra
 packages on a desktop (it takes only the graphics libraries, `libGL`/`libEGL` and the base
 `libxcb`, from the system). Download and run it **directly**:
 
 ```bash
-V=2.5.36
+V=2.5.57
 wget "https://github.com/ShadowESC95/ELI_v2.0/releases/download/v$V/ELI_v2-$V-x86_64.AppImage"
 chmod +x "ELI_v2-$V-x86_64.AppImage"
 "./ELI_v2-$V-x86_64.AppImage"
 ```
 
-Two fixes worth knowing, both resolved in current builds and verified on a clean Arch VM:
+Two things worth knowing:
 
-- **"attempt to write a readonly database" (portable build).** If ELI is extracted onto an
-  **NTFS / exFAT / FAT or network** filesystem — e.g. a `~/Downloads` on a dual-boot data
-  drive — SQLite's WAL journal isn't supported there and database init fails (only the
-  `user.*` stores; the others in the same folder succeed, which is the tell-tale). **v2.1.19+**
-  detects a WAL-hostile filesystem and falls back to a rollback journal automatically. On older
-  builds, extract onto an **ext4/btrfs** path instead. Check a mount with
-  `findmnt -T . -o TARGET,FSTYPE`.
+- **NTFS, exFAT, FAT and network folders** (a `~/Downloads` on a dual-boot data drive, say) do not
+  support SQLite's WAL journal. ELI detects such a folder and uses a rollback journal there; an
+  **ext4/btrfs** path is faster. Check a mount with `findmnt -T . -o TARGET,FSTYPE`.
 - **GUI won't open — "libxcb-cursor0 … xcb platform plugin".** Qt 6.5+ needs the whole
   **xcb-util family**, which a minimal desktop doesn't ship (Qt's error is misleading — the
-  real missing library is often `libxcb-icccm.so.4`, not the cursor lib). **v2.1.21+** bundles
-  all of them in the AppImage. A **source** install's `install.sh` checks for them and adds
+  real missing library is often `libxcb-icccm.so.4`, not the cursor lib). The AppImage carries
+  all of them. A **source** install's `install.sh` checks for them and adds
   them itself when that takes no password, else prints the one command. To add them by hand:
   - Arch: `sudo pacman -S xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util`
   - Debian/Ubuntu: `sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-util1 libxcb-shape0`
@@ -151,7 +147,7 @@ you drag to Applications.
    never overwrites an existing config — then installs the runtime OS tools above,
    best-effort.
 6. Runs **`python -m eli.core.init_data`** — creates **every** SQLite store/table
-   (`user.sqlite3`, `system_index.sqlite3`, `coding_memory.sqlite3`, `agent.sqlite3`)
+   (the eight databases of `memory.md`)
    with **zero personal memories/profile/history** (blank slate). System inventory
    (installed apps, `$PATH` binaries) is scanned once so "open Firefox" works — that
    is machine environment data, not user memories. Then it refreshes the capability manifest.
@@ -185,7 +181,7 @@ cleared for redistribution — ryan, lessac, cori — are not in that release an
 on restore; see `models/MODEL_LICENSES.md`.
 
 ## Flags
-- `--cpu-only` — no CUDA (CPU torch + CPU llama-cpp).
+- `--cpu-only` — leave the graphics card alone (CPU PyTorch, engine on the processor).
 - `--latest` — use `requirements.txt` version ranges instead of the frozen lock.
 - `--skip-torch` — skip the PyTorch step (an existing torch is left in place).
 - `--no-model` — no chat model and no embedder; the voice weights are still fetched.
@@ -209,24 +205,13 @@ Chat model: `python -m eli.core.model_download --auto` (or `--list`, or a named 
 ELI stays offline by default; downloads are deliberate one-time actions.
 
 
-## Training dependencies now ship
+## Training dependencies
 
-`peft` and `datasets` were previously only in `requirements.lock.txt`, so a plain
-`pip install -r requirements.txt` produced an install whose Training tab could never
-leave preflight — it reported the packages missing and stopped. Both are now in
-`requirements.txt`, alongside:
-
-```
-peft==0.19.1
-datasets==4.8.5
-bitsandbytes>=0.43; platform_system != "Darwin"
-```
-
-`bitsandbytes` enables 4-bit (QLoRA) training, which lets a card too small for the
-full-precision weights train an adapter anyway. It is **optional everywhere** and the
-trainer falls back to fp16 without it: there is no macOS wheel, and AMD needs a
-separate ROCm build. `install.sh` is unchanged — it already installs from the frozen
-lock, which carried both packages.
+`requirements.txt` and the lock carry what the Training tab needs: `peft==0.19.1`,
+`datasets==4.8.5` and, except on macOS, `bitsandbytes>=0.43`. `bitsandbytes` enables 4-bit (QLoRA)
+training, which lets a card too small for the full-precision weights train an adapter anyway. It is
+**optional everywhere** and the trainer falls back to fp16 without it: there is no macOS wheel, and
+AMD needs a separate ROCm build.
 
 ### Optional scanners for the plugin marketplace
 

@@ -1,11 +1,8 @@
 # ELI v2 — public launch copy-paste
 
 > **Current release: v2.5.57 (December 2026).** ELI v2 is open source under the GNU AGPL
-> 3.0 with the terms in NOTICE (v2.5.35 and earlier: PolyForm Noncommercial; v2.5.36 to v2.5.42: Apache-2.0). Forgetting something now removes
-> it from the vector index files and deletes the claims that rested only on it; long messages are
-> fitted to the loaded model's context instead of cut at 8,192 characters; the shell gate judges
-> every command in a line; the LAN server refuses tokenless access to names that are not this
-> machine's, and multi-user members cannot have ELI run the owner's actions.
+> 3.0 with the terms in NOTICE (v2.5.35 and earlier: PolyForm Noncommercial; v2.5.36 to v2.5.42: Apache-2.0). What each
+> release fixes is in its notes.
 
 ## Links (share these)
 
@@ -30,7 +27,7 @@ chmod +x ELI_Setup.sh && ./ELI_Setup.sh
 ```
 
 **Requires:** Linux x86_64. The AppImage needs glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+,
-Fedora 40+); on older systems use the portable tarball, which builds against the system's own
+Fedora 40+); on older systems use the portable tarball, which runs on the system's own
 libraries. NVIDIA GPU recommended; AMD/Intel (Vulkan) and CPU-only supported.
 
 **Phone / tablet (LAN):** after install, run `./scripts/eli_serve.sh --lan --https` (AppImage:
@@ -53,7 +50,7 @@ browsers.
 
 ## Hacker News / Reddit one-liner
 
-> **ELI v2.5.57.** Open-source (AGPL-3.0), local-first AI assistant (~209k lines of Python, 232 capabilities, GGUF, PySide6 GUI, offline-by-default). https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.57
+> **ELI v2.5.57.** Open-source (AGPL-3.0), local-first AI assistant (~212k lines of Python, 232 capabilities, GGUF, PySide6 GUI, offline-by-default). https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.57
 
 ## What to say it is
 
@@ -61,4 +58,4 @@ ELI is a **local cognitive assistant**: chat, voice, memory, tools, and a deskto
 
 ## Honest limits (say these upfront)
 
-- Best human-run-tested: **Linux + NVIDIA** (cross-platform mic auto-resolve, v2.3.44+)
+- Best tested by people: **Linux + NVIDIA**, and Windows. macOS and AMD/Intel cards are tested by GitHub's machines, not yet confirmed by a person

@@ -8,27 +8,27 @@ subsystem, and OS control. All local, no APIs, no third-party accounts.
 
 | File | LOC | Role |
 |---|---|---|
-| `mic_resolver.py` | ~610 | **cross-platform mic auto-resolve** — ranked PortAudio candidates, isolated live probes, Linux `PULSE_SOURCE` pin |
-| `audio_stt.py` | ~2.5k | STT + mic capture + ducking + adaptive pause + wake/voice capture |
-| `audio_samples.py` | ~70 | a sound file as one channel at the rate its consumer needs: 16 kHz samples for whisper and the wake word (faster-whisper is handed samples rather than the file, so a PyAV change does not break transcription), playback at the output device's own rate |
-| `wakeword.py` | ~440 | **self-trained, music-robust wake-word detector** (openWakeWord features + custom head) |
-| `voice_profile.py` | ~410 | **prosody + labelled-emotion** (tone/question detection) |
-| `tts_router.py` | ~1.4k | Piper (a program, or its library in-process)/pyttsx3 router + `char:`/`clone:`/`natural:` voice resolution; `neural_fallback_state()` makes a neural→Piper fallback observable |
+| `mic_resolver.py` | 640 | **cross-platform mic auto-resolve** — ranked PortAudio candidates, isolated live probes, Linux `PULSE_SOURCE` pin |
+| `audio_stt.py` | 2555 | STT + mic capture + ducking + adaptive pause + wake/voice capture |
+| `audio_samples.py` | 74 | a sound file as one channel at the rate its consumer needs: 16 kHz samples for whisper and the wake word (faster-whisper is handed samples rather than the file, so a PyAV change does not break transcription), playback at the output device's own rate |
+| `wakeword.py` | 453 | **self-trained, music-robust wake-word detector** (openWakeWord features + custom head) |
+| `voice_profile.py` | 410 | **prosody + labelled-emotion** (tone/question detection) |
+| `tts_router.py` | 1512 | Piper (a program, or its library in-process)/pyttsx3 router + `char:`/`clone:`/`natural:` voice resolution; `neural_fallback_state()` makes a neural→Piper fallback observable |
 | `voice_fx.py` | 252 | **voice styles** (calm / robotic / energetic / synthetic / refined) — base voice + ffmpeg effect chain; user preset store |
 | `tts_xtts.py` | 395 | **voice cloning** from a reference sample (Coqui XTTS-v2). Zero-shot: `add_clone()` only registers a reference clip, conditioning happens at synthesis. Not in the packaged app, whose engine is Piper (see `voice_cloning_pipeline.md`); a source install adds it with the `natural`/`clone` extra. When absent the voice still registers and synthesis falls back to Piper — **loudly**, not silently, which was a live fault |
-| `vision.py` | ~710 | local vision-language models (any GGUF with its projector): hot-swap and co-resident glance |
-| `os_controller.py` | ~670 | screenshots, volume, keys, mouse, clipboard on each OS |
+| `vision.py` | 723 | local vision-language models (any GGUF with its projector): hot-swap and co-resident glance |
+| `os_controller.py` | 817 | screenshots, volume, keys, mouse, clipboard on each OS |
 | `screen_locator.py` | 497 | locate UI elements on screen (AT-SPI → local VL-ground → OCR) |
-| `ui_tree.py` | ~380 | the AT-SPI accessibility tree (Linux): controls by role and name, their state and actions — `screen_locator`'s first strategy |
-| `screen_analysis.py` | ~190 | depth modes, prior-screen memory, research-context prompts |
-| `ui_ground.py` | ~320 | local GGUF precision click + computer-use agent (no HTTP) |
-| `desktop_capabilities.py` | ~190 | cross-OS input/screenshot/locate probe; feeds the awareness briefing and SELF_TEST |
+| `ui_tree.py` | 380 | the AT-SPI accessibility tree (Linux): controls by role and name, their state and actions — `screen_locator`'s first strategy |
+| `screen_analysis.py` | 194 | depth modes, prior-screen memory, research-context prompts |
+| `ui_ground.py` | 322 | local GGUF precision click + computer-use agent (no HTTP) |
+| `desktop_capabilities.py` | 186 | cross-OS input/screenshot/locate probe; feeds the awareness briefing and SELF_TEST |
 | `gaze_engine.py` | 384 | webcam gaze/eye tracking daemon — see below |
 | `log_rotation.py` | 224 | log housekeeping |
-| `analyze_pdfs/image/csv.py` | ~390 | file-type analysers |
+| `analyze_pdfs.py`, `analyze_image.py`, `analyze_csv.py` | 391 | file-type analysers |
 | `ambient_vision.py` | 239 | periodic screen glances (off by default) |
-| `local_whisper_stt.py` | ~520 | faster-whisper transcription: device choice, decoder hints, doubt |
-| `voice_worker_streaming.py` | small | streaming voice worker |
+| `local_whisper_stt.py` | 527 | faster-whisper transcription: device choice, decoder hints, doubt |
+| `voice_worker_streaming.py` | 61 | streaming voice worker |
 
 `media_deps.py` (bundled-python + PATH discovery for yt-dlp/mpv/desktop CLIs) lives in
 `eli/integrations/media/`.
@@ -120,7 +120,7 @@ See `docs/CROSS_PLATFORM.md` for the full matrix and install commands per OS.
 
 ## Speech-to-text (`audio_stt.py`, `local_whisper_stt.py`, `mic_resolver.py`)
 
-**Microphone selection (`mic_resolver.py`, v2.3.44; v2.5.55).** On every OS, ELI first tries the
+**Microphone selection (`mic_resolver.py`).** On every OS, ELI first tries the
 input the system is set to (on Linux the PipeWire/Pulse default source, a Bluetooth headset once it
 connects; elsewhere PortAudio's default input), unless it is a loopback of the speakers. Then a
 ranked list of PortAudio inputs — USB and headset/Bluetooth (AirPods, Turtle Beach Chat, Trust USB,
@@ -138,8 +138,7 @@ A large, feature-dense STT module:
 - **Echo/self-hearing suppression** (`_eli_echo_like_assistant_output`,
   `_eli_media_probably_audible`). The voice (`tts_router._run_tts`, every engine) holds the
   speaking lock for the whole reply, holding its process id; the mic treats it as stale only when
-  that process has ended (`speaking_lock_held`). Taken as stale after 30 seconds, a minute-long
-  reply was heard and transcribed half-way through.
+  that process has ended (`speaking_lock_held`).
 - **Voice commands while a reply is coming**: a short one (six words or fewer) said after the wake
   word waits for the reply to finish (the GUI's `_send_waiting_voice`) instead of being dropped; a
   longer one still interrupts.
@@ -163,7 +162,7 @@ A large, feature-dense STT module:
   `_eli_fast_command_alias` (maps spoken phrases to commands),
   `_is_safe_direct`/`_allow_direct_chat` (gates which utterances bypass to chat).
 - ALSA stderr suppression to keep the console clean.
-- **Duration-adaptive end-of-phrase pause** (`_listen_adaptive_pause`, 2026-06-08) —
+- **Duration-adaptive end-of-phrase pause** (`_listen_adaptive_pause`) —
   stock `sr.listen()` reads `pause_threshold` once per phrase, so one value can't be
   both snappy for commands and tolerant of long dictation. A faithful copy of sr's
   capture with a single dynamic condition: short commands finalise after
@@ -181,7 +180,7 @@ A large, feature-dense STT module:
   music. **Per-turn tone hook** — on a real command, `voice_profile.classify_tone` is
   run and published on a side-channel for cognition (below).
 
-## Wake word (`wakeword.py`, 2026-06-08) — self-trained, robust over music
+## Wake word (`wakeword.py`) — self-trained, robust over music
 
 Transcription-based wake matching can't hear "computer" over loud music (whisper
 transcribes the music). Instead ELI **trains its own** detector, 100% locally:
@@ -202,7 +201,7 @@ transcribes the music). Instead ELI **trains its own** detector, 100% locally:
 - Actions: `WAKE_SET` / `WAKE_TRAIN` / `WAKE_ENROLL`. Fully fallback-safe
   (`ELI_WAKE_ACOUSTIC=0`; no model → the transcription matcher).
 
-## Voice profile + tone (`voice_profile.py`, 2026-06-08) — foundation for emotion
+## Voice profile + tone (`voice_profile.py`)
 
 Deliberately SEPARATE from the wake word — this is *how* the user speaks, the basis for
 tone/emotion and question-vs-statement:
@@ -256,7 +255,7 @@ in `expression_state` (priority: thinking > speaking > tone):
   `thinking` around `is_generating`).
 - Otherwise it shows the current expressed tone. Pure-Qt, embedded in the world panel.
 
-## Emotional memory + proactive check-in (`cognition/emotion_timeline.py`, v2.1.31)
+## Emotional memory + proactive check-in (`cognition/emotion_timeline.py`)
 
 `tone_adaptor` shades the *current* reply and then forgets: the acoustic read lives in a
 12-second slot, the semantic read is recomputed from the last utterance. That makes ELI
@@ -275,7 +274,7 @@ in `expression_state` (priority: thinking > speaking > tone):
   explainable too.
 - **Two surfacing paths.** In-conversation, `evidence_block()` is folded into the system
   prompt and **the model decides whether and how to raise it** — the wording is ELI's, never
-  a template (see [ELI No Hard-Coded Responses]). Unprompted, the proactive daemon runs the
+  a template. Unprompted, the proactive daemon runs the
   same assessment on its tick, LLM-synthesises an opener from the evidence, and pushes an
   `emotion_checkin` onto the suggestion queue (+ a pending proposal so a plain "yes" routes).
   With no resident model the daemon emits **nothing** rather than a canned line.
@@ -313,9 +312,9 @@ aside for it. Low-VRAM boxes keep fast Piper. The packaged app does not include 
 enable it in a source install with `pip install -e ".[natural]"` (from the ELI project root).
 
 *Expressive Piper prosody.* Piper at bare defaults sounds flat and clips full stops. The
-router now passes tuned `--sentence_silence` / `--length_scale` / `--noise_scale` /
+router passes tuned `--sentence_silence` / `--length_scale` / `--noise_scale` /
 `--noise_w` (`_piper_prosody_args()`, env-overridable, `ELI_TTS_PROSODY=0` to disable) so
-`?`/`!`/`.` land as intonation and pauses — the "Amy sounds flat" fix.
+`?`/`!`/`.` land as intonation and pauses.
 
 *Where speech plays.* Through the desktop's sound server wherever one runs
 (`platform_compat.sound_server()`: PipeWire or PulseAudio found by the socket a client would
@@ -404,8 +403,7 @@ A fraction standing in a displayed formula is full size (`\dfrac`), as in TeX. T
 out at the resolution text is measured in and drawn page by page in black: `QTextDocument.print_`
 re-lays an unpaged document out in printer units, where an image's baseline is still measured in
 screen pixels, and drawing with the window's palette printed ELI's dark-theme text near white.
-.docx pictures are lowered by their depth (`w:position`). It used to file each piece of every PDF
-as a personal memory and summarise from the first 17 documents.
+.docx pictures are lowered by their depth (`w:position`).
 
 ## Honest assessment
 
@@ -418,12 +416,9 @@ as a personal memory and summarise from the first 17 documents.
      even the co-resident path runs CPU clip (~3.5s). Acceptable, not fast.
   2. `audio_stt.py` is a **2.5k-line** module mixing capture, ducking, echo
      suppression, command aliasing, and cleanup — wants splitting.
-  3. The "7B" comments in `ambient_vision.py` and in `vision.py`'s module docstring
-     ("default: Qwen2.5-VL-7B", though no model is built in) were taken out in 2.5.39: both
-     now say "the vision model", as the code is model-agnostic.
-  4. `gaze_engine.py` is experimental and off by default — fine, but it's carried
+  3. `gaze_engine.py` is experimental and off by default — fine, but it's carried
      weight.
-  5. Platform tools are detected at call time; a machine missing
+  4. Platform tools are detected at call time; a machine missing
      `gnome-screenshot`/`wpctl`/`piper` degrades to fallbacks (good). SELF_TEST reports the
      desktop tools (input, screenshots, find-on-screen: `desktop_capabilities.runtime_tools_report`)
      and the media tools, but speech and vision report separately
@@ -433,18 +428,8 @@ as a personal memory and summarise from the first 17 documents.
 
 ---
 
-## Update — 2026-06-09 (VRAM-aware STT; drag-drop keeps the full path)
-- **STT is VRAM-aware** (`local_whisper_stt`). faster-whisper defaults to GPU only when the card
-  is big enough for whisper AND a typical main model (≥12 GB total VRAM), else CPU — so on an 8 GB
-  card whisper no longer preloads ~2 GB and starves the main model (observed: free_vram 4083 MB →
-  gpu_layers=11; after the fix free_vram 7092 MB → gpu_layers=99). `small.en` int8 on CPU is
-  ~1–2 s for a short command. Explicit `ELI_WHISPER_DEVICE` still wins; `ELI_WHISPER_GPU_MIN_MB`
-  tunes the threshold.
-  *Superseded in 2.5.18:* no size threshold. Whisper goes on CUDA device 0 only when that card
-  still holds its measured footprint after the language model's load plan (see
-  `inference_and_hardware.md`, STT VRAM awareness); `ELI_WHISPER_GPU_MIN_MB` is gone.
-- **Drag-and-drop keeps the FULL path.** A file dropped into the chat input now expands to
-  `[File: <full path>]` followed by the inlined content (was content + basename only), so
-  "fix/examine/edit this file" can resolve the file on disk while "summarise this" still has the
-  content. PDFs keep their path too; combined with the FIX_FILE last-file memory, a bare follow-up
-  "fix it" recovers the file named a turn earlier.
+## Dropped files keep their path
+
+A file dropped into the chat input becomes `[File: <full path>]` followed by its content (a PDF its path
+alone), so "fix, examine or edit this file" finds the file on disk while "summarise this" has the content.
+With `FIX_FILE`'s memory of the last file, a bare "fix it" a turn later still knows which one.

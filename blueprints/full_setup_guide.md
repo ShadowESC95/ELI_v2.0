@@ -1,7 +1,7 @@
 # ELI v2.0 — The Complete Setup Guide (Plain English)
 
-> **Updated for v2.5.36 (November 2026).** Release **v2.5.57** on GitHub; open source
-> under the GNU AGPL 3.0 (with the terms in NOTICE) from this release on.
+> Release **v2.5.57** on GitHub; open source
+> under the GNU AGPL 3.0, with the terms in NOTICE.
 > Primary install: **prebuilt installers on GitHub Releases** — `ELI-Setup-<v>.exe`
 > (Windows), the `.dmg` (macOS, one for Apple chips and one for Intel), the `.AppImage` (Linux). Every packaged
 > app is started in CI before a release goes out, and the Windows installer is run first.
@@ -112,7 +112,8 @@ bash install.sh --yes --auto-model
 
 ### Windows
 
-Double-click **`install.bat`** — it launches the full PowerShell installer, which does
+Most people run `ELI-Setup-<v>.exe` from the releases page. From the source code, double-click
+**`install.bat`** — it launches the full PowerShell installer, which does
 the same job as the Linux one (engine, dependency lock, a check of the graphics card,
 database setup). Options:
 
@@ -125,7 +126,8 @@ Then launch with **`eli.bat`**.
 
 ### macOS
 
-Same as Linux — `bash install.sh`. It automatically uses Apple's Metal GPU acceleration.
+Drag the app from the `.dmg` to Applications, or from the source code do the same as on Linux:
+`bash install.sh`. A Mac with an Apple chip uses Metal, an Intel Mac its graphics card through Vulkan.
 The first time ELI takes a screenshot or moves your mouse, macOS will ask you to allow
 Screen Recording and Accessibility in System Settings → Privacy — grant them and retry.
 
@@ -200,7 +202,7 @@ desktop icons on Linux), so you can start it with a click like any other program
 
 Type in the chat box, or speak — say the wake word (you can set your own; train it in
 Settings) and just talk. Ask it *"what can you do?"* and it will list everything —
-all 231 of its capabilities, generated from what's genuinely wired in.
+all 232 of its capabilities, generated from what's genuinely wired in.
 
 ### The phone / tablet view (optional)
 
@@ -342,5 +344,5 @@ that folder.
 ---
 
 *ELI v2.0 — © 2026 Jason Fitzgibbon Bridgeman (GitHub: ShadowESC95). Open source under the GNU AGPL 3.0
-(free to use, modify, and share, commercially or not; keep the NOTICE file with any copy you
-pass on). Questions: clearbuild.tech@proton.me*
+(free to use, change and share, commercially or not; a copy you pass on comes with its source under the
+same licence and keeps the NOTICE file). Questions: clearbuild.tech@proton.me*

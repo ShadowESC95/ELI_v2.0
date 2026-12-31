@@ -146,13 +146,11 @@ Windows, macOS and Linux** before it can publish.
   an older ELI it offers a **fresh install** (resets settings & memory; keeps downloaded models).
   GPU acceleration is not part of Setup: ELI offers it on its first start, for whichever card it
   finds (flowchart below). Shortcuts: **ELI v2.0** (Start Menu, and the desktop unless you untick
-  it), **ELI Server (phone and web)** (Start Menu only — not on the desktop; that used to open two
-  windows), and **Uninstall** (Start Menu and desktop). Only one ELI window runs at a time
-  (v2.4.23+).
+  it), **ELI Server (phone and web)** (Start Menu only), and **Uninstall** (Start Menu and desktop). Only one ELI window runs at a time.
 - **macOS:** take the `-macos-arm64.dmg` for a Mac with an Apple chip (macOS 14 or later) or the
   `-macos-intel.dmg` for an Intel one (macOS 13.5 or later); Apple menu → About This Mac says which. Open it, drag **ELI** into Applications. First launch is
   right-click → **Open** (the app is not signed with an Apple developer ID or notarised).
-  Apple-GPU acceleration is built in — nothing to set up.
+  Graphics acceleration is built in — nothing to set up (on an Intel Mac from v2.5.58 on).
 - **Linux:** `chmod +x ELI_v2-<version>-x86_64.AppImage` and run it. On first launch it offers
   **applications-menu entries** (ELI, ELI Server, and a working Uninstall).
 
@@ -162,7 +160,7 @@ flowchart TD
     B --> C{GPU detected?}
     C -->|NVIDIA| D[Offer: CUDA engine<br/>downloaded, verified, kept in step with ELI]
     C -->|AMD / Intel / Qualcomm| E[Offer: Vulkan engine<br/>downloaded, verified, kept in step with ELI]
-    C -->|Apple| F[Metal built in]
+    C -->|Any Mac| F[Built in: Metal on Apple chips,<br/>Vulkan on Intel Macs]
     C -->|None / decline| G[CPU engine - always works]
     D --> H{Chat model installed?}
     E --> H
@@ -178,7 +176,7 @@ flowchart TD
 | Asset | When | Size |
 |---|---|---|
 | **Piper voices** (speech out) | already inside the installer | — |
-| **Nomic embedder** (memory/recall) | fetched automatically | ~80 MiB |
+| **Nomic embedder** (memory/recall) | already inside the installer; a source install fetches it | ~80 MiB |
 | **Whisper** (speech in) | fetched on first voice use | ~460 MiB |
 | **GPU engine** (optional) | if you accept the GPU offer; again by itself when an update moves llama.cpp on | depends on backend and OS, shown while it downloads |
 | **Chat model** | if you accept the model offer | sized to your hardware; the offer shows the size (about 4.4 GB for the default 7B) |
@@ -286,7 +284,6 @@ plain terms:
 |---|---|
 | **Chat** | Talk to ELI, by voice or text. Home base. The row under the chat box holds the reasoning-mode picker, the **🌐 Net** switch, the microphone, wake-word and voice controls. |
 | **Proactive** | ELI's "act on its own" side, in six sub-tabs: Suggestions, Summaries, Insights, **Habits** (routines ELI has learned; turn on/off, edit times, add your own), **Self-Improve** (what ELI proposes to change in *itself* — approval-gated) and **Memory** (browse/add/remove what ELI remembers about you). |
-| **Images** | Generate images — procedural (fast, always there) or diffusion (photoreal, once its weights are downloaded). |
 | **Quick Actions** | A drag-and-drop board of one-tap buttons for the things you do most. |
 | **Screen** | Capture your screen, run OCR, ask ELI about what's on it, or run a deep audit. |
 | **Files** | Browse your local files and convert documents to another format. |
@@ -475,7 +472,7 @@ topic, not only reminders.
 ELI's personality is **emergent** — it forms from your profile, your history, and the way you talk
 to it, not from a hand-written script. Most of the time you leave it alone and it just *becomes*
 itself with you. When you want to steer it, you can, without erasing that:
-- **Set how it talks to you** *(new, 2.1.23)* — say *"speak to me more bluntly"*, *"be
+- **Set how it talks to you** — say *"speak to me more bluntly"*, *"be
   funnier"*, *"respond as Rick"* or *"respond as a terse senior engineer"* and it **sticks**. You
   can also set it in **Settings → Identity → Tone / how ELI speaks**. This explicit preference
   takes priority over the tone ELI infers; to drop it, empty that field and save, or say *"speak
@@ -496,7 +493,7 @@ style you set is a hat it wears on request.** ELI won't drift into a scripted ch
 own, and a style never overwrites the underlying personality — it sits on top until you clear it.
 
 ### 🎚️ Tone & emotion — reading the room
-ELI now **reads the emotional situation from two independent signals** — the *sound* of your voice
+ELI **reads the emotional situation from two independent signals** — the *sound* of your voice
 (energy, mood) and the *content* of what you say — and shades **how** it delivers: its wording, its
 voice (pace, warmth, pauses), and its avatar expression all move together. If you're clearly
 frustrated it gets calmer and more direct; if you're playing, it plays back; if you're upset, it
@@ -632,8 +629,8 @@ flowchart LR
   *"use the natural voice"* any time. It needs the neural voice extra, which a source install
   adds once with `pip install -e ".[natural]"` in the ELI folder (it downloads ~1.8 GB on first
   use), and a reasonable GPU. The packaged builds don't include it, and ELI falls back to Piper if
-  it can't load. On a lighter machine leave it on **Piper**, which is fast and now noticeably
-  more natural (it pauses on full stops and lifts on questions).
+  it can't load. On a lighter machine leave it on **Piper**, which is fast and
+  sounds natural (it pauses on full stops and lifts on questions).
 - **Change ELI's voice:** the voice dropdown under the chat box, **Settings ▸ Runtime ▸ "VOICE / TTS"**, or
   just ask — *"use the alan voice"*, *"switch your voice to amy"*, *"use a natural male voice"*.
 - **Get more voices and accents:** ask ELI directly — *"what voices do you have"*, *"download a
@@ -734,9 +731,8 @@ the old one.
 The token rides in the link's **fragment** — the part after the `#` (`…:8081/#token=…`). Browsers
 **never send the fragment to the server**, so your token can't land in the server's access log (or
 any proxy log in between). When the page loads it reads the token from the fragment, stores it
-locally, then **wipes it from the address bar** so it isn't left in your history either. Older
-links that used `?token=` still work — the page accepts both — but everything ELI prints or
-displays now uses the safe fragment form, on the desktop panel and both launcher scripts alike.
+locally, then **wipes it from the address bar** so it isn't left in your history either. Links with
+`?token=` work too, but everything ELI prints or displays uses the safe fragment form.
 
 ### Voice from the phone needs HTTPS
 Browsers block the microphone on a plain `http://` LAN address, so the phone **mic** needs a
@@ -1253,14 +1249,14 @@ to `CognitiveEngine.process()`. The router remembers the last file or folder you
 pdfs in that folder" finds it; the engine remembers the last real action, so "do it again" runs it
 again; and a short reply to an offer ("the second one", "do 2") is read against that offer (§7).
 
-### A.2 — The paths, and when each is taken (v2.3.37+)
+### A.2 — The paths, and when each is taken
 - **Fast-path (PHASE45) — no AI involved.** Plain, deterministic actions (open an app, pause
   music, set volume, report status, check a job) are executed directly and the result is returned
   **verbatim**. There's no model call, so these are instant and can't be "hallucinated".
 - **CHAT path — gradient orchestrator for every mode.** Quick, Normal, Advanced, Research, and
   Expert **all** run `AgentOrchestrator` at a depth chosen for that mode: Quick uses a **fast
   planner** and a **lean specialist fan-out**; Expert uses full retrieval budgets and the broadest
-  agent profile. Quick no longer bypasses the orchestrator for a bare bus dispatch.
+  agent profile.
 - **Fallback — Agent Bus.** If orchestration fails, the engine falls back to a direct
   `AgentBus.dispatch()` — the same 15-agent parallel fan-out documented below.
 
@@ -1505,9 +1501,8 @@ Anything ELI proposes on its own — an autonomous action, a self-improvement pa
 job — goes through the **approval engine** before it can execute. Each proposal carries an
 *action class*, and the engine decides: auto-approve the harmless ones, or hold the riskier ones
 until **you** confirm. Who is even allowed to propose what is also gated — a background daemon
-can't quietly emit a dangerous action. There's a **Full Control** mode that lifts the
-confirmation barrier if you want ELI to just act, but that's your explicit choice, and it's off
-by default.
+can't quietly emit a dangerous action. There's a **Full Control** switch, off by default,
+that lifts the confirmation barrier if you want ELI to just act.
 
 ### C.4 — The phone: who's allowed in
 The web server (§13) is locked down. On the same machine (loopback) you're trusted

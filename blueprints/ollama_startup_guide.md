@@ -1,13 +1,13 @@
 # Using Ollama with ELI — a start-to-finish guide (no tech knowledge needed)
 
-> **Updated for v2.5.36.** The Ollama model picker in Settings / startup works on
+> The Ollama model picker in Settings / startup works on
 > AppImage and portable builds (Qt compat shim exports `QDialogButtonBox`). ELI uses
 > Ollama only when you choose it as the backend.
 
 This guide is for anyone who wants ELI to use an **Ollama** model. You don't need
 to understand any of the words below — just follow the steps for your computer.
 
-**The good news:** as of **v2.1.29**, once you have chosen Ollama as ELI's backend,
+**The good news:** once you have chosen Ollama as ELI's backend,
 **ELI starts it for you** if it is installed on your machine but not running. Most
 people don't have to do anything except install Ollama once and pick a model. The
 steps below cover installing it and what to do if anything doesn't work.

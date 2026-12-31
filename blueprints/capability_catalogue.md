@@ -1,18 +1,7 @@
-> **Updated 2026-11-21 (v2.5.36).** Every Part 1 entry re-read against its handler: the 37 actions
-> that had no entry are in, and `SELF_UPDATE`, `DOC_GENERATE`, `SAY`, `EXECUTE_GOAL`,
-> `GAZE_CALIBRATE`, `SHOW_DIFF`, `FILE_AUDIT` and the plugin-backed rows are corrected. Module tables
-> re-measured against `git ls-files 'eli/*.py'`: missing modules added, `runtime/auth.py` removed.
-> v2.5.36 behaviour is described where it lands: forgetting deletes what rested on a memory, API
-> members cannot run the owner's actions (`authority_gate`), the shell gate reads every command in a
-> line, no canned scripts (`generated_script_guard`), long messages fitted to the model, notes in the
-> data folder. Orchestration detail: `runtime_planning_world.md`, `orchestration_and_agents.md`, `dag.md`.
-
 # ELI Capability Catalogue — every action & module, what it actually does
 
-> **Purpose.** A systematic, ground-truth catalogue built by reading the real
-> handlers and modules — not summarised from memory. It exists because
-> conversational summaries of a 207,321-line project (`eli/`, measured 2026-11-21) keep undershooting; this is the
-> persisted, exhaustive map.
+> **Purpose.** What every action and every module of ELI v2 does, read from the handlers and the modules
+> themselves. `tools/refresh_doc_metrics.py` keeps the line counts and lists any module that has no row.
 >
 > **Method.** Action list comes from the live `capability_manifest.json` (**232**
 > entries: 193 routable, 208 in the executor's `SUPPORTED_ACTIONS`, every one in its dispatch), the
@@ -38,12 +27,11 @@
 
 ---
 
-## Headline finding: 231 is real and lightly aliased
+## 232 actions, 24 of them other names
 
-The manifest's 231 entries are honest (*measured* by `capability_sync`, not asserted).
-**24 of them are alias names** — another name for a behaviour listed under a
-different name (the families are in the Reading note) — so there are **207 distinct
-behaviours**. Alias families are grouped below so the real surface is visible.
+The manifest's 232 entries are measured by `capability_sync`. **24 of them are alias names** — another
+name for a behaviour listed under a different name (the families are in the Reading note) — so there are
+**208 distinct behaviours**. Alias families are grouped below so the real surface is visible.
 
 ---
 
@@ -221,7 +209,7 @@ These five pass the message to `grounded_remediation.try_handle_query`.
 | `PLUGIN_LIST`, `PLUGIN_SEARCH`, `PLUGIN_STATUS` | List installed or available / search registry / status: installed and available counts and each installed plugin's health as the plugin manager's loader found it (OK, disabled, or the error it did not load with). |
 | `PLUGIN_INSTALL`, `PLUGIN_UNINSTALL`, `PLUGIN_ENABLE`, `PLUGIN_DISABLE` | Install (a community listing through the marketplace path: checksum, signature, static check, eleven scanners, consent; a bundled plugin through the manager; else a search) / remove / enable / disable a plugin. |
 | `MCP_LIST`, `MCP_STATUS`, `MCP_TOOLS`, `MCP_CALL` | Configured MCP servers (on/off, tool count, verified) / which are connected, with their tools / the tools live servers offer / call one. |
-| `MCP_DOCTOR`, `MCP_REMOVE`, `MCP_ADD` | Check each configured server / remove one / adding one is not done from chat: it runs a separate program, so it goes through Settings ▸ Marketplace ▸ MCP servers. |
+| `MCP_DOCTOR`, `MCP_REMOVE`, `MCP_ADD` | Check each configured server / remove one / adding one is not done from chat: it runs a separate program, so it goes through Settings ▸ Advanced ▸ Marketplace ▸ MCP servers. |
 
 ## 17. Plugin-backed capabilities
 The executor answers each of these with its own branch; an installed plugin is consulted last, only
@@ -252,13 +240,13 @@ Alias families that collapse the count: app-open (3 names), app-close (4), minim
 `WRITE_DOCUMENT`; `DOC_GENERATE` only saves text it is given), script/code-generate (5),
 time/date (2 each), direct reply (4: `NOOP`, `SAY`, `ANSWER`, `DIRECT_RESPONSE`), voice
 diagnostics (2), personal memory (2), help (2). That is 24 alias names; removing them yields
-**207 genuinely distinct capabilities** — a broad surface for a local assistant, spanning OS
+**208 distinct capabilities**, spanning OS
 control, media, files, vision, gaze, voice, coding, memory, introspection, autonomy, remediation,
 and plugins. `SELF_UPDATE` is not an alias of `SELF_UPGRADE` (§9).
 
 ---
 
-# Part 2 — `runtime/` module catalogue (101 files, 40.0k lines)
+# Part 2 — `runtime/` module catalogue (101 files, 40.4k lines)
 
 The largest package. It's the **grounding/governance + introspection + plumbing**
 layer that wraps the probabilistic model. Grouped by function:
@@ -290,7 +278,7 @@ layer that wraps the probabilistic model. Grouped by function:
 | `code_examiner.py` | 937 | Tiered file error scan (syntax/import → lint → gated LLM) → offer → verified fix. |
 | `code_monitor.py` | 270 | Detects source changes via git diff, classifies by subsystem, summarises for memory/context (ELI is aware of its own code changes). |
 | `capability_sync.py` | 459 | **AST-discovers** the live capability surface (executor dispatch + `SUPPORTED_ACTIONS`, router intents, plugin registry), diffs it against the last snapshot and writes the inventory; `eli/tools/registry/capability_updater.py` turns that into `capability_manifest.json` — this is why the count is *measured*, not asserted. |
-| `generated_script_guard.py` | 208 | Wraps the executor so what script and document generation leave behind is checked before it is reported done: a generated script that is a template or the model's chatter (TODO, "Add code here", a shell file full of Python) is **quarantined** in an `invalid/` folder and reported as failed; a generated document is filed under documents and refused when a stub or too short. The keyword-chosen pre-written scripts it used to return are gone (v2.5.36). |
+| `generated_script_guard.py` | 208 | Wraps the executor so what script and document generation leave behind is checked before it is reported done: a generated script that is a template or the model's chatter (TODO, "Add code here", a shell file full of Python) is **quarantined** in an `invalid/` folder and reported as failed; a generated document is filed under documents and refused when a stub or too short. |
 
 ## Self-healing remediation
 | Module | LOC | Role |
@@ -325,7 +313,7 @@ layer that wraps the probabilistic model. Grouped by function:
 |---|---|---|
 | `personal_memory_surface.py` | 452 | "Is this a personal-memory query" + surface builder. |
 | `personal_memory_clean_response.py` | 338 | Clean "what do you know about me" report (reset-aware, poison-filtered, dynamic-fact aging). |
-| `personal_memory_deep_response.py` | 489 | Routing-fault explain (`build_routing_fault_explanation`); its `build_personal_memory_deep_response` is overridden at import to return the clean report above, so the old schema/tables explain is no longer served. |
+| `personal_memory_deep_response.py` | 489 | Routing-fault explain (`build_routing_fault_explanation`); its `build_personal_memory_deep_response` is overridden at import to return the clean report above. |
 | `profile_extractor.py` | 1669 | Extracts user facts from turns (role/interests/field/"remember that I…"), writes user_patterns + LLM session summaries; recency refresh. `_SINGLE_VALUED_PATTERNS` (single source of truth, `user_model.py` imports it) gets belief-weighed supersession with revision history on a correction, not accumulation of contradictory rows. |
 | `identity_validation.py` | 211 | Validate identity candidates. |
 
@@ -345,7 +333,7 @@ layer that wraps the probabilistic model. Grouped by function:
 
 ---
 
-# Part 3 — `cognition/` module catalogue (52 files, 23.7k lines)
+# Part 3 — `cognition/` module catalogue (53 files, 25.0k lines)
 
 The thinking layer: agents, orchestration, inference, persona, reasoning, governance.
 
@@ -387,7 +375,7 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 | `persona_hygiene.py` | 130 | Cleans/dedups/prunes the auto-persona. |
 | `persona_status.py`, `persona_values.py` | ~112 | Persona status report; values store. |
 
-## Output governance (consolidated this session)
+## Output governance
 | Module | LOC | Role |
 |---|---|---|
 | `output_governor.py` | 1547 | **Canonical** governance: sanitize, role-prefix/identity-drift repair (a speaker label needs a colon or a spaced dash, so `USER-M000` and `AI-generated` stay words), self↔user confusion repair, style cleanup, confabulation detection (fabricated actions, diagnostics, self-status), memory-worthiness, GGUF-artifact cleaning (`clean_gguf_artifacts`), evidence validation. |
@@ -402,7 +390,7 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 
 # Part 4 — remaining packages (module catalogue)
 
-## `kernel/` (the engine + boot) — 19.3k lines
+## `kernel/` (the engine + boot) — 19.4k lines
 | Module | LOC | Role |
 |---|---|---|
 | `engine.py` | 17593 | `CognitiveEngine` — the conductor: persona, generation settings, the per-mode reasoning passes (`_run_chain_of_thought`, `_run_self_consistency`, `_run_tree_of_thoughts`, `_run_constitutional_ai`, chosen by `_run_mode_algorithm`), grounding overrides, synthesis prompt build + the context-bloat cap, fragment/placeholder guards, dispatch gate to bus vs orchestrator, startup loops (reflection/habit/scheduler/self-improve/proactive). Each message is fitted to the loaded model first (Part 5). |
@@ -415,14 +403,14 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 | `prompt_rules.py` | 225 | The system-prompt rule block, assembled per turn: each guard (added for an observed failure) is included only when the turn can need it, and the full block whenever the turn cannot be assessed (`select_rules`). |
 | `request_context.py` | 123 | Per-turn state as ContextVars (session, user, request id, reasoning mode, turn facts, input channel, the API caller's role) and a session-keyed store, so concurrent API requests never share a turn. |
 
-## `core/` (paths, settings, hardware, safety) — 12.4k lines
+## `core/` (paths, settings, hardware, safety) — 13.6k lines
 | Module | LOC | Role |
 |---|---|---|
 | `runtime_settings.py` | 1510 | Canonical settings.json load/save, legacy-key migration, portable-path healing/sanitising. |
 | `hardware_profile.py` | 3222 | Auto-detect GPU/VRAM/RAM → fit ctx/gpu_layers/batch (KV-cache + compute-buffer reserve); model discovery (`discover_models`: `paths.models_dir()` and the program's own `models/`); hardware authority enforcement. |
-| `paths.py` | 828 | Single-source-of-truth path resolution (data/config/cache/db/models/voices…): `models_dir()` honours `ELI_MODELS_DIR`, `notes_dir()` (every note) is `<data dir>/notes` unless `ELI_NOTES_DIR` says otherwise, `notebook_dir()` (where WRITE_NOTE's pages went up to 2.5.36, still read) `<data dir>/notebook` unless `ELI_NOTEBOOK_DIR` does. |
+| `paths.py` | 870 | Single-source-of-truth path resolution (data/config/cache/db/models/voices…): `models_dir()` honours `ELI_MODELS_DIR`, `notes_dir()` (every note) is `<data dir>/notes` unless `ELI_NOTES_DIR` says otherwise, `notebook_dir()` (where WRITE_NOTE's pages went up to 2.5.36, still read) `<data dir>/notebook` unless `ELI_NOTEBOOK_DIR` does. |
 | `startup_hardware_optimizer.py` | 260 | A model's trained context, the context free RAM holds, and the reasoning-mode budgets sized from the context that loaded; what loads where is `load_plan.py`'s job. |
-| `config.py` | 364 | Thin config shim over runtime_settings (canonical key mapping). |
+| `config.py` | 409 | Thin config shim over runtime_settings (canonical key mapping). |
 | `model_download.py` | 705 | Curated GGUF catalogue + VRAM-based recommend + download (install-time only; ELI loads whatever `.gguf` files it finds). |
 | `dag.py` | 520 | **Generic DAG engine** (Kahn topo-order, parallel layers, critical path) — shared by the agent bus, the coding engine and MULTI_COMMAND. |
 | `netguard.py` | 615 | **Offline-by-default** socket-level network gate (fail-closed) + `guarded_urlopen`/`http_get_json`; telemetry hosts refused whatever the setting. |
@@ -432,20 +420,20 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 | `crisis_guard.py` | 113 | STT-robust self-harm detector + persona steering directive. |
 | `portable_paths.py`, `db_paths.py`, `legacy_paths.py` | small | path helpers. |
 
-## `memory/` — 10.6k lines
+## `memory/` — 10.7k lines
 | Module | LOC | Role |
 |---|---|---|
-| `memory.py` | 6008 | The `Memory` class (88 public methods): semantic store/recall, conversations, habits, failures/improvements, storage policy, upkeep (merge, archive, vector compaction), weight decay, KG bridge, `forget` (a memory and everything derived from it, Part 1 §11), `mark_failure_resolved`, `disable_invalid_habit_rules`. |
+| `memory.py` | 6029 | The `Memory` class (89 public methods): semantic store/recall, conversations, habits, failures/improvements, storage policy, upkeep (merge, archive, vector compaction), weight decay, KG bridge, `forget` (a memory and everything derived from it, Part 1 §11), `mark_failure_resolved`, `disable_invalid_habit_rules`. |
 | `knowledge_graph.py` | 758 | Entity/relation graph + multi-hop BFS (`related`) + `context_for_prompt` + extract-from-memory. A preference is stored only from "I/user (really/also …) like/love/prefer X"; dislikes, "don't like", "looks like" and "would like" are not. |
 | `retrieval.py` | 335 | Shared turn retrieval (`retrieve_for_turn`) with an 8 s cache, time window and `memory_diag` stats. |
-| `policy.py` | 128 | Storage policy: origin, dedupe key, forgetting curve, archive rule. |
+| `policy.py` | 154 | Storage policy: origin, dedupe key, forgetting curve, archive rule. |
 | `claims.py` | 406 | Bitemporal claims about the user: valid interval, learned-at, supersession, extraction. Forgetting a memory deletes the claims that rested only on it (`purge_from_memories`). |
 | `unified_retrieval.py` | 388 | Orchestrator stages consume `retrieve_for_turn` through it. |
 | `vector_store.py` | 791 | FAISS index (L2, 1/(1+dist) sim) + nomic embedder + keyword fallback (forgotten memories skipped) + auto-rebuild; `compact_tombstones` takes forgotten rows out of the index files (after each forget and in the daily upkeep); saving takes its locks in one fixed order. |
 | `system_index.py` | 283 | OS app/exe/dir index in `system_index.sqlite3` (`find_app`, `find_path`), built at first run and refreshed by SELF_UPGRADE. App launching does not read it: OPEN_APP resolves names through `portable_app_control`. |
 | `memory_truth.py`, `memory_adapter.py` | small | inspection/compat/session helpers. |
 
-## `perception/` — 10.8k lines
+## `perception/` — 11.2k lines
 | Module | LOC | Role |
 |---|---|---|
 | `audio_stt.py` | 2555 | faster-whisper STT + VoiceGate (wake-word, debounce, incomplete-command wait), self-echo suppression, output ducking, per-user voice profile bias. |
@@ -468,13 +456,13 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 | `goal_store.py`, `goal_models.py`, `goal_tick.py`, `operator_goal_actions.py` | ~550 | Mission goals (priority/cadence/risk/constraints/success-criteria) → governed proposals; tasks (`open_task`, `close_task`, `find_task`). |
 | `attention_queue.py`, `proposal_queue.py`, `proposal_*.py`, `jobqueue*.py`, `autonomy_controller.py` | ~890 | Attention ranking; proposal queue/archive; job queue; safe autonomy ticks. |
 
-## `coding/` (the frontier coder) — 2.1k lines
+## `coding/` (the coding agent) — 2.1k lines
 | Module | LOC | Role |
 |---|---|---|
 | `agent.py` | 223 | `CodeAgent.solve` — composes the loop; broker-backed generator; full provenance. |
 | `bug_memory.py` | 340 | Bug classification + (signature→fix) long-term SQLite memory w/ fuzzy recall. |
 | `verification.py` | 353 | Gate ladder (syntax→exec→tests) + weighted scoring + test synthesis. |
-| `sandbox.py` | 234 | Bounded isolated execution (scrubbed env, CPU limit, timeout). |
+| `sandbox.py` | 252 | Bounded isolated execution (scrubbed env, CPU limit, timeout). |
 | `search.py` | 176 | UCB1 tree search over a temperature-ladder beam. |
 | `plan_graph.py` | 164 | Subtask DAG decompose + topological solve + compose. |
 | `planner.py`, `cost.py` | ~230 | Planner/implementer split; cost → foreground/background decision. |
@@ -508,14 +496,14 @@ The thinking layer: agents, orchestration, inference, persona, reasoning, govern
 | `renderers/pyside6/{world_scene,world_panel}.py` | ~520 | The PySide6 "Eli's World" tab (house/rooms/avatar/objects, live state). |
 | `avatar/*`, `persistence/*`, `world_event_bus.py`, `local_world_bridge.py` | ~750 | Avatar behaviour/locomotion/persona-map; journal/provenance/snapshots/storage; event bus + bridge. |
 
-## `gui/` (PySide6 desktop) — 26.7k lines
+## `gui/` (PySide6 desktop) — 26.1k lines
 | Module | LOC | Role |
 |---|---|---|
-| `eli_pro_audio_gui_v2_0.py` | 11751 | Main window: 16 top-level tabs (Chat, Proactive, Habits, Self-Improve, Quick Actions, Screen, IDE, Eli's World, Labs, Coding, Tasks, Experimental, Report Builder, Files, Audit, Settings) + adapters (CentralMemory/LocalModel/Ollama/Executor bridges, the `_GUIEngineAdapter`), chat, drag-drop, reasoning-mode auto-select, all toggles. |
+| `eli_pro_audio_gui_v2_0.py` | 11751 | Main window: 13 top-level tabs (Chat, Proactive, Quick Actions, Screen, Eli's World, Labs, Coding, Tasks, Experimental, Report Builder, Files, Audit, Settings; Habits, Self-Improve and Memory are inside Proactive) + adapters (CentralMemory/LocalModel/Ollama/Executor bridges, the `_GUIEngineAdapter`), chat, drag-drop, reasoning-mode auto-select, all toggles. |
 | `labs_tab.py` | 5774 | Labs workspace: Notebook, Memory & Conversations, Jupyter, Calculator, Physics, File Chat, Workspaces, Sim / IDE, Orchestration, Test & Review and Training tabs; also the **Report Builder** (evidence-grounded docs) the main window shows as its own tab. |
 | `app.py` | 375 | Launcher: hardware-aware model selector with auto-tuned parameters (`main()`). |
-| `panels/startup.py` | 2204 | StartupModelSelectionDialog, FirstBootWizard, HardwareTuningDock. |
-| `panels/settings.py` | 818 | Advanced Settings (Agents/Models/**Cognition**/Plugins/Marketplace/Self-Upgrade). |
+| `panels/startup.py` | 2233 | StartupModelSelectionDialog, FirstBootWizard, HardwareTuningDock. |
+| `panels/settings.py` | 829 | Advanced Settings (Agents/Models/**Cognition**/Plugins/Marketplace/Self-Upgrade). |
 | `docks/operator_console_dock.py` | 303 | Governed operator console (proposals/goals/policy/attention). |
 | `widgets/`, `tabs/`, `panels/agent_wizard.py`, `docks/proactive_dock.py`, `qt_compat.py` | ~3.9k | ELI's face, Ollama selector, voice downloader; world, experimental, marketplace, tasks and training tabs; agent wizard, proactive dock, Qt shim. |
 
@@ -535,8 +523,7 @@ docstring where it has one). Modules Part 4 names only inside a group (`avatar/*
 `widgets/`, `tabs/`, `voice_worker*.py`, `jobqueue*.py`, `proposal_*.py`) are listed here one by
 one. Package `__init__.py` files that are empty or only re-export (e.g. `coding/`, `gui/panels/`,
 `integrations/media/`, `integrations/mcp/`, `onboarding/`, `setup/`, `tools/image_engine/`) are not
-listed. `tools/refresh_doc_metrics.py` rewrites the count on rows whose file name has no folder and
-is unique under `eli/`; recount the others with `wc -l`.
+listed. `tools/refresh_doc_metrics.py` keeps the counts.
 
 ## `runtime/`
 | Module | Lines | Role |
@@ -787,10 +774,10 @@ is unique under `eli/`; recount the others with `wc -l`.
 | `coding_tab.py` | 178 | The Coding tab: type a task, pick a language, and the verified coding agent runs its full pipeline. |
 | `off_thread.py` | 41 | Blocking work off the Qt window's thread while the window keeps painting (`run_pumping`), shared by the main and start-up windows. |
 | `panels/_qt.py` | 33 | Shared Qt import shim for eli.gui.panels modules. |
-| `panels/permission_dialog.py` | 232 | The consent dialog — the moment the operator actually decides. |
+| `panels/permission_dialog.py` | 233 | The consent dialog — the moment the operator actually decides. |
 | `tabs/eli_world_tab.py` | 11 | The Eli's World tab: wraps `EliWorldPanel`. |
 | `tabs/experimental_tab.py` | 170 | Read-only workbench over the `experimental/` folder: lists prototype kits and opens their folders or READMEs. |
-| `tabs/marketplace_tab.py` | 991 | Settings ▸ Plugins ▸ Marketplace — browse, scan, install, and revoke. |
+| `tabs/marketplace_tab.py` | 1013 | Settings ▸ Plugins ▸ Marketplace — browse, scan, install, and revoke. |
 | `tabs/tasks_tab.py` | 307 | The Tasks tab: advanced, scheduled and overnight work in the shared BackgroundTasks pool (coding jobs, timed tasks). |
 | `tabs/training_tab.py` | 841 | ELI v2.0 — Labs ▸ Training. The GUI half of the LoRA pipeline. |
 | `widgets/eli_face.py` | 230 | ELI's animated face — a procedural 2D face that shows the tone_adaptor's emotion. |
@@ -825,7 +812,7 @@ is unique under `eli/`; recount the others with `wc -l`.
 |---|---:|---|
 | `api.py` | 113 | eli.api — a small, curated callable surface over ELI's action executor. |
 | `image_engine/fetch_model.py` | 59 | Fetch a diffusers image model's weights into the local models dir. |
-| `image_engine/gui_bridge.py` | 453 | Bridge between ELI's requests and the engine: `ImageGenerationRequest`, `request_from_settings`, model and preset discovery, recent outputs. |
+| `image_engine/gui_bridge.py` | 484 | Bridge between ELI's requests and the engine: `ImageGenerationRequest`, `request_from_settings`, model and preset discovery, recent outputs. |
 | `image_engine/image_engine/__main__.py` | 3 | `python -m` entry for the image engine CLI. |
 | `image_engine/image_engine/cli.py` | 312 | Command-line interface for the image engine. |
 | `image_engine/image_engine/contracts.py` | 126 | `EngineConfig`, `JobRequest`, `ArtifactRecord`, `JobResult`. |
@@ -836,19 +823,19 @@ is unique under `eli/`; recount the others with `wc -l`.
 | `image_engine/image_engine/quality.py` | 94 | Image hashing and scoring (`score_image`, `choose_best`). |
 | `image_engine/image_engine/service.py` | 369 | `ImageEngine`: runs image jobs and records artifacts. |
 | `image_engine/image_engine/visual_core.py` | 1446 | The procedural renderer: scene types, composition, palettes, atmosphere and post-processing. |
-| `image_engine/runtime_paths.py` | 130 | Resolves image-engine paths from the project root or the data directory. |
+| `image_engine/runtime_paths.py` | 137 | Resolves image-engine paths from the project root or the data directory. |
 | `mic_diag.py` | 149 | Microphone diagnostic: probes every input device for one that delivers audio, then measures speech against ambient energy to set the threshold. |
 | `news/news_fetcher.py` | 577 | News and current-events fetcher (standard-library `urllib`; articles stored for reading offline, `search_stored_news`). |
 | `news/news_synthesis.py` | 926 | News synthesis: every 3 hours the window's articles are summarised into `news_reflections` (a window with no articles advances the cadence but is not stored as a memory); the briefing NEWS_FETCH reads, interest news for the morning report, the 24-hour digest (`build_morning_digest`). |
-| `registry/capabilities_doc.py` | 395 | capabilities_doc.py — regenerate blueprints/capabilities_and_actions.md. |
+| `registry/capabilities_doc.py` | 422 | capabilities_doc.py — regenerate blueprints/capabilities_and_actions.md. |
 | `registry/capability_registry.py` | 38 | Process-local capability registry (`register_capability`). |
 | `registry/capability_updater.py` | 223 | Writes `capability_manifest.json` from `CapabilitySync.discover()` (only when the capabilities changed), keeps per-capability state and regenerates `capabilities_and_actions.md`. An engine start writes both into the data folder (`artifacts/runtime/`); the shipped ones at the root are written by running the module (`python -m eli.tools.registry.capability_updater`, `python -m eli.tools.registry.capabilities_doc`); `current_manifest_path()` reads the regenerated one, else the shipped one; `capability_status` says what has worked on this machine. |
 
 ## package root
 | Module | Lines | Role |
 |---|---:|---|
-| `__init__.py` | 52 | Package init: printing never fails on a non-Unicode stream, library telemetry is switched off before anything loads (onnxruntime, Hugging Face, Gradio, OpenTelemetry …), and GPUs are numbered in PCI bus order. |
-| `__main__.py` | 93 | Console entry point. `python -m eli` and the `eli` script both call this. |
+| `__init__.py` | 68 | Package init: printing never fails on a non-Unicode stream, library telemetry is switched off before anything loads (onnxruntime, Hugging Face, Gradio, OpenTelemetry …), and GPUs are numbered in PCI bus order. |
+| `__main__.py` | 112 | Console entry point. `python -m eli` and the `eli` script both call this. |
 
 ## `scripts/`
 | Module | Lines | Role |
@@ -868,8 +855,7 @@ The entry flow, in order:
    them unsanitised. (A security control that sits at the very top of the pipe.) It also
    fits the message to what the loaded model can read: its context window less the reply's
    room (`ELI_MAX_INPUT_LEN` overrides); a longer message keeps its start and end, with the
-   middle marked as left out (`_eli_max_input_chars` / `_eli_fit_input`). There is no fixed
-   8,192-character cut.
+   middle marked as left out (`_eli_max_input_chars` / `_eli_fit_input`).
 3. **Multi-question splitter** (`kernel/engine.py`) — if a message has more than
    one `?`, more than 25 words and is not conversational, it splits into
    standalone sub-questions (each at least 6 words and opening like a question, at most 4) and
@@ -879,16 +865,15 @@ The entry flow, in order:
    shared retrieval → specialist bus composition → governed output (Parts 1–4).
    Fallback: direct `AgentBus.dispatch()` if orchestration fails.
 
-Note: `engine.py` still carries 37 lines with `PHASE…` markers: layered patches whose
-residue (engine 17.4k / executor 15.7k / GUI 12.5k lines) is documented here at
-behavioural level, not line by line.
+`engine.py`, `executor_enhanced.py` and the main window are very large files; they are described here by what
+they do, not line by line.
 
 ---
 
 # Part 6 — reasoning modes & autonomous deepening
 
-The 5 reasoning modes were renamed (public layer; internal keys unchanged) and
-made adaptive + self-deepening.
+The 5 reasoning modes have a public name and an internal key; they adapt to the conversation and deepen on
+their own.
 
 | Public mode | Internal key | Multi-pass algorithm | Agent time budget | Deepen iters | Confidence target |
 |---|---|---|---|---|---|

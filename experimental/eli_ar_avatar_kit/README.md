@@ -6,8 +6,9 @@ files they write. The one piece ELI uses is `eli_gaze_core/`: ELI's gaze engine
 (`eli/perception/gaze_engine.py`, behind the `GAZE_ENABLE` / `GAZE_DISABLE` /
 `GAZE_CALIBRATE` / `GAZE_CLICK` / `GAZE_STATUS` actions and the desktop app's gaze
 controls) imports it from this folder and runs it inside ELI's own process and
-environment. That environment installs OpenCV but not MediaPipe, so ELI's engine tracks
-with the OpenCV Haar fallback unless MediaPipe is installed there too. It reads its
+environment. That environment has OpenCV, and from the lock a MediaPipe release
+without the `mp.solutions` API this kit uses (see below), so ELI's engine tracks with the OpenCV Haar
+fallback unless `mediapipe==0.10.21` is installed there. It reads its
 calibration from `eli_ar_avatar/gaze_calibration_v2.json` in **ELI's config folder**
 (`config/` in a source checkout) and writes `eli_ar_avatar/latest_gaze.json` in ELI's data
 folder — not the `~/.config` / `~/.local/state` files below. To calibrate for ELI, pass

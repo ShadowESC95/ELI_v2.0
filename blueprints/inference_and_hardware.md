@@ -1,6 +1,6 @@
 # ELI Inference & Hardware Boot
 
-> **Updated for v2.5.36.** GGUF path is canonical (an Ollama backend exists as a
+> GGUF path is canonical (an Ollama backend exists as a
 > secondary path, used only when the user chooses it). What a model loads with is planned
 > by llama.cpp's own load simulation on every GPU it sees (`core/load_plan.py`); the prompt format is the model's own chat
 > template. Token budgets scale by reasoning mode via `reasoning_modes.py`.
@@ -9,7 +9,7 @@ How ELI loads a model, talks to it, and adapts to whatever machine it's on. The
 inference path is model-agnostic (see `docs/model_runtime_policy.md`, "Any GGUF"); the boot
 path is hardware-adaptive. Files in `eli/cognition/` and `eli/core/`.
 
-## Inference (`cognition/gguf_inference.py`, about 2.8k lines, + `inference_broker.py`)
+## Inference (`cognition/gguf_inference.py`, `inference_broker.py`)
 
 - **Model resolution (`get_model_path`)**: `ELI_GGUF_MODEL_PATH` env (a file that does not
   exist there gives no model rather than a fallback) → the `model_path`/`custom_model_path`/
@@ -38,8 +38,7 @@ path is hardware-adaptive. Files in `eli/cognition/` and `eli/core/`.
   runtime. A failure no setting can change is explained and not retried
   (`model_load_diagnostics.is_retryable_load_failure`, `explain_load_failure`): a file or
   architecture this runtime cannot read, or a GPU the machine does not have ("invalid value for
-  main_gpu"), which is told as that and no longer blamed on the model's architecture; the ladder
-  changes context, layers and batch, never the device, so it used to repeat the same load. What
+  main_gpu"), which is told as that: the retries change context, layers and batch, never the device. What
   was asked and what loaded are both written to the runtime snapshot, read from the live model.
 - **How much of a message is read** (`kernel/engine._eli_max_input_chars`, `_eli_fit_input`):
   the context window ELI sizes against (`gguf_inference.context_window`: the loaded model's,
@@ -48,8 +47,7 @@ path is hardware-adaptive. Files in `eli/cognition/` and `eli/core/`.
   model's own characters per token, measured with its tokenizer
   (`context_budget.chars_per_token`). A longer message keeps its start and its end, with the
   middle marked as left out, since the question is usually at one end. `ELI_MAX_INPUT_LEN` sets
-  the limit in characters; with no model to size for, nothing is cut. Every message used to be
-  cut at a fixed 8,192 characters.
+  the limit in characters; with no model to size for, nothing is cut.
 - **Chat format from the model** (`cognition/chat_template.py`): every GGUF chat model carries
   the Jinja template it was trained with (`tokenizer.chat_template`); rendering it gives each
   model its own format, and rendering it around sentinel text gives its reasoning markers and
@@ -91,7 +89,7 @@ path is hardware-adaptive. Files in `eli/cognition/` and `eli/core/`.
 
 - **CPU runtime preflight (`core/llama_cpu_compat.py`)**: before the first native load, a cached
   smoke test (once per llama.cpp build and CPU) checks the runtime starts on this CPU. Prebuilt
-  wheels assume AVX-VNNI and SIGILL on older chips; the loader now reports that plainly instead of
+  wheels can assume AVX-VNNI and SIGILL on older chips; the loader reports that plainly instead of
   crashing. Only a definitive verdict blocks a load: an illegal instruction (SIGILL, or Windows'
   `0xC000001D`), cached; or, said and never cached, a file Windows refused (Smart App Control or an
   Application Control policy, `WinError 4551`), a missing library, or a build for another kind of
@@ -100,7 +98,7 @@ path is hardware-adaptive. Files in `eli/cognition/` and `eli/core/`.
   at all, ELI still opens: `gguf_inference` keeps the reason (`RUNTIME_ERROR`), a load says it, and
   the load planner does not try the library again in that process.
 
-## Hardware profiling (`core/hardware_profile.py`, about 3.3k lines)
+## Hardware profiling (`core/hardware_profile.py`)
 
 Every GPU, every vendor, every OS, read by one function per source and shared by detection
 (`detect_hardware`) and live telemetry (`get_live_gpu_telemetry`, printed by `describe_gpus`):
@@ -120,9 +118,7 @@ A model uses the discrete cards, or the integrated ones when there are none (lla
 - **No guessed figures.** A card whose memory no source reports (an NVIDIA driver whose
   `nvidia-smi` fails, Intel Arc on Linux, Windows before 10 for the free figure) keeps its name,
   its memory is left unknown and `gpu_detection_uncertain` is set; `effective_use_gpu_layers`
-  still plans for it and llama.cpp measures it before a load. The tables of NVIDIA and Arc
-  models with their factory memory, the flat 4 GB, the "keep a fifth for the desktop" share and
-  the RAM floors are gone.
+  still plans for it and llama.cpp measures it before a load.
 - **Unified memory** (Apple Silicon, APUs, iGPUs): the same fraction of available RAM as
   `cpu_ram_budget_mb()`, with no floor or ceiling of ELI's own.
 - Subprocess calls to `nvidia-smi` / `rocm-smi` / `lspci` sanitize `LD_LIBRARY_PATH` first
@@ -132,7 +128,7 @@ A model uses the discrete cards, or the integrated ones when there are none (lla
   is left for the desktop. The setting's 0 means this rule. A count the
   old tuner saved (logical threads less one or two) goes back to 0 once (`runtime_settings`
   revision 1, recorded as `settings_revision`, so a count set afterwards stays); read once per
-  process (`physical_performance_cores` is cached; it was logged on every hardware check).
+  process (`physical_performance_cores` is cached).
 - **KV cache type** — the settings `cache_type_k` / `cache_type_v` are empty (fp16, the default)
   or `q8_0`. Any other quantized type stored there reads, sizes and loads as `q8_0`
   (`core/gguf_sizes.py`: `cache_setting`, `effective_cache_type`): measured on llama.cpp 0.3.35,
@@ -178,9 +174,7 @@ bundled copy via `sys.path`.
   GUI process (Intel Iris Xe Vulkan is the case that needed this).
 - `try_activate_gpu_pack()` (`gpu_pack_runtime.py`) delegates entirely to
   `activate_gpu_pack_runtime()`'s own (correctly cheap-first) gating rather
-  than duplicating a check — a duplicate with reversed operand order here used
-  to force the subprocess probe on every single GUI launch regardless of
-  whether the marker file already said the pack was good.
+  than duplicating a check.
 - Writes `runtime/gpu/.gpu_pack_ok` + `.gpu_pack.json` (backend, version) on
   success; respects `runtime/.gpu_choice` for CPU opt-out.
 - **Every card is tested once** (`core/card_check.py`): a card that answers otherwise than the processor is left out, and
@@ -204,20 +198,13 @@ bundled copy via `sys.path`.
   (`pack_matches_runtime`). When an update moves llama.cpp on, `outdated_pack()` names the old
   pack and the first-run chooser (`eli_entry._first_run_gpu_offer`) replaces it with the matching
   one, same backend, without asking again: the GPU was chosen already. An update that fails keeps
-  that choice and is tried again at the next start (2.5.31 recorded it as `cpu-install-failed`
-  and stayed on the CPU at every start after; that marker beside an older pack is retried too).
+  that choice and is tried again at the next start.
   Every download reports its
   real size to the progress window (`install(argv, progress)`); the startup window and the
   first-run wizard share one status reader (`startup._gpu_pack_state`) and offer "Update"; server
   and helper starts print how to update.
 - **Backend** follows the detected vendor (`pack_backend_for`): CUDA on a discrete NVIDIA card,
   Vulkan on every other GPU.
-- **Size on disk**: a wheel cannot hold links, so every soname chain arrives as full copies
-  (`libggml-cuda.so`, `.so.0`, `.so.0.25.3`: three 498 MB files). `_dedupe_wheel_native_trees`
-  links identical names to the versioned file right after unpacking, before the CUDA runtime is
-  fetched, and each wheel is deleted once unpacked: the 0.3.36 CUDA pack takes 1.1 GB instead of
-  2.0 GB, and the install needs that much less free space (2.5.18 failed on a full disk at the
-  cuBLAS step).
 
 ## Load plan (`core/load_plan.py`)
 
@@ -228,8 +215,7 @@ every compute buffer is. ELI asks for a simulation only on llama-cpp-python 0.3.
 its llama.cpp aborts the whole process on it, so the field alone is not taken as a yes. The
 planner asks llama.cpp about the operator's settings and, when they do not
 fit what each GPU has free now, about smaller ones in the fit profile's order, and keeps the
-largest that fits every device. It replaced a ladder of guessed configurations, a load probe
-whose checks timed out (30 of 32 since September) and a one-card fit.
+largest that fits every device.
 
 - **Several GPUs**: layers are shared so each card fills the same share of what it holds after
   its compute buffers and headroom (`tensor_split`); the startup window chooses which cards and,
@@ -244,7 +230,7 @@ whose checks timed out (30 of 32 since September) and a one-card fit.
   prompts, measured on this machine and kept per card and model in
   `data_dir/runtime/gpu_headroom.json` (`watch_headroom`, `note_headroom`). Until a card is
   measured the plan keeps llama.cpp's own compute-buffer figure free on it. `ELI_VRAM_RESERVE_MB`
-  is used as given. Measured on two RTX 2060 SUPER: 28-82 MB, where a fixed 700 MB was held back.
+  is used as given. Measured on two RTX 2060 SUPER: 28-82 MB.
 - **Mixture-of-experts**: a model that does not fit keeps the experts of its first layers in RAM,
   as few as the GPUs need (`tensor_buft_overrides`).
 - **The batch for experts in RAM** (`_fewer_expert_copies`): with experts kept in RAM llama.cpp copies them
@@ -260,25 +246,19 @@ whose checks timed out (30 of 32 since September) and a one-card fit.
   the RAM budget, from two simulations (at the target and at half of it: the cache grows with
   the context) and up to three more to confirm. A machine with no GPU loads with the same
   arguments as the CPU compute mode (`Plan.llama_kwargs`: no layers, `main_gpu=-1`, no cache or
-  operation offload); before 2.5.36 it was handed `main_gpu=0` with no device, which builds that
-  check refuse to load.
+  operation offload).
 - **No simulation** (llama-cpp-python older than 0.3.35, or a build without `no_alloc`): the same
   search on the file's own tensor sizes (`core/gguf_sizes.py`) with the buffers estimated, and the
   plan says so. A file whose tensor table cannot be read is loaded as asked (`as_asked`).
 
-`runtime_load_gap()` (`cognition/context_synthesiser.py`; -1 asked and none loaded is a reduction)
-only ever checked for `effective < requested` ("reduced," the classic VRAM-shortfall case) — a mixture-of-experts load *raises*
-`n_gpu_layers` above the request instead, and that case reported "loaded exactly as requested"
-for a load that did not match the request at all. It now reports a separate `raised` dict, and
-every surface that reads it (`GPU_STATUS`, `EXPLAIN_COGNITION_RUNTIME`'s `_inference_runtime_lines`,
-and `live_runtime_brief()` which grounds casual/phatic replies) states plainly which layers'
-attention/shared weights are on the GPU, how much VRAM that is, how many GB of experts sit in
-RAM, and that the CPU processes those during generation — not "the rest run on CPU" (backwards
-under MoE: nothing was left off the GPU) and not silence. `live_runtime_brief()` returning ""
-for a MoE load specifically is why a phatic reply once stated a stale, invented layer count: the
-grounding it would have drawn from was empty.
+`runtime_load_gap()` (`cognition/context_synthesiser.py`) says how what loaded differs from what was asked:
+fewer layers on the GPU (a memory shortfall; -1 asked and none loaded counts), or more (`raised`), which is
+what a mixture-of-experts load does. Every surface that reports the model reads it (`GPU_STATUS`,
+`EXPLAIN_COGNITION_RUNTIME`, `live_runtime_brief()`, which grounds casual replies) and says which layers'
+attention and shared weights are on the GPU, how much memory that is, how many GB of experts are in RAM, and
+that the processor runs those.
 
-## Settings (`core/runtime_settings.py`, about 1.2k lines)
+## Settings (`core/runtime_settings.py`)
 
 - `DEFAULTS` (the full settings schema) + `ENV_TO_KEY` (env-var overrides).
 - `load_settings` / `save_settings` / `update_settings`.
@@ -288,19 +268,14 @@ grounding it would have drawn from was empty.
   inside the project stored relative to it). It strips nothing else: personal values such as
   `user_name` are kept in `settings.json`, which is git-ignored in a checkout. A model path
   outside this install is cleared only when it
-  no longer exists here: a model the user browsed to (a download, another drive) is kept. Two
-  guards (`_eli_runtime_sanitize_path_string`, then `_eli_final_clean_path_value`) each cleared
-  every outside model path, so a chosen model was gone from the settings at the next load (fixed
-  in 2.5.21; 2.5.20 fixed only the first guard). The final pass now checks only that a model path
+  no longer exists here: a model the user browsed to (a download, another drive) is kept. The final pass (`_eli_final_clean_path_value`) checks only that a model path
   leads somewhere: a relative one under `models/`, a full one that exists.
 - **`settings_file_was_corrupt_on_last_load()`** — a settings file that exists
-  but fails to parse (truncated write, disk-full, a concurrent-write race)
-  silently fell back to `DEFAULTS` with no signal that the fallback happened,
-  indistinguishable from a normal first run with no file yet. Anything
+  but fails to parse (truncated write, disk full) is replaced by `DEFAULTS`, and this says so. Anything
   rendering settings to the user should check this rather than presenting
   defaults as if they were read from disk.
 
-## Paths (`core/paths.py`, about 820 lines)
+## Paths (`core/paths.py`)
 
 Dev-vs-packaged path resolution: `is_frozen` / `_is_dev_mode`,
 `_find_project_root`, then `data_dir`/`config_dir`/`cache_dir`/`models_dir`/
@@ -311,22 +286,15 @@ installed one both use v2's own root: `~/.local/share/ELI_v2` (`artifacts/`,
 `~/Library/Application Support/ELI_v2` on macOS. One import surface (`get_paths`) so
 nothing hardcodes locations. `models_dir()` is `ELI_MODELS_DIR`, else `models/` in a checkout,
 else `<data dir>/models`; model discovery (`hardware_profile.discover_models`, which the
-recommendation and the first-run wizard use) searches it and the program's own `models/`
-(before 2.5.36 only the second, so `ELI_MODELS_DIR` was never read there and an install missed
-the models it had downloaded). The `scripts/eli_launch.sh` launcher sets `ELI_MODELS_DIR` to the
-checkout's own `models/` unless one is set (`scripts/eli_isolate_env.sh`; before 2.5.39 it
-replaced the one set).
+recommendation and the first-run wizard use) searches it and the program's own `models/`. The `scripts/eli_launch.sh` launcher sets `ELI_MODELS_DIR` to the
+checkout's own `models/` unless one is set (`scripts/eli_isolate_env.sh`).
 
 Nothing of v2's goes in a generic place: `~/.local/share/eli`, `~/.config/eli`,
 `~/.cache/eli`, `~/.eli/` and `~/.eli_*` belong to no single ELI version, and v3, the
-first version (`eli-ai`), ELI Legal and ELI VR keep their own folders. Until 2.5.15 an
-installed v2 used the generic `eli` folders and the packaged app kept its cache in
-`~/.cache/eli`; some files had a generic or relative fallback (`artifacts/...` lands in
-whatever folder ELI was started from). Every writer now goes through `get_paths`. Notes
+first version (`eli-ai`), ELI Legal and ELI VR keep their own folders. Every writer goes through `get_paths`. Notes
 (`WRITE_NOTE`) go to `notes_dir()`, `<data dir>/notes/<date>.md` (`ELI_NOTES_DIR` overrides), the
-folder NEW_NOTE writes to and listing and searching read, appended under a lock; in 2.5.36 they
-went to `notebook_dir()` (`<data dir>/notebook`, still read), and before that to `./eli_notebook`
-in the folder ELI was started from, whatever `ELI_DATA_DIR` said. A file v2
+folder NEW_NOTE writes to and listing and searching read, appended under a lock; `notebook_dir()`
+(`<data dir>/notebook`), where an older version wrote, is still read. A file v2
 once kept in a generic place (the labs notebook and workspaces in `~/.eli/`,
 `~/.eli_user_id`) is copied into its own folders once by `adopt_legacy_file` (copied, not
 moved: another version may still use the old place). `tests/test_frozen_install_redistributability.py`

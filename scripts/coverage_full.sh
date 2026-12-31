@@ -39,8 +39,6 @@ else
 fi
 
 echo "== Lane 4/4: offscreen GUI widgets (real PySide6, headless) =="
-# The main window blocks on device init and stays omitted; the tab widgets construct
-# fine under the offscreen Qt platform, so their __init__/layout/wiring is covered.
 lane "4 offscreen GUI" env QT_QPA_PLATFORM=offscreen \
   $PY -m coverage run -p -m pytest -q -p no:cacheprovider tests/test_gui_offscreen.py
 

@@ -240,7 +240,7 @@ one command to run.
 A message goes through a router that recognises commands, then through a twelve-stage pipeline
 (`eli/kernel/pipeline_trace.py`): what is being asked, what evidence is needed, gathering it with the
 agents and the memory, reasoning in the chosen mode, and checking the reply against what was found and
-what was done. ELI is about 212,000 lines of Python with 590+ files of tests, all of which run on the
+what was done. ELI is 211,693 lines of Python with 590+ files of tests, all of which run on the
 libraries of a release before it is published.
 
 | Folder | Holds |

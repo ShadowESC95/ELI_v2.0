@@ -1,13 +1,12 @@
 # ELI Coding Agent (`eli/coding/`)
 
-> **Updated for v2.5.36.** Invoked via `CODE_SOLVE`, `GENERATE_PROJECT`, `FIX_FILE` (Python
+> Invoked via `CODE_SOLVE`, `GENERATE_PROJECT`, `FIX_FILE` (Python
 > files) and `SELF_IMPROVE` in propose mode; separate from the 15-agent chat bus (its own
 > pipeline: plan → search → verify → repair). `GENERATE_SCRIPT` does not reach it (see
 > *Wiring & control*).
 
-A self-contained, **additive** subsystem that lifts ELI's code generation,
-analysis, and repair to frontier-grade. It touches nothing that already works:
-it lives in its own package and is reached through a new `CODE_SOLVE` action.
+A self-contained, **additive** subsystem that writes, analyses and repairs code by running
+it. It lives in its own package and is reached through the `CODE_SOLVE` action.
 The LLM is an *injected* `generate` callable (default = the local inference
 broker), so the whole pipeline is model-agnostic and unit-testable without a
 model.
@@ -45,7 +44,7 @@ if it names any, one more refinement is verified and kept only if it scores at l
 | `cost.py` | **Foreground or background** — `should_background` / `estimate_cost` (see `background_tasks.md`). |
 | `code_mode.py`, `restricted_exec.py` | **Code-mode** — a short program run in-process against `eli.api`, behind Full Control (see `code_mode_execution_layer.md`). |
 
-## Capability checklist (as requested)
+## Capability checklist
 
 - structured decomposition (planner/implementer separation) — `planner.py` ✔
 - execution feedback loop (mandatory) — `sandbox.py` + `verify_candidate` gate 2 ✔
@@ -88,15 +87,15 @@ if it names any, one more refinement is verified and kept only if it scores at l
   ladder + scoring, and the full plan→search→repair→record loop driven by a stub
   generator (buggy seed → UCB refinement → correct, fix recorded).
 - **Model-dependent quality:** the *content* of plans, implementations, and
-  synthesized tests scales with the local model. The machinery is frontier-shaped
-  regardless of model.
+  synthesized tests scales with the local model. The machinery is the same whatever the
+  model.
 - **Depth:** execution-level verification is Python-first; other languages run if
   their interpreter is installed (structural support).
 - **Subtask DAG (added):** decomposable tasks are solved as a dependency graph of
   subtasks on the shared `eli/core/dag` engine (`plan_graph.solve_dag`), composed
   into one module — see `dag.md`. Gated by `ELI_CODING_DAG` (default on); cohesive
   tasks fall back to single-shot.
-- **Chat routing (added):** `CODE_SOLVE` is now reachable from chat for explicit
+- **Chat routing:** `CODE_SOLVE` is reachable from chat for explicit
   intents ("solve this coding problem", "write a script that renames files and test it",
   "implement X and test it", "use the coding agent", "verified solution"). Generic "write a
   python function" still routes to the lighter `GENERATE_SCRIPT`. Two router stages run before

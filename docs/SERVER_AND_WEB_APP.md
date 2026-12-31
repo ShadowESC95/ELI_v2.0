@@ -13,14 +13,6 @@ your own LAN.
 > async, with auto-generated API docs at `/docs`). The launchers and endpoints below are the
 > real interface.
 
-**v2.4.24:** LAN IP resolution works on Windows (UDP + `Get-NetIPAddress`); GUI Stop clears a
-stale `ELI_API_PORT`; HTTPS sidecar can be stopped; Windows firewall hints include port 8443.
-
-**v2.5.36:** the tokenless and same-machine grants hold only when the request's `Host` header
-names this machine (a reverse proxy's name goes in `ELI_API_ALLOWED_HOSTS`), and in multi-user
-mode the owner's actions are refused to members and viewers (§2 says where, and what is not
-covered yet).
-
 ---
 
 ## 1. What you get

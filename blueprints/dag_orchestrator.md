@@ -1,4 +1,4 @@
-# DAG orchestrator — project-wide execution engine (2026-06-07)
+# DAG orchestrator — project-wide execution engine
 
 `eli/core/dag.py` was a pure **scheduling** primitive (Kahn topological order,
 parallel layers, cycle detection, ancestors/descendants, critical-path). It was
@@ -47,7 +47,7 @@ Pure stdlib; the orchestrator does no LLM/IO — the node callables do.
   ("orchestration status" / "show your agent dag") returns the live engine, execution
   layers, dependencies, critical path, and last-run telemetry — so ELI can explain its
   own orchestration honestly.
-- **Evidence gathering:** `evidence_planner.gather()` now runs its channels
+- **Evidence gathering:** `evidence_planner.gather()` runs its channels
   (code / web / memory / runtime) **in parallel on the orchestrator** — each channel
   isolated (non-critical: one failing yields no evidence, never blocks others),
   results merged in deterministic `KNOWN_CHANNELS` order, with a sequential fallback.
@@ -108,7 +108,7 @@ fixes" option routes here.
 Artifact-dir resolution is consistent — `run_test_report.py` honours `ELI_ARTIFACTS_DIR`,
 and a test run itself writes no report (no real-folder pollution in tests).
 
-## Multi-command + timed commands (2026-06-08)
+## Multi-command + timed commands
 - **Multi-command chaining** (`eli/runtime/command_splitter.py` + router
   `multi_command_prepass` → `MULTI_COMMAND`): one utterance chaining imperative commands
   is split (the "plan"), then the executor routes & runs each segment and combines

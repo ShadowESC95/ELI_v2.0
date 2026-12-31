@@ -1,6 +1,6 @@
 # ELI v2.0 — Commands & Installers Reference
 
-> **Updated for v2.5.36 (November 2026).** One hardware-aware GUI wizard. Prebuilt installers on
+> One hardware-aware GUI wizard. Prebuilt installers on
 > [GitHub Releases](https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.57). Full beginner map:
 > `first time Installation/INSTALLATION_GUIDE.md`.
 
@@ -9,7 +9,8 @@
 inside the ELI folder unless noted.*
 
 Canonical version: **2.5.57**. Best-tested platform: **Linux x86_64 + NVIDIA**. Windows,
-macOS, AMD, Intel Arc, and Apple Silicon ship supported paths, integrated graphics included.
+macOS (Apple chips and Intel), AMD, Intel and Qualcomm graphics ship supported paths, integrated
+graphics included.
 
 ---
 
@@ -347,16 +348,7 @@ Questions: clearbuild.tech@proton.me*
 | `eli.plugins.security_scan` | — | `scan_file(path)` — 11-engine malware scan (nine built in, plus ClamAV and YARA when installed) |
 | `eli.plugins.mcp` | — | `doctor()` — diagnose every configured MCP server |
 | `eli.cognition.agent_trust` | — | `grant` / `revoke` / `inspect` custom agent code |
-| `tools/eval/run_eval.py` | `--target router\|executor\|engine\|all` | eval board; now delegates to `run_board()` |
-
-`tools/eval/run_eval.py` output is unchanged — `main()` now calls `run_board()` and
-does the printing, so the CLI behaves exactly as before while the GUI can drive the
-same code in-process.
-
-### Requirements
-
-`requirements.txt` gained `peft`, `datasets` and (non-macOS) `bitsandbytes`. See
-`installation.md`.
+| `tools/eval/run_eval.py` | `--target router\|executor\|engine\|all` | eval board (`run_board()`, the same one the GUI runs) |
 
 ## The Python environment (`scripts/eli_env.py`)
 
@@ -387,18 +379,16 @@ when ELI's own environment cannot start.
   at it and nothing is reinstalled. Otherwise it says to run the installer.
 
 - `create`: makes `.venv`, never on a Python older than the declared floor. Debian and Ubuntu ship Python without the part that makes
-  environments (`python3-venv`); the installers used to stop there on Python's own error. The
+  environments (`python3-venv`). The
   missing package is added when that takes no password (root, or sudo without one); otherwise
   the user is given the one command, and no half-made `.venv` is left behind.
 - `install-each ROOT FILE`: installs a requirement file one requirement at a time and names the
   ones that failed. pip installs a file all or nothing, so one package that cannot be compiled
-  on a system (PyAudio without Python's headers) used to leave the environment with none of the
-  other hundred, the GUI toolkit among them. `install.sh` falls back to this after the pinned
+  on a system (PyAudio without Python's headers) would leave the environment with none of the
+  others, the GUI toolkit among them. `install.sh` falls back to this after the pinned
   set and the ranged set have both failed as a whole.
 - `verify`: whether ELI and every package it declares it cannot run without are installed, asked
-  of the environment itself from a folder that is not the checkout. `install.sh` used to check
-  with `import eli` from inside the source tree, which succeeds whether or not anything was
-  installed, and reported "installation complete" for an environment with nothing in it.
+  of the environment itself from a folder that is not the checkout.
 
 Every launcher checks before starting (`eli_env_ready` in `scripts/eli_isolate_env.sh`;
 `eli.bat`; `scripts/eli_serve.ps1`), so the user sees one sentence and the fix instead of a
@@ -407,6 +397,6 @@ if that fails. The frozen release packages carry their own Python and never go t
 
 The Piper speech engine is found the same way round: ELI's own copy beside the running
 interpreter first, then PATH, and a candidate is used only if it starts and is Piper
-(`tts_router._find_piper_bin`). PATH used to come first and only the name was checked, so a
-`piper` left by a removed Python, or the unrelated mouse-configuration tool of the same name
-on some Linux distributions, was run as the speech engine.
+(`tts_router._find_piper_bin`). So a `piper` left by a removed
+Python, or the mouse-configuration tool of the same name on some Linux distributions, is never run as the
+speech engine.

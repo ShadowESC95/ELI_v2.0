@@ -78,20 +78,17 @@ deeply:
   Whatever a run writes, makes or removes anywhere in the checkout anyway (git's own
   folder and byte-code caches aside) is named at the end with the test that did it, and
   fails the run in CI and with `ELI_TEST_STRICT_ISOLATION=1` — a test in the shared suite
-  cannot touch real user data or the checkout's documents. Lanes 2–4 run without that conftest and redirect only
-  `ELI_ARTIFACTS_DIR`, which does not move the databases (they follow `ELI_DATA_DIR`
-  and the per-store variables), so in a source checkout what those tests record in the
-  audit ledger can reach the checkout's own `artifacts/db/`.
+  cannot touch real user data or the checkout's documents. Lanes 2–4 run in the same sandbox.
 
 ## 5. Documented exclusions (justified, not hidden)
 
-Some code cannot be executed in an automated, headless CI context. It is
-**excluded from the line metric with rationale**, not faked. Besides `tests/`,
+Some code does not run in the measured process. It is **excluded from the line metric with
+rationale**, not faked. Besides `tests/`,
 `build/`, `.venv/` and `__pycache__/`, `.coveragerc` omits only:
 
 | Area | Statements | Why excluded from automated line coverage |
 |------|-----------:|-------------------------------------------|
-| Interactive desktop main window (`eli/gui/eli_pro_audio_gui_v2_0.py`, `EliMainWindow`) | 8,225 | Blocks on interactive display/device/audio init; full-window construction does not terminate headless. The tab widgets are measured on lane 4 and testable GUI *units* (pure helpers, small widgets) in lane 1; the interactive window is validated manually and via the run-book. |
+| Interactive desktop main window (`eli/gui/eli_pro_audio_gui_v2_0.py`, `EliMainWindow`) | ~7,400 | It is built and used off-screen by `tests/_gui_runtime_checks.py`, in a process of its own that this measurement does not follow. The tab widgets are measured on lane 4 and testable GUI *units* (pure helpers, small widgets) in lane 1; the window's look and its devices are checked by hand. |
 | Module entry points (`*/__main__.py`: `eli/__main__.py`, `eli/setup/__main__.py`, the image engine's) | 85 | Each runs as its own process (`python -m …`); the tests that start one do so in a subprocess, which this measurement does not follow. |
 
 Counted, not excluded: GPU/model-load internals beyond the live lane (the

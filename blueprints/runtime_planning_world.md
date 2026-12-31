@@ -1,6 +1,6 @@
 # ELI Runtime Surfaces, Planning, World, Tools & Plugins
 
-> **Updated for v2.5.36.** Stage 12 learning via `learning_coordinator.py`; goal
+> Stage 12 learning via `learning_coordinator.py`; goal
 > autogenesis feeds the proactive stack. Task records have an explicit resume path
 > and a World bridge; habit learning is gated against ELI's own automated actions.
 
@@ -31,7 +31,7 @@ the live system:
   `operator_state.py`.
 
 > **Over-fragmentation flag (the headline weakness for this group):** there are
-> 16 closely-related modules here doing "render a grounded user-visible
+> many closely related modules here doing "render a grounded user-visible
 > answer / introspect runtime" with overlapping responsibilities (three
 > `personal_memory_*` renderers alongside the response-contract, response-policy and
 > user-visible-surface modules).
@@ -48,15 +48,10 @@ Background cognition + goal/queue machinery:
   ELI's own machinations out of user recall). Background thread.
 - `autonomy_scheduler.py` — schedules autonomous actions (throttled). Also
   the "decide to invoke it" layer for self-upgrade and LoRA retraining
-  (`_maybe_check_self_upgrade`/`_maybe_check_lora_retrain`, added
-  2026-09-18): both mechanisms were fully built and safety-gated but
-  pull-only — nothing inside ELI ever decided on its own to use them, even
-  with a newer release on GitHub or enough reviewed training data sitting
-  idle. Only fires in `goal_driven` operator-policy mode (every other mode
-  is unchanged, still pull-only), on a multi-day throttle per check kind,
-  and routes through the same `schedule_request(kind=...)` entry point and
-  downstream safety machinery a human-typed "update ELI overnight" already
-  used — this closes the trigger gap without adding a new execution path.
+  (`_maybe_check_self_upgrade`/`_maybe_check_lora_retrain`): only in the
+  `goal_driven` operator-policy mode, at most every few days per kind of check, and
+  through the same `schedule_request(kind=...)` and safety checks as a typed
+  "update ELI overnight". In every other mode the user has to ask.
 - `goal_store.py`, `proposal_queue.py`, `proposal_adapters.py`,
   `attention_queue.py`, `jobqueue.py`, `operator_goal_actions.py`, `habits.py` —
   goal persistence, capability-proposal queue, attention prioritisation, a job
@@ -86,13 +81,13 @@ Background cognition + goal/queue machinery:
   constraints, decisions, finished steps, artifacts and open questions. `capture_task_events` reads
   clear phrasings from the user's messages ("we decided to", "we still need to", "let's work on"),
   and `task_brief` puts unfinished work into the next session's awareness block — but only within
-  a 14-day idle window. `find_task(query, include_idle=True)` (2026-09-29) bypasses that window on
+  a 14-day idle window. `find_task(query, include_idle=True)` bypasses that window on
   an explicit ask ("continue the ORBIT project" routes to `RESUME_TASK`, a real router/executor
   action — not a chat-routed guess), and states real staleness ("last touched N days ago") rather
   than silently implying continuity. `close_task(goal_id)` is the explicit, non-inferred
   completion path. Opening/closing a task also notifies the World system (below) — a task is now
   a real, visible object in Eli's World, not just a database row.
-- **Habit-learning integrity** (2026-09-30): `_learn_from_result`'s writes into `habit_events` —
+- **Habit-learning integrity**: `_learn_from_result`'s writes into `habit_events` —
   the table `detect_habits` mines for recurring routines — are gated on whether the triggering
   call actually came from the user. `habits_scheduler.py` firing an approved rule calls
   `engine.process(source="habit")`; without the gate, that automated firing would land back in
@@ -102,10 +97,8 @@ Background cognition + goal/queue machinery:
   non-user origins.
 - **World events.** `review_completed` eases repair pressure after any review;
   `repair_completed` fires only for a verified repair.
-- `goal_autogenesis.py` (NEW, 2026-06-08) — **closes the autonomy loop**: the goal
-  stack (goal_store → `due_goals` → `governed_goal_tick` → proposal_queue) was fully
-  wired but the store was always EMPTY because `create_goal` was operator-only, so
-  the scheduler ticked nothing and ELI only reacted. `propose_goals_from_signals`
+- `goal_autogenesis.py` — ELI's own goals, for the goal stack (goal_store → `due_goals` →
+  `governed_goal_tick` → proposal_queue). `propose_goals_from_signals`
   turns the signals ELI already computes each proactive tick — world-model awareness
   suggestions (≥0.6), recurring failures (≥5×), and code-health improvements
   (oversized fns / duplicate blocks in his own god-files) — into governed goals.
@@ -113,8 +106,7 @@ Background cognition + goal/queue machinery:
   execution), deduped by a stable signal-derived `goal_id` (idempotent every tick),
   capped at `MAX_AUTO_GOALS=6`, logged as a `self_goal` observation. Wired into
   `proactive_daemon` where the world-suggestions + patterns + improvements are in
-  scope. His agenda now spans failure-repair, world-driven, AND self-improvement —
-  i.e. he sets his own intentions, governed.
+  scope.
 
 ## World / autonomy model (`eli/world/`, 1.9k LOC)
 
@@ -126,9 +118,7 @@ The substrate behind ELI's emergent self-state (autonomy pressure, awareness,
   event, full action, awareness snapshot — logged whether or not it's allowed),
   and only actually applied if `policy.allowed()`; a blocked or approval-required
   action is recorded but not executed. `_apply_action` handles `CREATE_OBJECT` and
-  (2026-09-29) `RETIRE_OBJECT` — previously declared in the schema/policy with zero
-  handler, a real gap since `RETIRE_OBJECT` is the only way a `WorldObject.retired`
-  flag ever gets set. Opening a task creates a per-task workbench object
+  `RETIRE_OBJECT`, the only way a `WorldObject.retired` flag is set. Opening a task creates a per-task workbench object
   (`_create_task_object_action`, linked via `WorldObject.links` so it's distinct from
   the shared template+room-keyed object every other `project_workbench` trigger reuses
   — retiring one task must not retire every task's marker); closing a task retires it.
@@ -160,38 +150,27 @@ The substrate behind ELI's emergent self-state (autonomy pressure, awareness,
   MEMORY_STATUS on low memory confidence, SELF_IMPROVE on high autonomy pressure — the last
   **throttled to once an hour to prevent auto-trigger loops**). Its `priority >= 0.70`
   consumer in `proactive_daemon.py`
-  (`_handle_high_priority_world_suggestion`, 2026-09-30) defers to an active user
+  (`_handle_high_priority_world_suggestion`) defers to an active user
   turn and reuses `attention_queue.append_attention`'s own suppression window (30
   min) as its cooldown, rather than acting with no interruption-cost check at all.
-  It also no longer claims `"[AUTO] ... triggered"` — nothing in this path calls
-  the executor, so the surfaced text and stored memory note now say "suggested."
+  Nothing in this path calls the executor, so the text and the stored note say "suggested".
 - `world_event_bus.py` — `fire_confidence_event(...)` etc.; the engine feeds
   bus-dispatch confidence here (non-blocking world-awareness feed).
 - `core/schemas.py` — `WorldEvent`, `AwarenessState`.
 - `renderers/pyside6/world_scene.py` + `world_panel.py` — a **visual** "ELI's
   World" panel.
-- `persistence/storage.py` — world-state persistence. Three properties were added
-  after live faults (2026-08-09/10) and are load-bearing:
+- `persistence/storage.py` — world-state persistence. Three properties came from real faults
+  and must stay:
   * **Absolute paths.** `world_dir()` resolves through `get_paths()` (`ELI_WORLD_DIR`
-    overrides). The journal,
-    provenance ledger and snapshot modules previously kept relative
-    `Path("artifacts/world/...")` constants and wrote wherever ELI was launched
-    from — a different place from `~` than from the project directory, and in a
-    packaged build a failed write to `/artifacts`.
+    overrides), so the world is the same wherever ELI is started from.
   * **Schema-tolerant load.** `_fit()` builds each dataclass from the saved dict
-    while ignoring fields it no longer declares. Before it, one unknown key made
-    `AwarenessState(**data)` raise, `load()` caught it, filed the state as
-    `.corrupt_*` and returned a fresh default world — so a single renamed field
-    would silently wipe the user's rooms, objects, goals and habits on upgrade.
-    Two of the five corrupt backups on the dev machine parse as valid JSON; they
-    were condemned by exactly this and nothing else.
-  * **Bounded logs.** `actions.jsonl` reached 41 MB / 80,576 lines because nothing
-    rotated it. `_trim_jsonl` keeps the newest 20,000 lines (`ELI_WORLD_LOG_MAX_LINES`;
+    while ignoring fields it no longer declares, so a field renamed by an update cannot wipe
+    the user's rooms, objects, goals and habits.
+  * **Bounded logs.** `_trim_jsonl` keeps the newest 20,000 lines (`ELI_WORLD_LOG_MAX_LINES`;
     counted, not size-capped, so a trim never splits a JSON record) and checks on the first
-    append of each process plus every 250 thereafter — the per-process counter
-    alone meant a short session never trimmed at all.
+    append of each process plus every 250 thereafter — the first check is there because a short session never reaches the 250th.
 
-## Tools (`eli/tools/`, 6.0k LOC)
+## Tools (`eli/tools/`, 6.2k LOC)
 
 - `image_engine/` (the package under `eli/tools/image_engine/image_engine/`: `service.py`,
   `visual_core.py`, `plotting.py`, `prompt_compiler.py`, `quality.py`, `project_analyzer.py`,
@@ -200,17 +179,11 @@ The substrate behind ELI's emergent self-state (autonomy pressure, awareness,
 - **Weak / watch:**
   1. **`runtime/` over-fragmentation** — 16 overlapping response/introspection
      modules. Highest-value consolidation in the project after the god-files.
-  2. **Image-engine duplication — RESOLVED** — the shadowed standalone module was
-     deleted; only the `tools/image_engine/` package remains.
-  3. The planning queues (`goal_store`/`proposal_queue`/`attention_queue`/
+  2. The planning queues (`goal_store`/`proposal_queue`/`attention_queue`/
      `jobqueue`) overlap conceptually and could likely unify into one
      work-queue abstraction.
-  4. Plugin registry (`eli/plugins/manager.py`) points at an `eli-plugins/registry`
+  3. Plugin registry (`eli/plugins/manager.py`) points at an `eli-plugins/registry`
      GitHub URL (`ELI_PLUGIN_REGISTRY_URL` overrides). It degrades cleanly offline:
      the fetch goes through `netguard.http_get_json`, which refuses without a socket
      attempt while the network is off, and the bundled
      `eli/plugins/registry/index.json` is used instead.
-  5. **Self-upgrade/LoRA were pull-only — RESOLVED 2026-09-18** —
-     `autonomy_scheduler.py` now decides on its own, in `goal_driven` mode,
-     when to schedule a `self_upgrade` check or a `lora` retrain, instead of
-     requiring an explicit human ask or pre-schedule every time.

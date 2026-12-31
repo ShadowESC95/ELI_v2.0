@@ -1,14 +1,14 @@
 # ELI GUI
 
-> **Updated for v2.5.36.** The Ollama model selector works on packaged builds because
+> The Ollama model selector works on packaged builds because
 > `eli/gui/qt_compat.py` exports `QDialogButtonBox`.
 
-`eli/gui/` — 26.7k LOC, 23 modules (8 top-level; 5 in `panels/`, 5 in `tabs/`, 2 in `docks/`,
+`eli/gui/` — 26.1k LOC, 23 modules (8 top-level; 5 in `panels/`, 5 in `tabs/`, 2 in `docks/`,
 3 in `widgets/`) plus their package `__init__` files. A full native PySide6/PyQt desktop app
 (with a Qt-binding compat shim), plus a first-boot launcher and a large scientific
 "Labs" workspace.
 
-## Tab map (current — 13 main tabs)
+## Tab map (13 main tabs)
 
 The window builds them in this order (`EliMainWindow.init_ui`); tabs can be dragged into
 another order.
@@ -41,7 +41,7 @@ flowchart TD
 
 Proactive's sub-tabs are Suggestions, Summaries, Insights, Habits, Self-Improve and Memory.
 
-### Marketplace and training additions
+### Marketplace, training and evaluation
 
 | Surface | Where | What it is |
 |---|---|---|
@@ -56,17 +56,17 @@ Proactive's sub-tabs are Suggestions, Summaries, Insights, Habits, Self-Improve 
 |---|---|---|
 | `eli_pro_audio_gui_v2_0.py` | 12.5k | the main window + most app logic (god-file) |
 | `labs_tab.py` | 5.7k | scientific workspace tab |
-| `panels/startup.py` | 2204 | guided first-boot: hardware, model pick or download, tuning |
-| `tabs/marketplace_tab.py` | 991 | Advanced Settings ▸ Marketplace — browse/installed/permissions/MCP servers/sources |
+| `panels/startup.py` | 2233 | guided first-boot: hardware, model pick or download, tuning |
+| `tabs/marketplace_tab.py` | 1013 | Advanced Settings ▸ Marketplace — browse/installed/permissions/MCP servers/sources |
 | `tabs/training_tab.py` | 841 | Labs ▸ Training — the LoRA wizard |
-| `panels/settings.py` | 818 | the Advanced Settings dialog: Agents, Models, Cognition, Plugins, Marketplace, Self-Upgrade |
+| `panels/settings.py` | 829 | the Advanced Settings dialog: Agents, Models, Cognition, Plugins, Marketplace, Self-Upgrade |
 | `widgets/ollama_model_selector.py` | 494 | optional Ollama model picker |
-| `panels/agent_wizard.py` | 415 | agent edit dialog + the `AgentSpec` authoring dialog |
+| `panels/agent_wizard.py` | 406 | agent edit dialog + the `AgentSpec` authoring dialog |
 | `app.py` | 375 | launcher / entry `main()` / terminal model setup |
 | `tabs/tasks_tab.py` | 307 | Tasks — background jobs and scheduled or overnight tasks |
 | `docks/operator_console_dock.py` | 303 | operator console dock |
 | `widgets/voice_downloader.py` | 282 | Piper voice library browser |
-| `panels/permission_dialog.py` | 232 | plugin consent dialog + thread-marshalling bridge |
+| `panels/permission_dialog.py` | 233 | plugin consent dialog + thread-marshalling bridge |
 | `widgets/eli_face.py` | 230 | ELI's animated 2D face, driven by the tone adaptor's emotion |
 | `code_editor.py` | 220 | native code editor (line numbers, current-line highlight, Python highlighting, auto-indent) |
 | `coding_tab.py` | 178 | Coding — a task for the coding agent, run as a background job |
@@ -96,15 +96,15 @@ embedder in the background and opens the window.
 
 ## Main window (`eli_pro_audio_gui_v2_0.py`)
 
-A 12.5k-line module holding the window (`EliMainWindow`) **and** a stack of embedded classes
+A very large module holding the window (`EliMainWindow`) **and** a stack of embedded classes
 that are really application logic, not just UI:
 - `CentralMemoryAdapter` — bridges the GUI to the memory subsystem.
-- `LocalModelManager` (line 738) — discover/load/swap local GGUF models. It builds the
+- `LocalModelManager` — discover/load/swap local GGUF models. It builds the
   vector store (and with it the embedder) before the model, so the load plan sees the
   memory the embedder takes.
-- `OllamaModelManager` (line 914) — optional Ollama integration (legacy/optional;
-  ELI's stance is 100% local GGUF, so this is a secondary path).
-- `ExecutorBridge` (line 1043) — routes GUI actions into the executor/engine.
+- `OllamaModelManager` — models served by the user's own Ollama (optional; the default is a
+  GGUF file ELI runs itself).
+- `ExecutorBridge` — routes GUI actions into the executor/engine.
 - `_GUIEngineAdapter` — engine façade for the UI.
 - UI widgets: `_QABoard` (quick-action card board), `_MiniTelemetryGraph` (live
   telemetry), `_ZoomableSettingsView`, `_FlowLayout`,
@@ -114,31 +114,16 @@ that are really application logic, not just UI:
 
 Threading: every long-running worker in this file marshals results back to
 the GUI thread via a class-level `pyqtSignal` connected with an explicit
-`Qt.ConnectionType.QueuedConnection` — the safe cross-thread pattern (same
-one Training already used correctly, see below). Two screen-control call
-sites (OCR results, "ask ELI" results) used `QTimer.singleShot(0, ...)`
-called *from* the worker thread instead, which has no guaranteed event loop —
-fixed to use the same signal pattern as the neighbouring capture handler.
+`Qt.ConnectionType.QueuedConnection`. Never `QTimer.singleShot(0, ...)` from a worker
+thread: it has no guaranteed event loop, so the call may never run.
 
 ### The status-bar confidence/grounding badge
 
 `_update_confidence_meta_label()` reads `CognitiveEngine._last_request_meta`, refreshed once
 per turn via the `_conf_meta_update_sig` signal fired at the end of `send_message()`'s worker.
-Two gaps let it show stale or wrong numbers:
-
-- The GUI always calls `process(..., stream=True)`, regardless of reasoning mode. A
-  chain-of-thought/tree-of-thoughts/constitutional-AI/self-consistency turn runs its passes as
-  discrete non-streaming GGUF calls, so `_run_internal_orchestrator` returns a plain dict, not a
-  generator — `stream=True` with a non-generator result matched neither of the function's two
-  meta-publish branches, so `_publish_orchestrator_turn_meta` was never called and the badge kept
-  whatever an earlier, unrelated turn had left in it (observed: a 0.94-scoring CoT reply left the
-  badge reading "0.00 (phatic_light)" from a prior greeting). Fixed by unifying the branch
-  condition around whether the result actually is a generator, not just whether streaming was
-  requested.
-- Separately, the streaming/phatic meta-publish block computed the turn's real Stage-12 response
-  score but then discarded it, publishing the agent-bus aggregate confidence instead — which is
-  genuinely 0.0 on a phatic turn, since the agent bus is deliberately skipped for those. Fixed by
-  publishing the Stage-12 score.
+It shows the reply's own Stage-12 score, whether the turn was streamed (Quick) or ran its
+passes without streaming (the thinking modes, whose result is a dict rather than a generator),
+and not the agent bus's own confidence, which is 0.0 on a greeting because no agent ran.
 
 See `tests/test_confidence_badge_reflects_the_real_turn.py`.
 
@@ -146,9 +131,7 @@ See `tests/test_confidence_badge_reflects_the_real_turn.py`.
 
 A 5.7k-line "scientific workspace" tab with **11 sub-tabs**: Notebook, Memory &
 Conversations, Jupyter, Calculator, Physics constants, File Chat, Workspaces,
-Sim/IDE, **Orchestration**, **Test & Review**, **Training**. (Report Builder was promoted out of Labs
-to its own main tab; Orchestration + Test & Review were demoted back INTO Labs in the
-2026-06-18 advisory as developer/diagnostic tools.) This is the research-bench surface (reflects whatever technical/research work
+Sim/IDE, **Orchestration**, **Test & Review**, **Training**. This is the research-bench surface (reflects whatever technical/research work
 the active user does, surfaced dynamically from their own data).
 
 ### Labs ▸ 🔬 Sim / IDE
@@ -165,9 +148,7 @@ from `GENERATE_SCRIPT`, in any language, opens here, as does a `.py` double-clic
 
 ### Labs ▸ 🎓 Training (`tabs/training_tab.py`)
 
-The GUI half of the LoRA pipeline, which `lora_pipeline.py` had always claimed was
-driven by "the GUI / scheduled task" — the GUI half was never built, so the human
-review gate the trainer requires had no interface at all.
+The GUI half of the LoRA pipeline, and where the review the trainer requires is done.
 
 Four steps, each reporting what it *found* rather than what it assumes, because the
 operator is not necessarily on the machine this was written on:
@@ -239,18 +220,15 @@ fail-closed rule true even when the UI is what failed.
   full scientific workspace. Cross-binding (PyQt/PySide) compat is handled. Most
   local-LLM projects ship a chat box; this is an application.
 - **Weak / watch:**
-  1. **God-file #3** — `eli_pro_audio_gui_v2_0.py` (12.5k) mixes UI with core
+  1. **God-file #3** — `eli_pro_audio_gui_v2_0.py` (11.8k) mixes UI with core
      logic (`LocalModelManager`, `ExecutorBridge`, `CentralMemoryAdapter`,
      `_GUIEngineAdapter`). The model/executor/memory bridges should live outside
      the window module so the UI isn't coupled to core internals (and so they're
-     testable headless). `labs_tab.py` (5.7k) is a second large file.
-  2. **Ollama manager** (about 130 lines, plus the 494-line model selector widget) sits oddly against the "100% local GGUF,
-     don't-care-about-Ollama" stance — it's an optional/legacy path carrying
-     real weight; candidate for removal or clear quarantine.
-  3. UI logic instantiating engine/memory directly makes a clean headless mode
+     testable headless). `labs_tab.py` (5.8k) is a second large file.
+  2. UI logic instantiating engine/memory directly makes a clean headless mode
      harder (there *is* `eli --headless`, but the GUI module re-implements
      bridges rather than sharing one service layer).
-  4. There is no IDE main tab: a generated script of any language opens in Labs ▸ Sim / IDE
+  3. There is no IDE main tab: a generated script of any language opens in Labs ▸ Sim / IDE
      (`open_script_in_editor`), or read-only when Labs could not be built — never with the
      system's default app, which runs some script types instead of showing them.
 

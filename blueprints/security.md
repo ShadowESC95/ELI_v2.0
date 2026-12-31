@@ -1,10 +1,10 @@
 # ELI Security Posture
 
-> **Updated for v2.5.36.** The live command gate (`execution/shell_gate.py`) reads every command
+> The live command gate (`execution/shell_gate.py`) reads every command
 > in a line; API members and viewers cannot have ELI run the owner's actions
-> (`runtime/authority_gate.py`, now a role gate), and the same-machine grants need a `Host`
+> (`runtime/authority_gate.py`, a role gate), and the same-machine grants need a `Host`
 > header that names this machine; ELI's MCP server withholds the owner's actions; CREATE_FILE
-> never replaces an existing file unless told to; scripts are no longer pre-written.
+> never replaces an existing file unless told to.
 
 ELI runs locally with real OS reach (shell, file, app control) plus a
 user-extensible agent/plugin system — so the security model matters. It spans
@@ -54,11 +54,7 @@ so a self-patch cannot strip it. The intent model is never offered RUN_CMD or SH
 tool or as the alternative to a failed action is not followed (`llm_intent.model_may_choose`),
 and ELI does not carry out a promise in its own reply that names one (`engine._followthrough_may_run`).
 
-**No command allowlist.** `ELI_ALLOWED_CMDS` is read by nothing. The allowlist that read it
-(`SecurityManager.is_command_allowed` and `safe_subprocess` in `runtime/security.py`, the executor's
-`_run` helper with its fallback `_shell_command_allowed_fallback`) was called only by tests and has
-been removed, together with the log line it wrote each time one was built, "shell commands are BLOCKED",
-which was never true of this gate.
+**No command allowlist.** `ELI_ALLOWED_CMDS` is read by nothing.
 
 > **ELI Full Control has no environment variable — deliberately.** The single
 > source of truth is the `full_control` setting flipped by the GUI toggle, read
@@ -85,9 +81,7 @@ which was never true of this gate.
   write over an existing file such as a shell profile.
 - Reading files and listing folders (`READ_FILE`, `LIST_DIR`) have no allow-roots. For an API
   member or viewer and for MCP clients they are owner-only (§7, §17).
-- **Apps:** there is no app allowlist; `ELI_ALLOWED_APPS` is read by nothing (its readers,
-  `SecurityManager.is_app_allowed` and the executor's `_allowed_apps_set`, were never called
-  and have been removed). When an app will not open, ELI checks whether it is installed and offers to install
+- **Apps:** there is no app allowlist; `ELI_ALLOWED_APPS` is read by nothing. When an app will not open, ELI checks whether it is installed and offers to install
   it (`runtime/grounded_remediation.py`): on Windows the name must be a plain program or package
   name (`_PACKAGE_NAME`) before it reaches `where`, winget or Chocolatey, and `where` runs without
   a shell; POSIX lookups quote it with `shlex.quote`.
@@ -121,21 +115,13 @@ unavoidable (parameterised values are used everywhere else).
 Custom agent code is **SHA-256 gated** and fail-closed: unknown, modified or revoked
 files are not loaded. `ELI_TRUST_ALL_AGENTS=1` bypasses for dev only.
 
-Rebuilt in 2.3.7. The previous registry stored `{basename: sha256}` in
-`config/trusted_agents.json`, which had three defects that look fine until they
-don't:
-
-- **Keyed on the basename.** Two files called `helper.py` in different directories
-  shared one entry, so approving either silently authorised the other. Identity is
-  now the **resolved absolute path**; the basename is kept for display only.
-- **No provenance.** A bare hash cannot answer *who approved this, when, and what
-  did it look like then* — the questions asked after something goes wrong. A grant
-  now records the timestamp, the approver, the file size, the static-analysis
+- **Identity is the resolved absolute path**; the basename is kept for display only, so two files
+  called `helper.py` never share an approval.
+- **Provenance.** A grant records the timestamp, the approver, the file size, the static-analysis
   verdict at approval, and the spec hash the code was paired with.
-- **Nothing looked at the code.** The gate proved a file was unchanged since
-  approval; it never asked whether approving it was reasonable. `grant()` now runs
-  the same engines as the plugin marketplace and **refuses outright** on a malicious
-  verdict (overridable with `force=True`, which is itself recorded).
+- **The code is looked at.** `grant()` runs the same engines as the plugin marketplace and
+  **refuses outright** on a malicious verdict (overridable with `force=True`, which is itself
+  recorded).
 
 Revocation is real: a revoked entry is *kept and marked revoked* rather than
 deleted, so re-adding the same file does not silently re-trust it. A v1 registry is
@@ -173,8 +159,7 @@ checks what generation leaves behind:
    model's chatter (`TODO`, "Add code here", a prompt echo, a shell file holding Python function
    definitions) is moved to an `invalid/` folder beside it with the reason, and reported as
    failed; a generated document is filed under the documents folder and refused when it carries
-   stub markers or is under 240 characters. It no longer answers any request with a pre-written
-   script (until 2.5.36 it picked one of six canned scripts by keywords).
+   stub markers or is under 240 characters.
 3. **Self-patching** (`runtime/self_improvement.py` `SelfImprovementEngine`) —
    ELI modifies its *own* source for recurring failures. Gated behind
    `auto_patch_enabled` (**default off**) or Full Control, ≤2 patches/cycle, only for
@@ -196,8 +181,7 @@ checks what generation leaves behind:
    `conftest.py`, `pytest.ini` (`ELI_PROTECTED_PATCH_PATHS` adds more).
    `ELI_SELFPATCH_UNPROVEN=1` restores applying without proof.
 
-> **Code-health flag:** `generated_script_guard` is now a single `install()` wrapper (the chained
-> second definition is gone), but the executor's `execute` is still layered: several wrappers
+> **Code-health flag:** the executor's `execute` is layered: several wrappers
 > (document defaults, the voice contract, the portable-action layer, this guard, the middleware
 > table) each wrap the one before. The owner-only check (§7) sits in the outermost `execute`,
 > the one the engine, the API and the MCP server import.
@@ -229,17 +213,12 @@ checks what generation leaves behind:
 
 ---
 
-## RUN_CMD terminal is real; mock leak fenced
-- **RUN_CMD uses a real `subprocess.run`** (the RUN_CMD handler in `executor_enhanced.py` — an
-  argv with `shell=False`, capture_output, timeout default 30 s; SHELL_EXEC runs the line through
-  the OS shell) behind `shell_gate.check_command` (§1). The gate is lifted only when
-  **Full Control** is on. There is **no production mock path**.
-- **The `<MagicMock …>` failure rows were test leakage, not runtime.** They came from
-  `tests/test_shell_security_gate.py` patching `subprocess.run`; the executor's
-  `(p.stdout or "") + (p.stderr or "")` concat then yields a MagicMock repr, which slipped into
-  the live `agent.sqlite3` via a test-isolation gap. A guard in
-  `SelfImprovementEngine.log_failure` now **drops any error/input carrying a Mock/MagicMock
-  repr** at the write source, so a test isolation slip can no longer pollute real failures.
+## RUN_CMD runs the real command
+
+RUN_CMD uses `subprocess.run` (an argv with `shell=False`, output captured, 30 s unless told
+otherwise; SHELL_EXEC runs the line through the OS shell) behind `shell_gate.check_command` (§1), lifted
+only by **Full Control**. `SelfImprovementEngine.log_failure` drops any row that carries a test's mock
+object, so a test can never be learned from as a real failure.
 
 ---
 
@@ -270,7 +249,7 @@ the same shell gate and CREATE_FILE rules. The web surface adds:
   `ELI_API_ALLOWED_HOSTS` (a reverse proxy's, say). A web page that points its own domain at
   127.0.0.1 reaches the server from loopback but sends its own domain as `Host`, so it gets no
   grant and must present a token like a LAN client. A valid token works by any name.
-- **Owner-only actions** (`runtime/authority_gate.py`, a role gate since 2.5.36). In RBAC mode a
+- **Owner-only actions** (`runtime/authority_gate.py`). In RBAC mode a
   member or viewer cannot have ELI run `authority_gate.owner_only()`: shell commands, code
   generation and fixes, reading, writing, listing and converting files, PDFs and images,
   screenshots and screen reading, the clipboard, keyboard and mouse, opening the IDE or the file
@@ -296,17 +275,14 @@ the same shell gate and CREATE_FILE rules. The web surface adds:
 - The chain is **HMAC-keyed** (`$ELI_AUDIT_HMAC_KEY`, else a `0600` key file beside the
   config), so the integrity check can't be forged by recomputing plain hashes.
 
-### 9. Secret files born locked — TOCTOU closed (`eli/core/secure_io.py`)
-- The old `write_text(...)` then `chmod(0o600)` pattern left a brief window where, on a
-  typical umask, the file was born `0644` (world-readable) before the chmod landed — a real
-  (if narrow) TOCTOU on a multi-user box, on exactly the files that matter most.
-- **`secure_io.secure_write_text/bytes`** is now the single owner of secret writes:
+### 9. Secret files born locked (`eli/core/secure_io.py`)
+- Writing a file and then restricting it leaves a moment in which others can read it.
+- **`secure_io.secure_write_text/bytes`** is the single owner of secret writes:
   `tempfile.mkstemp` (born `0600`) → write → fsync → `os.replace` (atomic). The destination
   **never exists world-readable for any instant**, and readers see old-or-new, never partial.
 - Routed through it: the **audit HMAC key**, the **API user store**, the **LAN API token**, the
   LAN HTTPS **private key**, **settings** (may hold broker passwords/tokens) and the
-  **agent-trust registry** (`trusted_agents.json`, the integrity anchor for §5). Before 2.5.39
-  the registry was written atomically but with the default file mode, readable by other users.
+  **agent-trust registry** (`trusted_agents.json`, the integrity anchor for §5).
 
 ### 10. Sandboxed research ingest
 - Corpus ingest for the research workspace reads only inside one folder
@@ -334,7 +310,7 @@ the same shell gate and CREATE_FILE rules. The web surface adds:
   variable overrides the setting (`core/config.network_allowed`): `1`, `true`, `yes` or `on`
   keeps ELI offline and `0`, `false`, `no` or `off` turns the network on; any other value, an
   empty one included, is read as unset (the setting decides, and the log says the value was not
-  understood). Before 2.5.39 every value but `1`, `true` and `yes` turned the network on. Full
+  understood). Full
   Control lifts the offline barrier too.
 - **Egress is genuinely monitored, not a blind hole.** While network is on, the same socket
   chokepoint that enforces offline mode also **records every allowed non-loopback connection**
@@ -345,15 +321,13 @@ the same shell gate and CREATE_FILE rules. The web surface adds:
   connection. Disable the ledger leg (keep the live ring) with `ELI_EGRESS_LEDGER=0`.
 - The toggle changes *policy*; the socket failsafe still governs every actual connection, and
   every connection it allows is now on the record.
-- **No library reports to its maker** (2.5.14). Usage telemetry built into the libraries ELI
+- **No library reports to its maker.** Usage telemetry built into the libraries ELI
   carries is switched off when the `eli` package loads (`ORT_DISABLE_TELEMETRY`,
   `HF_HUB_DISABLE_TELEMETRY`, `GRADIO_ANALYTICS_ENABLED`, `DO_NOT_TRACK`, `OTEL_SDK_DISABLED`,
   `ANONYMIZED_TELEMETRY`, `SCARF_NO_ANALYTICS`). onnxruntime's sends from native code, which the
   socket guard cannot see, so its switch is the only thing that stops it. Hosts that exist only to
   collect telemetry or crash reports (`netguard.REPORTING_HOSTS`) never resolve, even with the Net
   switch on (`tests/test_netguard_socket_guard.py`).
-- Rationale: internet is "the final frontier to make ELI's world bigger" — available, but
-  monitored (per-connection) and under the user's control, not a permanent lockout.
 
 ### Honest assessment — web tier
 - **Strong:** fail-closed auth, role separation that reaches every path a turn takes, a
@@ -366,11 +340,9 @@ the same shell gate and CREATE_FILE rules. The web surface adds:
   These matter more once the web app is exposed beyond the owner's machine — keep it bound to
   trusted networks.
 
-## Stable phone token, admin-gated model switch
+## Phone token and model switch
 
-Two web-tier changes this cycle, both verified against the code:
-
-- **Stable LAN token + rotate.** The phone's bearer token now **persists** across server
+- **Stable LAN token + rotate.** The phone's bearer token **persists** across server
   restarts (`api/api_token.py`: env → a `0600` file under the config dir → generate-and-save),
   so a paired phone is no longer stranded every time the server bounces. The desktop **Web
   Server panel's Rotate token** button issues a fresh token and saves it; a server running inside
@@ -382,15 +354,7 @@ Two web-tier changes this cycle, both verified against the code:
 - **Model switching is admin-gated and allowlist-bound.** The dashboard's model dropdown posts
   to `POST /v1/model`, which requires an **admin** principal and only accepts a path already in
   the installed-models list (`GET /v1/models/installed`). A dropdown of real files can't strand
-  the runtime on a bad path, and a non-admin can't switch the model. (The list endpoint was
-  moved off `/v1/models` to `/v1/models/installed` so it no longer collides with the
-  OpenAI-compatible route.)
-
-Neither weakens the existing posture — the socket failsafe, the shell gate, and the audit
-ledger all still apply.
-
-## Token moved to the URL fragment; test reds cleared
-
+  the runtime on a bad path, and a non-admin can't switch the model.
 - **Token in the URL fragment, never the query string.** Every emitter of the phone link
   builds `…/#token=…` instead of `…/?token=…`: the server's printed URLs and its Connect-tab
   link (`_connect_url`) *and* the desktop **Web Server panel** (`_eli_server_start`,
@@ -401,13 +365,7 @@ ledger all still apply.
   client-side strip can run — whereas a **fragment is never sent to the server**, so the token
   can't leak into the log. The page reads it from
   `location.hash`, stores it, and clears the address bar; it still accepts `?token=` for old
-  links, so the transition breaks nothing. (An earlier commit fixed only the web tab + printed
-  URL, leaving the GUI/launcher paths — most real usage — still leaking; this closed them.)
-
-- **The five standing test reds of that cycle were cleared.** The deprecated `smart_home` plugin
-  was removed, 113 silent `except: pass` swallows were made observable, and stale blueprint
-  references were fixed. Not a security change per se. The ratchet that keeps silent swallows
-  from growing is `tests/claims/test_no_silent_swallow.py`.
+  links.
 
 
 ## Community plugin marketplace: consent, verification, scanning
@@ -424,11 +382,8 @@ was checked and what was not.
 
 ### 12. Runtime permissions (`eli/plugins/permissions.py`)
 
-A plugin was previously ordinary Python `exec_module`'d inside ELI's process:
-whatever the interpreter could do, the plugin could do — read every conversation,
-reach the network, drive the mouse — with nothing declared and nobody asked.
-
-Plugins now **declare** capabilities in their manifest and the operator is asked, in
+A plugin is Python that runs inside ELI's process, so what it may do has to be said and asked.
+Plugins **declare** capabilities in their manifest and the operator is asked, in
 plain language, before any of them is used. Fourteen capabilities
 (`network`, `filesystem_read/write`, `process_exec`, `os_control`, `screen_capture`,
 `camera`, `microphone`, `memory_read/write`, `model_access`, `clipboard`,
@@ -542,9 +497,7 @@ entry on that list, not the gate: a community source an operator adds installs e
 it does, minus the curation.
 
 Downloaded plugins are written to the **user data dir**, not `eli/plugins/` inside
-the installation. The old `_plugins_dir()` returned the source tree, which is a
-read-only mount on a packaged build and also mixed a stranger's code in with ELI's
-own shipped plugins.
+the installation, which is read-only in a packaged build and holds ELI's own shipped plugins.
 
 ### 17. MCP servers — and the limit of netguard (`eli/plugins/mcp.py`)
 
@@ -611,8 +564,6 @@ question for ELI's own calls and the wrong one for a URL that came from a commun
 registry. urllib follows redirects silently and the socket guard permits loopback
 unconditionally, so a hostile listing could aim a marketplace fetch at ELI's own API
 server or a LAN device: server-side request forgery, with ELI as the confused deputy.
-Demonstrated at the time — a 302 to `http://127.0.0.1/...` was followed and the body
-handed back to the caller.
 
 `safe_fetch` is what third-party content now goes through:
 
@@ -635,9 +586,8 @@ address. Closing that needs connecting to the validated IP while preserving SNI,
 which the stdlib opener does not expose cleanly.
 
 A registry whose URL is private is recorded as `allow_private` **at add time**, with a
-warning. "Does not resolve" is a distinct error from "resolves somewhere private" —
-conflating them once made an unreachable public registry look like a deliberate LAN
-one and silently granted it local-network access.
+warning. "Does not resolve" is a distinct error from "resolves somewhere private", so an unreachable public
+registry is never granted local-network access.
 
 ### 19. Runtime capability enforcement (`eli/plugins/sandbox.py`)
 

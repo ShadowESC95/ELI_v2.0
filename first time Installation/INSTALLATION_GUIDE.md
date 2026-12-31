@@ -1,7 +1,6 @@
 # ELI v2 — Installation Guide (every OS / machine / user)
 
-**Version:** 2.5.36 · **Updated:** 2026-11-20  
-**Release:** https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.57
+**Release:** https://github.com/ShadowESC95/ELI_v2.0/releases/latest
 
 This guide answers: **which download, which first click, and what the wizard actually installs.**
 
@@ -34,23 +33,25 @@ Legacy names (`INSTALL_ELI.sh`, `install_eli.sh`, `eli_one_click_setup.sh`) only
 
 | Stage | What you get |
 |-------|----------------|
-| Core env | `.venv`, PySide6 (GUI), torch, **llama-cpp** matched to hardware, Python deps |
+| Core env | `.venv`, PySide6 (GUI), torch, ELI's inference engine for your card, Python deps |
 | Databases | Blank local SQLite stores |
 | Memory | **nomic** embedder (`model_download --aux`) |
 | Voice | **Piper** TTS weights + **Whisper** STT cache |
 | Chat | Starter **GGUF** sized by hardware (`--auto-model`) — any compatible GGUF later |
 | Shortcuts | App menu / Start Menu where the OS supports it |
 
-**Hardware policy (the wizard and `ELI_Setup.sh`; `install.sh` run by hand detects the same GPUs and, on an Intel iGPU or a Qualcomm Adreno with more than 8 GB RAM, may try a Vulkan build first):**
+**Hardware:** every installer reads the computer the same way (`scripts/eli_env.py`) and takes the engine made for it:
 
-| Hardware | Backend |
+| Hardware | Engine |
 |----------|---------|
-| NVIDIA | CUDA |
-| AMD | ROCm → Vulkan → CPU |
-| Intel Arc | Vulkan |
-| Apple Silicon | Metal |
-| Intel Iris Xe / UHD, ≤8 GB RAM, no discrete GPU | **CPU-only** |
-| Headless / no GPU | CPU |
+| NVIDIA | CUDA; Vulkan where the driver is too old for it |
+| AMD, Intel (Arc, Iris Xe, UHD), Qualcomm, integrated graphics | Vulkan |
+| Apple chip | Metal |
+| Intel Mac | Vulkan |
+| No graphics card | The processor |
+
+The card is used when it gives the same answers as the processor in a short test; otherwise models run on the processor and
+the installer says so.
 
 **Best-effort (not hard-fail — may need admin / package manager):**  
 OS tools such as `mpv`, `ffmpeg`, `tesseract`, `yt-dlp` (pip), clipboard/screenshot helpers. Installer tries; if the OS blocks them, features that need them show the exact install command when used.
@@ -60,7 +61,7 @@ OS tools such as `mpv`, `ffmpeg`, `tesseract`, `yt-dlp` (pip), clipboard/screens
 - A chat model larger than your RAM/VRAM will be slow or fail to load — pick a smaller GGUF.
 - Optional extras (XTTS “natural” voice, large vision models) are opt-in.
 - Phones/tablets are **clients** of the PC/laptop web server — not native tablet apps.
-- Speech uses a Piper program when one is found and otherwise the Piper library ELI installs (`piper-tts`), so on Windows too the voice weights are all that is needed (since v2.5.30).
+- Speech uses a Piper program when one is found and otherwise the Piper library ELI installs (`piper-tts`), so on Windows too the voice weights are all that is needed.
 - The inference engine comes ready-made for your system and card. Where there is none for it, it is compiled on your machine, which takes a C++ compiler and some minutes; the installer says what is missing.
 
 So: the wizard makes **chat + memory + voice + GUI** complete and hardware-aware. It does **not** magically install every optional OS package or every optional model on every board.
@@ -126,27 +127,19 @@ The card found is used otherwise. `ELI_Setup.sh` itself takes no options.
 
 ---
 
-## 5. Troubleshooting (fixes by version)
+## 5. Troubleshooting
+
+Update first: most of what earlier versions got wrong is listed with its fix in
+[`blueprints/common_errors_and_fixes.md`](../blueprints/common_errors_and_fixes.md).
 
 | Symptom | Fix |
 |---------|-----|
-| Two Windows GUIs | Use 2.4.23+ Setup; close extra; singleton blocks seconds |
-| Portable dies mid-scan | Use 2.4.22+ (`_gpu_pipeline`); prefer `./ELI_Setup.sh` |
-| Nomic / Piper missing | Wizard hard-fails until fixed — Retry / Fetch |
-| Iris Xe OOM on install | Wizard CPU policy, or AppImage — not interactive Vulkan `install.sh` |
-| Wrong `eli-v2` / still loads old portable | Open a **new** terminal; run AppImage `--integrate` (rewrites menu + `~/.local/bin/eli-v2`); or from the folder you want, `bash scripts/fix_eli_shell_env.sh --yes` (reinstalls `eli-v2` / `eli2`) |
-| Menu / Server icon opens deleted AppImage | 2.4.37+ auto-refreshes `.desktop` on version bump; or `./ELI_v2-*-x86_64.AppImage --integrate` |
-| “Yes” to install mpv does nothing / LLM talks | 2.4.37+ Phase-45 `CONFIRM_PENDING_REMEDIATION` (first yes runs apt) |
-| Dead `nvidia-smi` + CUDA plan | 2.4.25+ treats driver errors as no NVIDIA → CPU wheels |
-| `libcudart.so.12` / incomplete GPU pack | 2.4.27+; `./ELI_v2-*-x86_64.AppImage --remove-gpu-pack` (removes `~/.local/share/ELI_v2/runtime/gpu`) and relaunch AppImage (Iris/AMD get Vulkan; NVIDIA CUDA packs vendor cudart) |
-| GPU pack: `no CUDA wheel` + offline mode | 2.4.26+ scoped NetGuard allow + CI cuda fallback |
-| GPU pack verify deletes pack after finding GPU | 2.4.29+ keeps pack whenever `ggml_cuda_init` enumerated devices (even if the probe then crashes); also 2.4.27+ cudart 12.6 |
-| Check-in invents old GPU layers (e.g. 26/28) / denies knowing the day | 2.4.30+ continuity guard + CURRENT TIME day rule; ask GPU_STATUS only when you want layers |
-| “Explain why you used DATE…” returns only the date | 2.4.30+ meta-DATE questions stay CHAT instead of Phase-45 DATE |
-| “just checking in / what have you been doing?” → version/git data dump | 2.4.37+ “checking in” is rapport, not maintenance SELF_REPORT; keeps selected reasoning mode |
-| Windows Web Server / no LAN QR | 2.4.25+ uses `ELI-Server.exe` on frozen Windows, paints QRs as soon as the pair URL exists, and bundles `segno` |
-| Big GGUF “loaded” then aborts on first decode (ctx/batch ≫ VRAM) | 2.4.37+ checks **ctx and batch** too, not only GPU layers; since 2.5.18 the load plan simulates the load first and keeps the largest settings that fit every device |
-| Log shows only `127.0.0.1` / phone cannot connect | Localhost mode is intentional — use **Start (phone / Wi‑Fi)** or `--lan` for QR + LAN |
-| Desktop / menu icon: Failed to change to directory `…/ELI_v2-*-linux-portable` | **Do not click the old icon** (GNOME dies on `Path=` before Exec). From the **NEW** folder: `bash scripts/fix_eli_desktop_icons.sh --install`. AppImage: `./ELI_v2-*-x86_64.AppImage --integrate`. |
+| Two windows on Windows | Only one ELI window runs at a time; close the extra one |
+| The embedder or a voice is missing | The wizard's **Retry**, or `python -m eli.core.model_download --aux` / `python -m eli.runtime.voice_assets` |
+| ELI runs on the processor although there is a card | `ELI --install-gpu-pack` (packaged apps); from source `.venv/bin/python -m eli.core.card_check` says what the card did, then `.venv/bin/python scripts/eli_env.py llama .` |
+| `eli-v2` starts an old copy | Open a **new** terminal; `./ELI_v2-*-x86_64.AppImage --integrate` (menu and `~/.local/bin/eli-v2`), or from the folder you want `bash scripts/fix_eli_shell_env.sh --yes` |
+| A menu icon points at a deleted AppImage or folder | `./ELI_v2-*-x86_64.AppImage --integrate`, or from the new folder `bash scripts/fix_eli_desktop_icons.sh --install` |
+| The log shows only `127.0.0.1`, the phone cannot connect | The server is for this computer only: use **Start (phone / Wi‑Fi)** or `--lan` |
+| A big model does not load, or stops at once | The start-up window shows what fits; pick a smaller model or free the card's memory |
 
 Maintainer map: **[ELI_SCRIPT_REFERENCE.md](ELI_SCRIPT_REFERENCE.md)**.

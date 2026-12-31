@@ -1,6 +1,6 @@
 # Adaptive Inference Governor — Status and Remaining Plan
 
-> **Updated for v2.5.36.** Most of the gaps this plan identified in June are closed; the two
+> Most of the gaps this plan named are closed; the two
 > that need a governor (throughput-aware think decision and per-call wall-time projection)
 > are still open. Status per gap below; no governor code exists yet.
 
@@ -35,13 +35,13 @@ on the development box can produce multi-minute turns.
 | Load plan, measured before the load | `core/load_plan.py` | llama.cpp's load simulation on every GPU (llama-cpp-python 0.3.35 and later), each card's free memory and measured headroom, fit priority; the RAM budget on the processor |
 | Estimate where llama.cpp cannot simulate | `hardware_profile.py` (`smart_fit_config`, `_kv_cache_mb`, `_compute_graph_reserve_mb`) | context, layers, batch |
 | Load retry | `gguf_inference._build_with_plan` | a failed load is planned again for the memory free then, then on the processor; a file, runtime or device that cannot work (a GPU the machine does not have: "invalid value for main_gpu") is explained, not retried |
-| Message length | `kernel/engine._eli_max_input_chars`, `_eli_fit_input` | the context window less the reply's room (an eighth, at least 256 tokens), in the model's measured characters per token; a longer message keeps its start and end (`ELI_MAX_INPUT_LEN` overrides; a fixed 8,192 characters before 2.5.36) |
+| Message length | `kernel/engine._eli_max_input_chars`, `_eli_fit_input` | the context window less the reply's room (an eighth, at least 256 tokens), in the model's measured characters per token; a longer message keeps its start and end (`ELI_MAX_INPUT_LEN` overrides) |
 | Per-mode token budget | `cognition/reasoning_modes.py` | `n_ctx` (20 % of the window for quick, 30 % otherwise), prompt pressure, complexity, mode |
-| Per-mode presets (passes, samples, branches, stage budgets, temperature) | `hardware_profile._derive_mode_presets` → `settings.mode_presets`, re-derived from the context that loaded (`startup_hardware_optimizer.resize_budgets_to_effective_ctx`); read by `engine._mode_profile` | the tuned context and max tokens, `tier_scale`. The mode name is canonicalised first (`reasoning_modes.canonical_mode`), so Normal reads the `chain_of_thought` preset; before 2.5.36 "normal" found no preset and ran on the generic default |
+| Per-mode presets (passes, samples, branches, stage budgets, temperature) | `hardware_profile._derive_mode_presets` → `settings.mode_presets`, re-derived from the context that loaded (`startup_hardware_optimizer.resize_budgets_to_effective_ctx`); read by `engine._mode_profile` | the tuned context and max tokens, `tier_scale`. The mode name is canonicalised first (`reasoning_modes.canonical_mode`), so Normal reads the `chain_of_thought` preset |
 | Size tier → budget scale | `core/model_tier.py` `detect_tier`, `tier_scale` | model size |
 | Live decode-speed EMA | `model_tier.record_speed`, `measured_tok_s` (fed from the non-stream generation path in `gguf_inference`) | measured tokens per second |
 | Speed-capped pass count | `model_tier.speed_passes` | measured tokens per second (thresholds `ELI_SLOW_TPS`=5, `ELI_FAST_TPS`=15) |
-| No-think on utility calls | `gguf_inference._thinking_wanted` (through the template's `enable_thinking`, or `_no_think_prefill` for a model with no template), `force_no_think()` | structured output, small budgets (< 1024), quick mode |
+| Thinking only when asked for | `gguf_inference._thinking_wanted` (through the template's `enable_thinking`, or `_no_think_prefill` for a model with no template), `force_no_think()` | the Think button (`ELI_MODEL_THINK`; off unless it is switched on), and never for structured output or small budgets (< 1024) |
 | Redistribution-aware settings | `core/runtime_settings.py` | machine moves |
 
 The speed EMA is consumed in exactly one place, `speed_passes()`. Nothing in the think
@@ -55,7 +55,7 @@ generations a mode runs and never caps output length.
 | Gap | Was | Status |
 |---|---|---|
 | **A** thinking detection was a filename allowlist | `_is_thinking_model` matched `qwen3`, `deepseek-r1`, ... | **Closed.** Detection reads the chat template, then the architecture. |
-| **B** the think decision and token budget ignored throughput | no tok/s term in the think decision (`_thinking_wanted`) or the budget | **Open.** The inputs are `structured`, `max_tokens < 1024`, the quick mode, the `force_no_think()` scope and `ELI_MODEL_THINK`. |
+| **B** the think decision and token budget ignored throughput | no tok/s term in the think decision (`_thinking_wanted`) or the budget | **Open.** The inputs are `structured`, `max_tokens < 1024`, the `force_no_think()` scope and the Think button (`ELI_MODEL_THINK`); no reasoning mode changes it. |
 | **C** no wall-time projection | nothing computes "at the live EMA this call takes about N seconds" | **Open.** |
 | **D** empty output was not self-correcting | an unterminated `<think>` returned empty, then a full-price retry | **Partly closed.** An empty or think-only response is retried once with `force_no_think` by the broker (`InferenceBroker.infer`) and, still empty, once more in the engine (`_get_chat_response`); an empty stream is retried once with no-think in `gguf_inference` and in the engine's `_stream_model_response`. There is still no reserved answer budget. |
 | **E** context sizing undershot the trained context | a filename table returned 32768 for `qwen3` | **Closed.** GGUF metadata is authoritative. |
@@ -106,8 +106,8 @@ policy(task_class, model_caps, tok_s, n_ctx, prompt_tokens) -> {
 
 ### 3.4 Integration points
 - `gguf_inference._thinking_wanted` (which both the template's `enable_thinking` and the
-  `_no_think_prefill` of a template-less model follow): consult the governor instead of only
-  `structured`, `< 1024`, the mode and the environment; keep `force_no_think()` as the primitive
+  `_no_think_prefill` of a template-less model follow): consult the governor beside
+  `structured`, `< 1024` and the Think button; keep `force_no_think()` as the primitive
   and `ELI_MODEL_THINK` as the hard user override.
 - `reasoning_modes`: split the target tokens into `think_budget` and `answer_budget`.
 - Engine synthesis sites: tag `_compact_grounded_synthesis` and `_synthesize_answer` as
@@ -180,48 +180,14 @@ because llama-cpp-python does not expose it).
   (`moe_offload.plan`, called by `hardware_profile.recommend()`) keeps the older rule: the model is
   MoE (`GGUFModelProfile.is_moe`), it would not fit in free VRAM, and available RAM covers about three
   quarters of the expert weights.
-- Switch: the "Expert offload (MoE)" choice in the startup dialog, the setting `moe_expert_offload` or env `ELI_MOE_EXPERT_OFFLOAD` = `auto` (default: every layer on the GPU, the experts of only as many layers in RAM as the GPU's free memory requires), `all` (every layer's experts in RAM: frees GPU memory for context, replies are slower), `off`. A saved `on`, the window's old name for `all` offered as "all layers on the GPU", is read as `auto`.
+- Switch: the "Expert offload (MoE)" choice in the startup dialog, the setting `moe_expert_offload` or env `ELI_MOE_EXPERT_OFFLOAD` = `auto` (default: every layer on the GPU, the experts of only as many layers in RAM as the GPU's free memory requires), `all` (every layer's experts in RAM: frees GPU memory for context, replies are slower), `off`. A saved `on`, from an older version, is read as `auto`.
   `ELI_MOE_EXPERT_FRACTION` sets the assumed expert share of the file (default 0.90) for that
   estimate, and only when the file's tensor table cannot be read; otherwise the file's own expert
   tensor sizes are used.
 - The live runtime snapshot carries `moe_expert_offload`.
 
-## 9. The startup dialog's own model loader
-
-Before 2.5.18 `eli/gui/eli_pro_audio_gui_v2_0.py` built `Llama(...)` itself for the "Load selected
-model now" path instead of going through `gguf_inference.load_model()`, and the MoE expert-offload
-hook (section 8) had to be wired into that loader separately (before that, the toggle was saved but
-never reached the load from the startup dialog). The window's loader now hands its boxes to
-`gguf_inference.load_request()` and loads through `gguf_inference.load_model()`, so a load from the
-startup dialog is planned like every other (`core/load_plan.py`). The console lines described
-below were the older loader's; the rest still applies.
-
-Measured against a live session (Qwen3.6-35B-A3B, ctx=13000, batch=512, RTX 2060 SUPER): 7 GPU
-layers without offload gave 6.5 tok/s; the offload's 41 layers (one past the model's 40 blocks —
-llama.cpp's own "all layers" convention, not an error) with experts in RAM gave 13.3 tok/s. Real,
-but the console printed the pre-offload layer count ("GPU-layer load parameter: 7") before a later
-line showed the actual loaded count ("gpu_layers=41") with no explanation connecting them — fixed,
-the first line now says when and by how much MoE will raise it. The bigger cost per chat turn is
-architectural, not this: chain-of-thought runs two full model calls (a private scratchpad, then the
-final answer) against 6,000–7,700-token prompts each, and MoE's prompt-processing gain (~1.75x) is
-smaller than its generation gain (~2x) — doubling generation speed does not halve a turn dominated
-by two large, mostly-prompt-bound calls. The second call no longer reads its prompt again: every
-pass of a turn is given the same system prompt (the engine builds it once per turn and keeps a
-quarter of the room for each pass's message), and the model's state at its end is kept between
-the passes (`gguf_inference._resume_from_saved_state`, see `inference_and_hardware.md`). Measured
-on this model: the second pass 63.8 s before, 3.2 s after. The first pass still reads the whole
-prompt (about 65 s for 7.5k tokens on this card); shrinking that prompt is separate work.
-
-The footnote explaining the bump wasn't enough — the "HW Profile (recommended)" number itself, in
-`hardware_profile.recommend()`, still showed the pre-offload layer count, and that number is also
-what gets saved as the canonical pin (`hw_profile_n_gpu_layers`) other load paths read back. MoE is
-now decided before the recommendation is built, so `rec.n_gpu_layers` — the number this panel
-shows and the number that gets pinned — is the one that actually loads, with one reasoning line
-explaining why, not a separate figure with no visible link to it. This exposed a second bug: the
-VRAM-headroom check that sizes batch was reading "all layers on GPU" as "the full model is in
-VRAM," which is false under MoE (most of it is in RAM) — it would have computed a large phantom
-deficit and needlessly crushed the batch size. It now sizes off the plan's actual resident-on-GPU
-figure when MoE applies. Where llama.cpp can simulate the load (a GPU it can use and
-llama-cpp-python 0.3.35 or later), `recommend()` now takes its figures from the load planner
-(`_recommend_from_plan`), so the panel shows the plan itself; the MoE-first fit above is the
-estimate used where it cannot.
+Every load goes through `gguf_inference.load_model()`, the startup dialog's too, and the layer count the
+dialog recommends, saves and logs is the one that loads. All passes of a turn are given the same system
+prompt and the model's state is kept between them (`gguf_inference._resume_from_saved_state`, see
+`inference_and_hardware.md`), so only the first pass reads the whole prompt: on the machine above the
+second pass took 63.8 s before that and 3.2 s with it.

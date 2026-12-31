@@ -1,6 +1,6 @@
 # Blueprint — ELI Full Architecture (ASCII)
 
-> **Updated for v2.5.36.** All CHAT modes → gradient orchestrator; bus composed at S06.
+> All CHAT modes → gradient orchestrator; bus composed at S06.
 
 The entire system in one drawing, plus the module tree and data layout. Grounded
 in the real source (see `architecture.md` for prose, `diagrams.md` for the
@@ -125,7 +125,7 @@ pipeline/memory/gating close-ups). Every layer and box maps to a real path.
  │ CriticAgent         │ second-tier verifier: checks retriever agents' output │
  ├────────────────────┴──────────────────────────────────────────────────────┤
  │ + CodeAgent        │ SEPARATE pipeline: plan→search→verify→repair          │
- │   eli/coding/agent  │ (CODE_SOLVE / GENERATE_SCRIPT) — not a bus agent      │
+ │   eli/coding/agent  │ (CODE_SOLVE, GENERATE_PROJECT) — not a bus agent       │
  └─────────────────────┴─────────────────────────────────────────────────────┘
 ```
 
@@ -138,32 +138,32 @@ eli/  (211,693 LOC, 454 files)  ·  api/server.py  (FastAPI web app + dashboard,
 │
 ├── __main__.py ················ entry dispatch (GUI | --headless | --mcp-server | --license)
 │
-├── kernel/            19.3k ─── the core (10 files)
-│   ├── engine.py      17.4k     CognitiveEngine.process() — the spine
+├── kernel/            19.4k ─── the core (10 files)
+│   ├── engine.py      17.6k     CognitiveEngine.process() — the spine
 │   ├── scheduler.py             timed jobs
 │   ├── pipeline.py · pipeline_trace.py · request_context.py
 │   └── state.py · world_model.py · self_upgrade.py
 │
-├── execution/         27.6k ─── route → act (14 files)
-│   ├── executor_enhanced.py   15.6k   207 supported / 231 manifest
-│   ├── router_enhanced.py      9.3k   priority pipeline
+├── execution/         28.4k ─── route → act (14 files)
+│   ├── executor_enhanced.py   15.8k   208 supported / 232 manifest
+│   ├── router_enhanced.py      9.7k   priority pipeline
 │   ├── shell_gate.py                  every command in a line, denylist
 │   ├── execution_planner.py · route_contracts.py
 │   ├── operator_actions.py · operator_policy.py
 │   ├── media_runtime.py · app_aliases.py
 │   └── portable_intent_contract.py
 │
-├── cognition/         23.7k ─── think (52 files)
-│   ├── agent_bus.py    3.6k   15 agents + dispatch
-│   ├── orchestrator.py        12-stage deep retrieval
-│   ├── gguf_inference.py 2.8k · inference_broker.py   model-agnostic inference
+├── cognition/         25.0k ─── think (53 files)
+│   ├── agent_bus.py    3.7k   15 agents + dispatch
+│   ├── orchestrator.py        depth by mode: plan → retrieve → agents
+│   ├── gguf_inference.py 3.3k · inference_broker.py   model-agnostic inference
 │   ├── reasoning_modes.py · hyde.py · reranker.py · llm_intent.py
 │   ├── persona.py/_updater/_values/_status/_hygiene  (+ persona.txt, persona.auto.txt)
 │   ├── context_synthesiser.py · context_budget.py · working_memory.py
 │   ├── output_governor.py · query_planner.py · learning_coordinator.py
 │   └── grounded_status.py · introspection_agent.py · tone_analyzer.py
 │
-├── runtime/           40.0k ─── grounding spine + daemons (101 files)
+├── runtime/           40.4k ─── grounding spine + daemons (101 files)
 │   ├── deterministic_grounding_gate.py 3.3k · grounding_escalation.py
 │   ├── evidence_ledger/arbitration.py
 │   ├── persistence_gate.py · truth_report.py · control_contracts.py
@@ -174,12 +174,12 @@ eli/  (211,693 LOC, 454 files)  ·  api/server.py  (FastAPI web app + dashboard,
 │   ├── capability_sync.py · pending_proposal.py · runtime_policy.py
 │   └── agenda.py (calendar + reminders)
 │
-├── memory/            10.6k ─── remember (12 files)
+├── memory/            10.7k ─── remember (12 files)
 │   ├── memory.py       6.0k   Memory · SQLite + FTS5 · storage policy in policy.py
 │   ├── claims.py · knowledge_graph.py · retrieval.py · document_index.py
 │   └── vector_store.py        FAISS index
 │
-├── perception/        10.8k ─── sense (24 files)
+├── perception/        11.2k ─── sense (24 files)
 │   ├── vision.py · analyze_image/csv/pdfs.py · ambient_vision.py
 │   ├── audio_stt.py · local_whisper_stt.py · voice_worker_streaming.py
 │   ├── tts_router.py · os_controller.py · screen_locator.py · gaze_engine.py
@@ -203,19 +203,19 @@ eli/  (211,693 LOC, 454 files)  ·  api/server.py  (FastAPI web app + dashboard,
 │
 ├── world/              1.9k ─── EliWorld (world_event_bus, local_world_bridge)
 │
-├── core/              12.4k ─── infra (33 files)
+├── core/              13.6k ─── infra (35 files)
 │   ├── netguard.py            offline failsafe + allow_network()
 │   ├── paths.py · portable_paths.py · legacy_paths.py · db_paths.py
 │   ├── runtime_settings.py · config.py · grounding.py · full_control.py
 │   ├── hardware_profile.py · startup_hardware_optimizer.py · load_plan.py
 │   ├── model_download.py
 │
-├── gui/               26.7k ─── PySide6 desktop (28 files)
-│   ├── eli_pro_audio_gui_v2_0.py 12.5k · app.py · labs_tab.py 5.7k
+├── gui/               26.1k ─── PySide6 desktop (28 files)
+│   ├── eli_pro_audio_gui_v2_0.py 11.8k · app.py · labs_tab.py 5.8k
 │   └── panels/  (startup.py: model picker + FirstBootWizard, HardwareTuningDock)
 │
-├── tools/              6.0k ─── image_engine · news · capability registry · code-mode api
-├── contracts/ 0.8k · cli/ 0.1k · scripts/ 0.1k · system/ 1.6k · utils/ 2.1k · setup/ 1.9k · onboarding/ 0.8k
+├── tools/              6.2k ─── image_engine · news · capability registry · code-mode api
+├── contracts/ 0.8k · cli/ 0.1k · scripts/ 0.1k · system/ 1.7k · utils/ 2.8k · setup/ 1.6k · onboarding/ 0.8k
 ```
 
 ---
@@ -249,7 +249,7 @@ artifacts/
 ├── documents/ · scripts/ · analyze_image_*/
 │
 config/   settings.json (gitignored) · templates/settings.template.json ·
-          templates/db/ (blank user/agent/system_index/coding_memory) ·
+          templates/db/ (a blank copy of each of the eight databases) ·
           settings.example.json · plugins_state.json
 models/   <your>.gguf · embeddings/ · whisper/ · image/     tts_piper/  Piper voice settings
 ```

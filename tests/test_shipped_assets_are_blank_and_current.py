@@ -20,7 +20,6 @@ DENIED = {
     "049c4c6467b13c6e9cea71a2bf8e57ffba34131bf2cbd3c20bb534b71d0a1726",
 }
 HOME_PATH = "/home/" + "jay"
-ALLOWED_HOME_MENTION = {"docs/REDISTRIBUTABILITY_AUDIT.md"}   # states that no such path is present
 TOKEN = re.compile(r"[A-Za-z0-9-]{4,40}")
 SKIP_DIRS = ("models/", "build/", "dist/", ".github/", "blueprints/_md_backup")
 TEXT_SUFFIXES = {".py", ".md", ".txt", ".json", ".yml", ".yaml", ".toml", ".sh", ".iss", ".cfg", ".ini", ".bat", ".ps1"}
@@ -89,7 +88,7 @@ def test_no_tracked_file_carries_the_owners_identifiers():
             text = (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if HOME_PATH in text and rel not in ALLOWED_HOME_MENTION:
+        if HOME_PATH in text:
             hits.append((rel, "home path"))
         for tok in set(TOKEN.findall(text.lower())):
             if hashlib.sha256(tok.encode()).hexdigest() in DENIED:

@@ -1,13 +1,13 @@
 # ELI Memory Subsystem
 
-> **Updated for v2.5.36.** Memory is governed by a storage policy
+> Memory is governed by a storage policy
 > (`eli/memory/policy.py`): every row has an origin, repeats are merged, weight follows a
 > forgetting curve reinforced by use, and faded derived rows are archived. Recall applies a
 > time window before ranking, and reports what it did. Turn retrieval is shared in
 > `eli/memory/retrieval.py`; FAISS deletes use tombstones, and deleted rows leave the vector
 > files after every forget and in the daily upkeep.
 
-`eli/memory/` holds 10,584 lines in 12 files: relational, full-text, vector and graph
+`eli/memory/` — 10.7k lines, 12 files: relational, full-text, vector and graph
 storage, all local SQLite and FAISS. Companion to `project_overview.md`.
 
 ## The two layers
@@ -30,8 +30,8 @@ internals), with live counts for each layer.
 
 | File | Lines | Role |
 |---|---:|---|
-| `memory.py` | 6,008 | the `Memory` class (87 public methods), schema, `DBPaths`, upkeep, module facade |
-| `policy.py` | 128 | pure storage-policy functions (origin, dedupe key, strength, archive, merge) |
+| `memory.py` | 6,029 | the `Memory` class (89 public methods), schema, `DBPaths`, upkeep, module facade |
+| `policy.py` | 154 | pure storage-policy functions (origin, dedupe key, strength, archive, merge) |
 | `retrieval.py` | 335 | shared turn retrieval (`retrieve_for_turn`), turn cache, time window (turns and executed actions) |
 | `claims.py` | 406 | dated claims about the user: valid-from and valid-to, learned-at, supersession |
 | `unified_retrieval.py` | 388 | the orchestrator stages consume `retrieve_for_turn` through it; formats the verified-memory block and the period log |
@@ -86,13 +86,12 @@ Columns added to `memories`: `event_ts`, `seen_count`, `last_seen`, `last_recall
   is reinforced by `record_recall_outcome(ids, helped=True)`, which the engine calls when the next
   user message does not correct the answer those memories went into; a correction halves the weight
   (never below `MIN_WEIGHT`) and increments `corrected_count`. A wrong memory that keeps being
-  retrieved cannot make itself stronger. `recall_count` now means answers a memory helped with, and
+  retrieved cannot make itself stronger. `recall_count` means answers a memory helped with, and
   only that protects a row from archiving.
 - **What enters durable memory.** `persistence_gate.should_store_memory_text` rejects filler and
   reactions ("haha", "lol that is funny", "hello there"), text under four words, questions, and ELI's
   own internal output. Conversation turns are still logged in full; only durable memory is filtered.
-  A statement followed by "Please remember it." (or "that", "this") stores the statement: the store
-  used to be handed the word "it", which the gate turned down, and nothing was kept.
+  A statement followed by "Please remember it." (or "that", "this") stores the statement.
 
 ### Dated claims (`claims.py`)
 
@@ -127,14 +126,12 @@ ignoring filler words, newest first.
   It returns a report of what was removed.
   - A claim that rests only on forgotten memories is deleted, value and quoted words with it; a
     claim another kept memory also supports stays, without the forgotten roots and without words
-    quoted from them (`claims.purge_from_memories`). Claims used to be retracted, which kept both
-    in the table.
+    quoted from them (`claims.purge_from_memories`).
   - A session summary goes when it holds the forgotten words or one of their identifiers (a code,
     a name with a number in it), or shares their names and summarises the conversation they were
     said in. Names alone are not enough: another conversation about the same people stays.
-  - The vector index files are compacted straight away (`vector_store.compact_tombstones`): a
-    tombstone only hid the row from search, and the forgotten text stayed on disk in the index's
-    metadata. The keyword fallback skips tombstoned rows too.
+  - The vector index files are compacted straight away (`vector_store.compact_tombstones`), so the
+    forgotten text does not stay on disk in the index's metadata. The keyword fallback skips tombstoned rows too.
 - **Lineage.** `link_derivation(child, parents)` records that a summary or reflection was made from
   other memories; `lineage_root` and `independent_sources` mean a fact and its summaries count as
   one source. A claim's confirmations count distinct roots only.
@@ -147,8 +144,7 @@ ignoring filler words, newest first.
   archive, which is searched only when live evidence is thin and its hits are labelled. The
   diagnostics block (`memory_diag.block`) states that scope and what each part gave, as facts; only
   when the search found nothing does it add that this is no evidence about anything outside the
-  scope. It used to end with "Only say nothing is stored for this scope." whether or not anything was
-  found, and the model said exactly that beside a verified memory that held the answer.
+  scope.
 
 ### Daily upkeep
 
@@ -176,9 +172,7 @@ engine start and after responses (`upkeep_async()`), and skipped under `ELI_TEST
 7. **semantic**: fold repeated facts into one row with `evidence_count` and up to five quotes;
 8. **documents**: document text the old folder reader filed as memories (`kind` `pdf:<id>`, from a
    tool) leaves memory and its files go to the document index; graph relations made from tool
-   text go with it (`refile_documents`). Rows like these make upkeep due on the next start. One
-   349-PDF folder had made 2,399 of 2,929 memories and 969 relations such as "User prefers
-   screening". Not `forget()`: that matches words across the whole profile, and book text shares
+   text go with it (`refile_documents`). Rows like these make upkeep due on the next start. Not `forget()`: that matches words across the whole profile, and book text shares
    words with everything.
 
 A run only marks the day done when every step succeeded; otherwise `run_upkeep` reports
@@ -202,7 +196,7 @@ A single class that owns most persistent concerns:
   `save_session_summary`, `get_session_summaries`.
 - **Habits**: `log_habit_event`, `get_habit_events`, `add_habit_rule`, `get_habit_rules`,
   `get_detected_habits`, `record_habit_run`. `log_habit_event` writes from the engine's
-  `_learn_from_result` (2026-09-30: gated on `source` — a habit-scheduler-fired turn doesn't
+  `_learn_from_result` (gated on `source` — a habit-scheduler-fired turn doesn't
   write here, so ELI's own automation can't reinforce itself as fresh evidence of a routine
   when `detect_habits` later mines this table for recurrence).
 - **Self-improvement and learning**: `log_learning_event`, `log_failure`, `log_correction`,
@@ -229,8 +223,7 @@ self-improvement tables (`code_patches`), 29 tables in all.
 
 Every table is built on the first run (`core/init_data.init_all_data`), each by the code that owns it, and the
 templates are that first run with no rows. `tools/seed_template_dbs.py --check` fails on a table the code creates
-that the first run does not build, so a table made only on first use cannot be missing from a new install again:
-until v2.5.56 the templates were four files, and the agent store's held 2 tables.
+that the first run does not build, so a table made only on first use cannot be missing from a new install.
 
 `emotion_events` is owned by `cognition/emotion_timeline.py`, not the `Memory` class: it opens
 `user.sqlite3` directly; the first run builds its table. Columns: `ts`, `user_id`,
@@ -277,7 +270,7 @@ budgets.
   statement that says "last night" or "today" cannot narrow retrieval to that period. A message
   that supplies the facts its question is about gets none either (`parse_window` asks
   `supplied_in_message.holds_its_own_answer`): "Information supplied: Project K-04 launched in
-  March. What is its password?" was answered with what was on record for the user in March.
+  March. What is its password?" asks about the text, not about the user's March.
 - **Explicit dates.** `parse_window` reads ISO dates ("2026-03-03"), "3 March", "March 3rd 2025",
   ranges ("between 1 May and 10 May"), "in June 2025" and "during 2024" as well as relative periods.
   A date with no year is its latest past occurrence.
@@ -294,7 +287,7 @@ The primitive `retrieve_for_turn()` builds on:
 
 1. **FAISS and FTS5 both run** and are fused by reciprocal rank (`fuse_ranked_lists`); a LIKE
    scan covers the case where FTS returns nothing. `keyword_only=True` skips FAISS. FTS5 is
-   asked about the `text` column only: the tokenizer splits tags at `_`, so "memory" used to
+   asked about the `text` column only: the tokenizer splits tags at `_`, so "memory" would
    match every row tagged `memory_recall` or `working_memory`, whatever it said.
 2. **Noise filtering** (`memory_exclusion_sql` in `core/self_provenance.py`): ELI's own
    bookkeeping kinds and sources never resurface as recalled user memories.
@@ -328,7 +321,7 @@ to be answered from.
 - **Search** (`search`): FTS5 BM25 over the question's content words and cosine over the
   vectors, fused by reciprocal rank. A question that names a document stays inside that
   document: two words of its title, or one when the question is about a document or a pack
-  ("the garden guide"). One title word said in passing no longer pulls the document in; "that file" means the one read last; a file attached to the
+  ("the garden guide"). One title word said in passing does not pull the document in; "that file" means the one read last; a file attached to the
   message is stored before the search and the search stays inside it. Asked nothing about
   documents (`strict`), a passage is offered only at cosine >= 0.70, or >= 0.64 with at least
   half the question's content words in it (thresholds measured on the nomic embedder, where
@@ -340,8 +333,7 @@ to be answered from.
   of what kinds, in which sub-folders, the newest by name; sized by `cog.named_paths_chars`,
   and what did not fit is counted). The documents in a named folder are stored the way a
   dropped file is, newest first, for as long as the memory agent is allowed for its own work;
-  the rest are queued and read behind the reply. Given two folders to study, ELI had answered
-  "that is a string literal to me" and asked the user to run `ls` and paste the output.
+  the rest are queued and read behind the reply.
 - **Scope.** Documents carry the user id of the turn that read them; another API user never
   sees them. Indexing and removal are written to the evidence ledger.
 - **Forgetting.** "forget the X document" lists matching documents and, on
@@ -357,21 +349,18 @@ the store to be `ready()` first, so the plan (`core/load_plan.py`) sees what it 
 machine: on a GPU it embeds a memory in about 4 ms for about 130 MB of the card, in RAM in over a second
 while the processor is busy. In RAM, every part of it (`n_gpu_layers=0`, `offload_kqv` and `op_offload`
 off where the runtime has them, `embedder_in_ram`): with no GPU, once the language model is loaded, or
-when a GPU will not take it. With only its layers on the processor, llama.cpp had still put its working
-buffers on the GPU (54 MB on a CUDA build) after the plan had left the card a sliver, and the next reply
-aborted.
+when a GPU will not take it. With only its layers on the processor, llama.cpp still puts its working buffers
+on the GPU, where the plan may have left no room for them.
 
 - `_embed_lock` (RLock) serialises embedding: the embedder is not thread-safe, which is why
   orchestrator retrieval is sequential.
 - Metadata lives in `meta.json` (migrated from a legacy `meta.pkl`).
 - **Saves are batched.** Each save rewrites `index.faiss` and `meta.json` whole (18 MB at 2,900
   memories), so `add()` saves every `SAVE_EVERY` adds on a background thread and shutdown saves
-  the rest (`flush(pending_only=True)`). `store_memory` used to save after every row: a 349-PDF
-  folder wrote 24 GB in 50 minutes and stalled the whole machine on disk. At start the index adds
+  the rest (`flush(pending_only=True)`). At start the index adds
   whatever memories it is missing (an unclean exit), or rebuilds when it is empty or its entries
-  carry no memory ids. The background save takes only `FAISS_IO_LOCK`: it also took the store's
-  own lock inside it, the reverse of the order `add()` and `flush()` take them in, so each side
-  could hold one and wait for the other, and every recall then stopped.
+  carry no memory ids. The background save takes only `FAISS_IO_LOCK`, never the store's own lock
+  inside it: that is the reverse of the order `add()` and `flush()` take them in.
 - Singleton via `get_vector_store()`; shutdown-aware; `reset_vector_store()` for rebuilds.
 - **Tombstones:** `mark_memory_deleted(id)` (and `mark_memories_deleted(ids)`) writes to
   `meta.tombstones.json` next to the metadata; search and the keyword fallback skip tombstoned
@@ -394,8 +383,7 @@ aborted.
 `kg_relations(subject_id, predicate, object_id, weight, source)`: a subject-predicate-object
 graph. FTS5 over entities with insert, update and delete triggers for fuzzy `search_entities`.
 Only what the user said feeds it (`feeds_graph`, the memory policy's evidence about the user): the
-extractor reads text as the user's own words, so document and tool text made "User prefers
-screening". `rebuild_from_memories` is the one rebuild, used by the self-upgrade and settings
+extractor reads text as the user's own words, which document and tool text is not. `rebuild_from_memories` is the one rebuild, used by the self-upgrade and settings
 buttons.
 `upsert_entity`; `context_for_prompt` gives lightweight SQLite-only prompt context with no
 embedding. Relations an older extractor stored that are not facts (an is_a that is a mood or an
@@ -405,9 +393,8 @@ first learned: adding it again raises its weight and leaves the date alone.
 
 A preference (`prefers`) is stored only when the user is the one who likes it: "I prefer X",
 "I really like X", "I also love X", "the user prefers X", with nothing but an adverb between the
-subject and the verb. With no subject and no word boundary, "I dislike mushrooms", "I don't like
-my job", "it looks like rain" and "I would like to cancel that" were all stored as things the user
-prefers. A sentence's own full stop is not part of the stored value.
+subject and the verb: "I dislike mushrooms", "it looks like rain" and "I would like to cancel that"
+are not preferences. A sentence's own full stop is not part of the stored value.
 
 ## Truth layer (`memory_truth.py`)
 
@@ -466,32 +453,20 @@ regresses one fails the suite.
      outside the class that deletes memory rows has to tombstone them by hand.
 
 `eli/cognition/reranker.py`'s heuristic reranker weighs overlap 0.45, importance 0.20, weight
-0.15, recency 0.10. Importance and recency alone (0.45 combined) could match the overlap term's
-full weight, so a memory saved with "please remember this" (importance near 1.0) could outrank a
-memory that actually matches a vague query, on nothing but being generally important and recent —
-proven against a live database, where a stored test code beat memories that were actually about
-the asked-for week. The importance/weight/recency term is now gated: full credit only above a
-real overlap floor (0.2), a reduced share when a retriever found the candidate at all but overlap
-is weak or incidental (a single shared word in a long memory no longer counts as "on topic"), and
-the smallest share when neither applies. That gate had a blind spot: a date-range question ("what
-have we discussed the past 7 days") is answered largely by `memories_between()`, a separate lookup
-that matches by timestamp, not by the keyword/semantic retrievers, so its rows carry neither a
-lexical-overlap score nor the "a retriever found this" channel markers the gate checked for — it
-read that as "nobody vouched for this" and crushed those rows to a fifth of their score, exactly
-the rows a "past week" question needs most. Being inside the exact window asked about is now its
-own relevance signal, gated to full credit like a real overlap match.
-`tests/test_reranker_importance_does_not_override_relevance.py` pins both.
+0.15, recency 0.10. Importance and recency alone could match the overlap term's full weight, so that
+part is gated by relevance: full credit only above a real overlap floor (0.2) or when the memory lies
+inside the exact period asked about, a reduced share when a retriever found it but the overlap is weak
+(a single shared word in a long memory), and the smallest share otherwise.
+`tests/test_reranker_importance_does_not_override_relevance.py` holds it.
 
 ## Recent-history window
 
 The user-facing tunable `cog.mem_recent_turns` (Settings ▸ Cognition; default 30, maximum 160)
 controls how many recent turns enter the prompt. A larger model scales it up (`cog.gather_auto_scale`,
 clamped to the maximum), and Quick mode puts at most 8 of them in its prompt
-(`cognition_tunables.prompt_count`). `RECENT_HISTORY_CAP` no longer exists (the old
-memory-evidence module was removed); the prompt assembler and `context_budget` do the
+(`cognition_tunables.prompt_count`). The prompt assembler and `context_budget` do the
 budgeting, and a recall question keeps a floor of a third of the window for memory context.
 
 The window holds this conversation only (`evidence_format.this_conversation`): turns older than
 12 hours, or on the far side of a 3-hour silence, are left out of the dialogue block. Earlier
-days still reach the prompt, dated, through retrieval and the period log. Without this a
-two-day-old argument sat in the prompt as if it were still going on.
+days still reach the prompt, dated, through retrieval and the period log.

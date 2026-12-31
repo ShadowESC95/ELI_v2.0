@@ -1,12 +1,11 @@
-> **Updated for v2.5.36 (November 2026).** Every CHAT turn runs the gradient
+> Every CHAT turn runs the gradient
 > orchestrator at a depth scaled to the reasoning mode, with the specialist bus composed
 > inside it after shared retrieval (`eli/memory/retrieval.py`). Canonical S01–S12 tracing is in
 > `eli/kernel/pipeline_trace.py`; stage 12 learning runs through `learning_coordinator.py`.
 
 # Blueprint — ELI Architecture
 
-The structural map of ELI v2. File paths, counts and names below were checked against the
-source tree on 2026-11-20; where something is only true at runtime it is marked *(runtime)*.
+The structural map of ELI v2. Counts are measured by `tools/refresh_doc_metrics.py`; where something is only true at runtime it is marked *(runtime)*.
 
 > ELI is a **local-first, offline-by-default, model-agnostic** cognitive runtime and
 > assistant GUI, and also a self-hosted web app (`api/server.py`, described in
@@ -33,33 +32,32 @@ source tree on 2026-11-20; where something is only true at runtime it is marked 
 
 ## 1. Repository map
 
-*Files and lines per package under `eli/` (git-tracked `.py` files, `wc -l`), measured
-2026-11-22.*
+*Files and lines per package under `eli/` (`.py` files).*
 
 | Package | Lines | Files | Role |
 |---|---:|---:|---|
-| `eli/runtime` | 40,189 | 101 | Grounding spine, evidence, response and introspection surfaces, daemons, self-improvement |
-| `eli/execution` | 28,260 | 14 | Router and executor: intent → action → side effects; the shell gate |
-| `eli/gui` | 26,711 | 28 | PySide6 desktop app, panels, tabs, startup and first-boot wizard, animated face |
-| `eli/cognition` | 23,979 | 52 | Agent bus, 12-stage orchestrator, inference, persona, reasoning modes, tone and emotion |
-| `eli/kernel` | 19,360 | 10 | `CognitiveEngine`, pipeline tracing, request context, scheduler, self-upgrade, world model |
-| `eli/core` | 12,783 | 33 | netguard, paths, settings, hardware profile, load plan, model download, full control |
-| `eli/perception` | 10,848 | 24 | Vision, STT, TTS, wake word, voice tone, OS control, gaze |
-| `eli/memory` | 10,605 | 12 | SQLite, FTS5, FAISS, knowledge graph, claims, document index, storage policy |
-| `eli/tools` | 6,135 | 25 | Image engine, news, capability registry, code-mode `api`, mic diagnostics |
-| `eli/plugins` | 6,038 | 34 | Plugin manager, marketplace client, sandboxes, bundled plugins |
+| `eli/runtime` | 40,412 | 101 | Grounding spine, evidence, response and introspection surfaces, daemons, self-improvement |
+| `eli/execution` | 28,375 | 14 | Router and executor: intent → action → side effects; the shell gate |
+| `eli/gui` | 26,061 | 28 | PySide6 desktop app, panels, tabs, startup and first-boot wizard, animated face |
+| `eli/cognition` | 24,978 | 53 | Agent bus, 12-stage orchestrator, inference, persona, reasoning modes, tone and emotion |
+| `eli/kernel` | 19,446 | 10 | `CognitiveEngine`, pipeline tracing, request context, scheduler, self-upgrade, world model |
+| `eli/core` | 13,591 | 35 | netguard, paths, settings, hardware profile, load plan, model download, full control |
+| `eli/perception` | 11,237 | 24 | Vision, STT, TTS, wake word, voice tone, OS control, gaze |
+| `eli/memory` | 10,657 | 12 | SQLite, FTS5, FAISS, knowledge graph, claims, document index, storage policy |
+| `eli/tools` | 6,170 | 25 | Image engine, news, capability registry, code-mode `api`, mic diagnostics |
+| `eli/plugins` | 6,041 | 34 | Plugin manager, marketplace client, sandboxes, bundled plugins |
 | `eli/planning` | 4,372 | 20 | Proactive daemon, habit scheduler, job, proposal and attention queues |
-| `eli/learning` | 4,304 | 14 | LoRA self-training pipeline |
-| `eli/integrations` | 3,875 | 19 | Ollama client, MCP client and server, cross-platform media, MPRIS |
-| `eli/utils` | 2,127 | 5 | Logging, platform compatibility |
-| `eli/coding` | 2,125 | 12 | `CodeAgent`: plan → search → verify → repair |
-| `eli/setup` | 1,970 | 9 | Installer, hardware policy, first-run wizard |
+| `eli/learning` | 4,309 | 14 | LoRA self-training pipeline |
+| `eli/integrations` | 3,885 | 19 | Ollama client, MCP client and server, cross-platform media, MPRIS |
+| `eli/utils` | 2,834 | 6 | Logging, platform compatibility |
+| `eli/coding` | 2,133 | 12 | `CodeAgent`: plan → search → verify → repair |
+| `eli/setup` | 1,635 | 8 | Installer back end, first-run wizard |
 | `eli/world` | 1,867 | 26 | World event bus, local world bridge, avatar and ontology |
-| `eli/system` | 1,639 | 3 | Portable app control, process guard |
-| `eli/contracts` | 824 | 3 | Typed runtime-status contracts |
-| `eli/onboarding` | 756 | 2 | Onboarding interview |
-| `eli/cli`, `eli/scripts`, top level | 444 | 5 | Headless REPL, package entry, vector-index rebuild script |
-| **total** | **209,211** | **451** | |
+| `eli/system` | 1,651 | 3 | Portable app control, process guard |
+| `eli/contracts` | 3 | 824 | Typed runtime-status contracts |
+| `eli/onboarding` | 2 | 756 | Onboarding interview |
+| `eli/cli`, `eli/scripts`, top level | — | 5 | Headless REPL, package entry, vector-index rebuild script |
+
 
 The largest files: `eli/kernel/engine.py` (17,593 lines), `eli/execution/executor_enhanced.py`
 (15,783), `eli/gui/eli_pro_audio_gui_v2_0.py` (11,751), `eli/execution/router_enhanced.py`
@@ -116,8 +114,8 @@ CognitiveEngine.process(user_input, ...)
    │         S05 planner → shared retrieval → dispatch_specialists()
    │         → context assembly → broker.infer() → output governor
    │
-   ├─ non-CHAT action
-   │      → AgentOrchestrator → bus + ReAct tool loop
+   ├─ other action
+   │      → AgentBus.dispatch() → result shown as it is, or worded by the model
    │
    └─ orchestrator returns None or raises → AgentBus.dispatch() fallback
 ```
@@ -142,9 +140,8 @@ RESPONSE_DELIVERY, S12 LEARNING_STATE_UPDATE. Enable tracing with `ELI_PIPELINE_
   OS intent wiring. Plugin actions are handled directly in `executor_enhanced.py`.
 
 **A command is carried out from a sentence that gives it.** The last stages of the pipeline
-match on words wherever they stand, and used to carry commands out from inside sentences that
-were not telling ELI to do anything: a complaint that named Spotify stopped the film that was
-playing. Three pieces of form now decide, none of them a list of phrases:
+match on words wherever they stand, so a complaint that names Spotify could stop the film that is
+playing. Three pieces of form decide, none of them a list of phrases:
 
 - `runtime/command_splitter.py` reads a message as sentences and says, for each, what it tells
   ELI to do, or nothing: a sentence that starts with who or what it is about ("you did not open
@@ -176,12 +173,12 @@ window a command names. A site is opened by an address that was given, is in the
 site names (`app_aliases.WEBSITE_ALIASES`), or is found when the command runs
 (`runtime/site_address.py`: the conversation first, then a web search whose result carries the
 name); "that website" and "the second link" are looked for in the conversation. An address is
-never built from the words ("go to the youtube tab" used to open `https://the youtube tab`).
+never built from the words.
 Maximise, minimise, focus and tab commands keep the window they name; a bare one acts on the
 window in front. Every control in the catalogue's "App & window control", "Input control" and
 "Media" groups goes straight to the executor, read from the catalogue and not from a list.
 
-Routes that were once bugs are pinned by tests and by `tools/eval/cases.yaml`: media
+Easily confused routes are pinned by tests and by `tools/eval/cases.yaml`: media
 controls need whole-word, command-shaped input; a bare "do a search" needs a subject;
 meta-questions stay in CHAT; realtime facts go to WEB_SEARCH; code words such as "repo"
 match whole words only, so "morning report" is not a codebase audit. "status" or "/status" on
@@ -222,13 +219,15 @@ parallel if the DAG fails) and aggregates. `DispatchResult` carries `agent_resul
 
 `SpecAgent` runs user-defined agent specifications against the local model. The coding
 pipeline, `CodeAgent` (`eli/coding/agent.py`, plan → search → verify → repair), is separate
-from the bus and is invoked for CODE_SOLVE and GENERATE_SCRIPT.
+from the bus and serves `CODE_SOLVE`, `GENERATE_PROJECT` and fixes to Python files; a script
+(`GENERATE_SCRIPT`) is one model call.
 
 ---
 
 ## 7. The orchestrator (`eli/cognition/orchestrator.py`)
 
-Runs for all CHAT modes at gradient depth, and for non-CHAT actions. Shared retrieval lives
+Runs for all CHAT modes at gradient depth; other actions reach it only when
+`ELI_FORCE_ORCHESTRATOR_ALL_ACTIONS=1`. Shared retrieval lives
 in `eli/memory/retrieval.py` (`retrieve_for_turn()`), called by both `BusMemoryAgent` and the
 orchestrator so a turn is not searched twice:
 
@@ -369,11 +368,10 @@ are trust-gated (§ plugin table below).
   identifiers or share its names and sum up the conversation it was said in, and its vectors
   (§7). Detail in `memory.md`.
 
-**Eight SQLite files** under `artifacts/db/` *(runtime)*. Four are seeded from the blank
-templates in `config/templates/db/`: `user.sqlite3` (memory, conversation, knowledge graph,
+**Eight SQLite files** under `artifacts/db/` *(runtime)*: `user.sqlite3` (memory, conversation, knowledge graph,
 learning tables and the audit ledger `runtime_events`), `agent.sqlite3` (self-improvement
 records and agent metrics), `system_index.sqlite3` (OS index) and `coding_memory.sqlite3`
-(coding bug fixes), and four more (`core/paths.py`): `orchestrator_audit.sqlite3`
+(coding bug fixes), `orchestrator_audit.sqlite3`
 (the append-only orchestrator/DAG audit ledger), `capability_state.sqlite3` (current state per
 capability), `documents.sqlite3` (the document index) and `agenda.sqlite3` (calendar and
 reminders). The first run builds every table of all eight (`core/init_data.py`), and the blank templates
@@ -393,8 +391,8 @@ recent conversation, merged and reranked (§7).
 
 ## 12. Perception (`eli/perception`)
 
-- **Vision**: `vision.py` (model-agnostic vision-language, Moondream and Qwen2.5-VL
-  hot-swap; the multimodal encoder is forced to CPU to avoid a CUDA clip segfault),
+- **Vision**: `vision.py` (any vision-language GGUF with its projector file, swapped with the chat model while it
+  looks; the picture encoder runs on the processor),
   `analyze_image.py`, `ambient_vision.py`, `screen_locator.py`, `gaze_engine.py`,
   `analyze_csv.py`, `analyze_pdfs.py`.
 - **STT**: `local_whisper_stt.py` (faster-whisper, offline when the Net switch is off),
@@ -487,8 +485,8 @@ An internal world the agent inhabits. `world_event_bus.py` receives runtime even
 
 ## 18. GUI (`eli/gui`)
 
-PySide6 (LGPL). `eli_pro_audio_gui_v2_0.py` (main window, 12.5k lines), `app.py` (boot),
-`labs_tab.py` (Labs, 5.7k lines), `panels/` (`startup.py`: StartupModelSelectionDialog,
+PySide6 (LGPL). `eli_pro_audio_gui_v2_0.py` (main window), `app.py` (boot),
+`labs_tab.py` (Labs), `panels/` (`startup.py`: StartupModelSelectionDialog,
 FirstBootWizard and the hardware tuning dock; `settings.py`, `agent_wizard.py`,
 `permission_dialog.py`), `tabs/` (`eli_world_tab.py`, `experimental_tab.py`,
 `marketplace_tab.py`, `tasks_tab.py`, `training_tab.py`), `docks/` (operator console,
@@ -507,7 +505,7 @@ artifacts/
 ├── conversations/                 # conversation exports
 ├── documents/ , scripts/          # generated artifacts
 ├── notes/                         # every note (WRITE_NOTE, NEW_NOTE), ELI_NOTES_DIR overrides
-├── notebook/                      # WRITE_NOTE's pages up to 2.5.36 (still read)
+├── notebook/                      # notes older versions wrote (still read)
 ├── scratch/                       # CREATE_FILE with a relative path
 ├── runtime/                       # runtime state and capability inventory
 ├── runtime_snapshot.json          # live model/runtime truth
@@ -523,16 +521,16 @@ tts_piper/  Piper voice settings (.onnx.json); the voices themselves are fetched
 ## 20. Known seams and weak points
 
 1. **Large files.** `engine.py`, `executor_enhanced.py`, the main GUI file and the router
-   hold about a quarter of the code in `eli/` (55,371 of 211,693 lines). The executor is an
+   hold about a quarter of the code in `eli/`. The executor is an
    action ladder with a high regression surface.
 2. **Internal state → spoken output.** The recurring failure class. The grounding gate and
    escalation defend it; they do not close it on the plain CHAT path.
-3. **Swallowed errors.** 4,476 handlers catch `Exception` and 3 are a bare `except:`; 163
+3. **Swallowed errors.** About 4,500 handlers catch `Exception` and 3 are a bare `except:`; 163
    handlers do nothing but `pass`, and 1,668 catch-all handlers only log, most at debug level.
    A ratchet test (`tests/claims/test_no_silent_swallow.py`) stops both counts rising.
 4. **Latency versus model size.** On an 8 GB GPU a 24B model at Q5 offloads few layers and
    answers in minutes; a 7–9B Q4 is the sweet spot. The startup dialog shows the real fit.
-5. **Two GUI monoliths.** `eli/gui/eli_pro_audio_gui_v2_0.py` and `eli/gui/labs_tab.py` are single files of 12.5k and 5.7k lines.
+5. **Two GUI monoliths.** `eli/gui/eli_pro_audio_gui_v2_0.py` and `eli/gui/labs_tab.py` hold most of the desktop app.
 
 ---
 
@@ -558,7 +556,7 @@ tts_piper/  Piper voice settings (.onnx.json); the voices themselves are fetched
 
 ## Plugins, agent specifications and training surfaces
 
-### `eli/plugins/`: a loader plus a gated marketplace client
+### `eli/plugins/`: a loader and a gated marketplace client
 
 | Module | Lines | Role |
 |---|---:|---|
@@ -588,7 +586,7 @@ spec's own criteria. Spec agents execute no arbitrary code and bypass the trust 
 
 ### GUI surfaces
 
-`tabs/training_tab.py` (Labs ▸ Training), `tabs/marketplace_tab.py` (Settings ▸ Marketplace),
+`tabs/training_tab.py` (Labs ▸ Training), `tabs/marketplace_tab.py` (Settings ▸ Advanced ▸ Marketplace),
 `panels/permission_dialog.py` (consent dialog and worker-to-GUI-thread bridge).
 
 ### Paths

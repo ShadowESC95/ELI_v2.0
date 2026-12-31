@@ -2,7 +2,7 @@
 """Refresh the line counts the living docs quote for eli/, and the script reference's list of its modules.
 
 Run from the repo root after a release: python tools/refresh_doc_metrics.py
-Updates eli/ totals, per-file size tables and sizes written next to a file's name.
+Updates eli/ totals, and the sizes and file counts written beside a package's or a file's name.
 """
 from __future__ import annotations
 
@@ -29,7 +29,8 @@ _TOTAL_LINES = re.compile(r"(?<![\d,])\d{3},\d{3}(?=(?:\*\*)? (?:LOC|lines))")
 _TOTAL_FILES = re.compile(r"(?<![\d,])\d{3}(?=(?:\*\*)? (?:Python files|modules|files)\b)")
 _ROW = re.compile(r"^(\| `)([\w/.]+\.py)(` \| )([\d,]+)( \|)", re.M)
 _LIVING = {"architecture.md", "architecture_ascii.md", "project_overview.md", "what_eli_is.md",
-           "what_eli_can_do.md", "ARCHITECTURE_MAP.md", "README.md"}
+           "what_eli_can_do.md", "ARCHITECTURE_MAP.md", "README.md", "operations.md", "learning.md",
+           "runtime_planning_world.md", "gui.md", "memory.md", "perception.md"}
 _NOT_ELI_TOTAL = re.compile(r"v3|sibling|Tracked Python|tests?/|swallow", re.I)
 
 
@@ -62,12 +63,27 @@ def _written_like(n: int, written: str) -> str:
     return f"{n:,}" if "," in written else str(n)
 
 
-def _refresh_file_rows(text: str) -> str:
-    """'| `path.py` | 4301 |' rows carry the file's real line count."""
-    def _row(m: "re.Match[str]") -> str:
-        n = _lines_of(m.group(2))
-        return m.group(0) if n is None else f"{m.group(1)}{m.group(2)}{m.group(3)}{_written_like(n, m.group(4))}{m.group(5)}"
-    return _ROW.sub(_row, text)
+_PACKAGE_TITLE = re.compile(r"^(#{1,2} .*?)`(\w+)/`(.*)$")
+
+
+def _refresh_file_rows(text: str, package: str = "") -> str:
+    """'| `path.py` | 4301 |' rows carry the file's real line count, a name two packages have read as the one of the package
+    the title above is about, or `package`; that title's own sizes follow the package."""
+    out, inside = [], package
+    for line in text.split("\n"):
+        if line.startswith(("# ", "## ")):
+            title = _PACKAGE_TITLE.match(line)
+            inside = f"{title[2]}/" if title else package
+            if title and "`, `" not in line and (got := _package(title[2])):
+                line = re.sub(r"\d+\.\dk(?= lines)", f"{got[0] / 1000:.1f}k", re.sub(r"\d+(?= files)", str(got[1]), line))
+            elif line == "## package root":
+                inside = "./"
+        elif (m := _ROW.match(line)):
+            n = _lines_of(inside + m[2]) if inside else None
+            n = _lines_of(m[2]) if n is None else n
+            line = line if n is None else m[1] + m[2] + m[3] + _written_like(n, m[4]) + m[5] + line[m.end():]
+        out.append(line)
+    return "\n".join(out)
 
 
 _NAMED = re.compile(r"(`(?P<path>[\w/]+\.py)`\s*(?:\|\s*\*\*|\())(?P<n>\d{1,3}(?:,\d{3})+|\d+\.\dk|\d{4,})(?=[\s)*,:])")
@@ -78,6 +94,46 @@ def _refresh_named_sizes(text: str) -> str:
         n = _lines_of(m.group("path"))
         return m.group(0) if n is None else m.group(1) + _written_like(n, m.group("n"))
     return _NAMED.sub(_named, text)
+
+
+def _tracked(folder: str) -> list:
+    return [p for p in (ROOT / folder).rglob("*.py") if "__pycache__" not in p.parts]
+
+
+def _package(name: str):
+    """(lines, files) of the package eli/<name>/, or None."""
+    files = _tracked(f"eli/{name}") if (ROOT / "eli" / name).is_dir() else []
+    return (sum(len(p.read_text(encoding="utf-8", errors="replace").splitlines()) for p in files), len(files)) if files else None
+
+
+_PKG_ROW = re.compile(r"^(\| `(?=eli/|\w+/)(?:eli/)?(\w+)/?` \| )([\d,.k]+)( \| )([\d,.k]+)( \|)", re.M)
+_FILE_SIZE = re.compile(r"(\b[\w]+\.py +)(\d+\.\dk)\b")
+_LISTED = re.compile(r"^ ?([\d,]+)(  (eli/\S+\.py))$", re.M)
+_TESTS = re.compile(r"\b\d{3}(?=(?:\*\*)? (?:\*\*)?(?:test files|pytest files|files of tests))")
+
+
+def _refresh_packages(text: str) -> str:
+    """The size and file count written beside a package's or a module's name, in tables, trees and lists."""
+    def _row(m: "re.Match[str]") -> str:
+        got = _package(m[2])
+        if not got:
+            return m[0]
+        a, b = (got[1], got[0]) if m[3].isdigit() else got      # files first, or lines first
+        return m[1] + _written_like(a, m[3]) + m[4] + _written_like(b, m[5]) + m[6]
+
+    def _line(line: str) -> str:
+        named = re.findall(r"(?<![\w/])(?:`eli/)?(\w+)/(?=`, | +|` — )", line)
+        for name in dict.fromkeys(named):
+            got = _package(name)
+            if got:
+                line = re.sub(rf"((?<![\w/])(?:`eli/)?{name}/(?:`, |` — | +))\d+\.\dk\b", lambda m: m[1] + f"{got[0] / 1000:.1f}k", line)
+                if len(named) == 1:
+                    line = re.sub(r"\b\d+(?= files\b)", str(got[1]), line)
+        return _FILE_SIZE.sub(lambda m: m[1] + (_written_like(n, m[2]) if (n := _lines_of(m[1].strip())) else m[2]), line)
+
+    text = "\n".join(map(_line, _PKG_ROW.sub(_row, text).split("\n")))
+    text = _LISTED.sub(lambda m: f"{_lines_of(m[3]):>6,}{m[2]}" if _lines_of(m[3]) else m[0], text)
+    return _TESTS.sub(str(len(list((ROOT / "tests").rglob("test_*.py")))), text)
 
 
 _MODULE_LIST = re.compile(r"(?<=\n## 8\. `eli/` Package Map\n).*?(?=\n---\n)", re.S)
@@ -139,9 +195,9 @@ def refresh_file(path: Path) -> bool:
         if path.name == "capability_catalogue.md":
             text = _fill_module_tables(text)
         if path.name in _LIVING:
-            text = _refresh_named_sizes(_refresh_totals(text, _loc_stats()))
-        if "SILENT_EXCEPTION" not in path.name and path.name in _LIVING | {"capability_catalogue.md", "learning.md", "memory.md", "perception.md", "gui.md"}:
-            text = _refresh_file_rows(text)
+            text = _refresh_packages(_refresh_named_sizes(_refresh_totals(text, _loc_stats())))
+        if "SILENT_EXCEPTION" not in path.name and path.name in _LIVING | {"capability_catalogue.md"}:
+            text = _refresh_file_rows(text, f"{path.stem}/" if (ROOT / "eli" / path.stem).is_dir() else "")
     if text != orig:
         path.write_text(text, encoding="utf-8")
         return True

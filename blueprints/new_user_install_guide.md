@@ -1,14 +1,19 @@
 # ELI v2.0 — New User Installation Guide
 
-> **Updated for v2.5.36.** One hardware-aware GUI wizard.  
-> Releases: https://github.com/ShadowESC95/ELI_v2.0/releases/tag/v2.5.57  
-> Full guide: **`first time Installation/INSTALLATION_GUIDE.md`**
+ELI v2 is open source under the GNU AGPL 3.0. Downloads:
+<https://github.com/ShadowESC95/ELI_v2.0/releases/latest>. Every way to install it, step by step:
+**`first time Installation/INSTALLATION_GUIDE.md`**.
 
-**Version:** 2.5.36 · open source under the GNU AGPL 3.0 (from v2.5.43)
+## What you get
 
-## What the wizard installs (core)
+**The apps** (`.exe`, Windows zip, `.dmg`, AppImage) hold everything but two things, which they offer
+on the first start: the graphics engine for your card and a chat model that fits your memory.
 
-Env + llama-cpp (CPU/CUDA/ROCm/Vulkan/Metal by hardware) + databases + **nomic** + **Piper/Whisper** + starter **chat GGUF**. Those stages **hard-fail** until present. Desktop shortcuts where supported. OS extras (mpv, OCR, …) are best-effort.
+**A source or portable install** opens one setup window. It prepares Python, installs ELI's engine for
+the hardware it finds (NVIDIA, AMD, Intel, Apple or none), creates the databases, and fetches the
+memory model (nomic), the voice and speech models, and a chat model. It does not finish until those
+are there. Extras of the operating system (mpv, OCR, …) are installed when it can, and named when it
+cannot.
 
 ## Pick a package
 

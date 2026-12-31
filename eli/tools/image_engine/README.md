@@ -2,7 +2,7 @@
 
 Brand-neutral local image subsystem for ELI. It can generate procedural images, optionally use a local diffusion backend, generate plots/charts from data, create project visual profiles, score outputs, and index everything in a local SQLite visual memory.
 
-**What ELI itself uses.** The desktop app's Image Studio tab, and an image request typed in the desktop chat, go through `gui_bridge.generate_images()`, which renders with `visual_core` (procedural or diffusion, per the Backend chosen in Image Studio, defaulting to Settings → Identity → Image Render Backend) and writes the images to the engine's outputs folder. The job service described below — job folders, manifests, scoring, plots, project profiles and the SQLite visual memory (`find`, `jobs`) — is reached through its CLI and Python API only; ELI's chat, executor and web server do not call it.
+**What ELI itself uses.** A picture asked for in chat (typed or spoken, in the desktop app, the web app, the API or over MCP) is the `GENERATE_IMAGE` action. It goes through `gui_bridge.generate_images()`, which renders with `visual_core` (procedural or diffusion, as Settings → Identity → Image Render Backend says) and writes the pictures to the engine's outputs folder. The job service described below — job folders, manifests, scoring, plots, project profiles and the SQLite visual memory (`find`, `jobs`) — is reached through its CLI and Python API only; ELI's chat, executor and web server do not call it.
 
 ## Install
 
@@ -19,7 +19,7 @@ Optional local diffusion backend (also part of a full ELI install):
 python -m pip install torch diffusers transformers accelerate safetensors
 ```
 
-Weights are not shipped. Fetch a diffusers model explicitly — a deliberate network action, several GB — with `python -m eli.tools.image_engine.fetch_model segmind/SSD-1B models/image/ssd-1b` (those are the defaults). See `models/image/README.md`.
+Weights are not shipped. Fetch a diffusers model explicitly — a deliberate network action, several GB — with `python -m eli.tools.image_engine.fetch_model segmind/SSD-1B models/image/ssd-1b` (those are the defaults).
 
 The commands below run from `eli/tools/image_engine` with ELI's `.venv` active (the package imports `eli`). From the repository root the same CLI is `python -m eli.tools.image_engine.image_engine`.
 

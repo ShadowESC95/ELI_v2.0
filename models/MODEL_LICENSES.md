@@ -2,7 +2,7 @@
 
 ELI distributes **third-party** GGUF, embedding, vision, and Piper voice files
 separately from source (GitHub Release assets — tag `local-assets-v2.1`)
-because they exceed git size limits. ELI's own code is Apache-2.0 from v2.5.36;
+because they exceed git size limits. ELI v2's own code is AGPL-3.0-only;
 that licence does not extend to these files. Each keeps its upstream licence,
 some of them non-commercial, and **you are responsible for complying with each
 upstream license** when you download, use or pass on these files.

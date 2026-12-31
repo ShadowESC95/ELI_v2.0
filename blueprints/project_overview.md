@@ -1,18 +1,17 @@
 # ELI — Full Project Breakdown & Assessment
 
-> **Updated for v2.5.36 (November 2026).** Every CHAT mode runs the gradient
+> Every CHAT mode runs the gradient
 > orchestrator, retrieval is shared in `eli/memory/retrieval.py`, memory is governed by a
 > storage policy (`eli/memory/policy.py`), and the S01–S12 pipeline is traced canonically.
-> Installers are CI-launch-tested and published on
+> Every finished app is opened by GitHub's machines before it is published on
 > [GitHub Releases](https://github.com/ShadowESC95/ELI_v2.0/releases).
 
 A grounded read of the whole project: what ELI is, its scale and shape, the architecture
 layer by layer, where it is strong, where it is weak (with measured numbers), and what
 would help most. Companion to `orchestration_and_agents.md` (agent and bus detail).
 
-> Method note: the numbers below were computed from the tree on 2026-11-20 (`wc -l` over the
-> git-tracked files, an AST pass over every file under `eli/`, the capability manifest). Prose
-> claims were checked against the code they describe.
+> Method note: sizes and counts are measured from the tree by `tools/refresh_doc_metrics.py`; prose
+> claims were checked against the code they describe (31 December 2026).
 
 ---
 
@@ -37,27 +36,27 @@ in-process from the desktop GUI.
 ## 2. Scale and shape
 
 **211,693 lines across 454 Python files** in `eli/`, plus `api/server.py` (2,423 lines; the
-dashboard itself is in `api/static/`) and **593 test files** (`test_*.py`) under `tests/`.
+dashboard itself is in `api/static/`) and **591 test files** (`test_*.py`) under `tests/`.
 
 | Subsystem | Lines | Files | Role |
 |---|---:|---:|---|
-| `runtime/` | 40.0k | 101 | grounding, evidence, introspection, surfaces, daemons |
-| `execution/` | 27.6k | 14 | router and executor (action dispatch), shell gate |
-| `gui/` | 26.7k | 28 | PySide6 desktop app |
-| `cognition/` | 23.7k | 52 | agent bus, orchestrator, inference, persona, modes |
-| `kernel/` | 19.3k | 10 | the engine (pipeline driver) |
-| `core/` | 12.4k | 33 | paths, settings, hardware profile, load plan |
-| `perception/` | 10.8k | 24 | vision, STT, TTS, OS control |
-| `memory/` | 10.6k | 12 | SQLite, FTS5, FAISS, knowledge graph, claims, storage policy |
+| `runtime/` | 40.4k | 101 | grounding, evidence, introspection, surfaces, daemons |
+| `execution/` | 28.4k | 14 | router and executor (action dispatch), shell gate |
+| `gui/` | 26.1k | 28 | PySide6 desktop app |
+| `cognition/` | 25.0k | 53 | agent bus, orchestrator, inference, persona, modes |
+| `kernel/` | 19.4k | 10 | the engine (pipeline driver) |
+| `core/` | 13.6k | 35 | paths, settings, hardware profile, load plan |
+| `perception/` | 11.2k | 24 | vision, STT, TTS, OS control |
+| `memory/` | 10.7k | 12 | SQLite, FTS5, FAISS, knowledge graph, claims, storage policy |
 | `plugins/` | 6.0k | 34 | plugin manager, marketplace client, sandboxes |
-| `tools/` | 6.0k | 25 | image engine, news, registry |
+| `tools/` | 6.2k | 25 | image engine, news, registry |
 | `planning/` | 4.4k | 20 | proactive daemon, habits, queues |
 | `learning/` | 4.3k | 14 | LoRA self-training |
 | `integrations/` | 3.9k | 19 | Ollama, MCP, cross-platform media |
 | `coding/` | 2.1k | 12 | the coding agent |
 | `setup/`, `utils/`, `world/`, `system/`, `contracts/`, `onboarding/`, `cli/`, `scripts/`, top level | 9.5k | 53 | installer, helpers, world model, portable control |
 
-**Five files carry about 29% of `eli/`:** `engine.py` (17.6k), `executor_enhanced.py`
+**Five files carry over a quarter of `eli/`:** `engine.py` (17.6k), `executor_enhanced.py`
 (15.8k), `gui/eli_pro_audio_gui_v2_0.py` (11.8k), `router_enhanced.py` (9.7k) and
 `memory/memory.py` (6.0k). Next tier: `gui/labs_tab.py` (5.8k), `agent_bus.py` (3.7k),
 `deterministic_grounding_gate.py` (3.3k), `core/hardware_profile.py` (3.2k).
@@ -112,22 +111,20 @@ dashboard itself is in `api/static/`) and **593 test files** (`test_*.py`) under
    root-confined file creation that never overwrites unasked.
 4. **Breadth, integrated.** Vision, voice, OS control, memory, knowledge graph, plugins and
    self-training in one pipeline.
-5. **A large safety net.** 593 test files; the structural tests catch broken imports, stale
+5. **A large safety net.** 591 test files; the structural tests catch broken imports, stale
    action lists and unpinned routes.
 
 ## 5. Where it is weak (measured)
 
-1. **Swallowed errors.** 4,498 handlers catch `Exception` (most log at debug level), 3 are
-   bare `except:`, and 164 are a lone `pass`. A ratchet test
+1. **Swallowed errors.** About 4,500 handlers catch `Exception` (most log at debug level), and
+   163 are a lone `pass`. A ratchet test
    (`tests/claims/test_no_silent_swallow.py`) stops the silent count rising.
 2. **Large files.** The executor is an action ladder and the engine a long orchestration
    method; the regression surface is high and unit-testing is hard.
 3. **Overlap in `runtime/`.** Many `personal_memory_*`, `*_surface` and `*_response` modules
    do neighbouring grounding work.
 4. **Single-file GUI.** `eli_pro_audio_gui_v2_0.py` (11.8k lines) and `labs_tab.py` (5.8k).
-5. **Test-suite state.** See `operations.md` for the current pass count; tests that touch
-   settings and path caches are isolated from one another by fixtures in `tests/conftest.py`.
-6. **Network containment is mostly Python-level.** The socket guard covers in-process code
+5. **Network containment is mostly Python-level.** The socket guard covers in-process code
    only. MCP servers are launched in a sandbox on Linux when one works there
    (`plugins/subprocess_sandbox.py`: bubblewrap, else `unshare`; no network unless the server
    declared it); elsewhere they, and `pip`, shell commands and generated-script test runs, are

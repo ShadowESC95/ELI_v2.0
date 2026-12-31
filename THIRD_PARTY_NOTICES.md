@@ -1,9 +1,10 @@
 # Third-Party Notices — ELI v2.0
 
 ELI v2.0 (© 2026 Jason Fitzgibbon Bridgeman, GitHub: ShadowESC95, clearbuild.tech@proton.me) is open source under the
-**Apache License 2.0** (see `LICENSE` and `NOTICE`); releases up to and including
-v2.5.35 were published under the PolyForm Noncommercial License 1.0.0. The Apache
-licence covers ELI's own code only. This file lists the **third-party** components
+**GNU Affero General Public License, version 3 only**, with the additional terms in `NOTICE`
+(see `LICENSE` and `NOTICE`). Earlier releases keep the licence they came with: v2.5.36 to
+v2.5.42 the Apache License 2.0, v2.5.35 and before the PolyForm Noncommercial License 1.0.0.
+The licence covers ELI's own code only. This file lists the **third-party** components
 used at runtime or shipped in release packages, with their licences, which stay as
 they are. It accompanies portable tarballs, wheels, the frozen bundles (`ELI.spec`
 packs it) and source checkouts. Licences below are those the packages declare at
@@ -13,7 +14,7 @@ the versions in `requirements.lock.txt`.
 >
 > - **PySide6 / shiboken6 (Qt) — LGPL-3.0.** ELI loads them as separate shared
 >   libraries (a Python extension module is always linked dynamically), which the
->   LGPL allows from Apache-licensed code. Anyone redistributing ELI binaries must
+>   LGPL allows from AGPL-licensed code. Anyone redistributing ELI binaries must
 >   still pass on the LGPL terms and the directions to their source (*Source code of
 >   the LGPL components* below), and leave users able to replace those libraries.
 > - **piper-tts 1.4 — GPL-3.0-or-later, with espeak-ng (GPL-3.0-or-later) compiled
@@ -22,8 +23,8 @@ the versions in `requirements.lock.txt`.
 >   components are under the GPL in every copy, and whoever redistributes a bundle
 >   takes on GPL-3.0's obligations for them, including offering their source; each
 >   release attaches that source (see *Source code of the GPL components* below).
->   Apache-2.0 code may be combined with GPL-3.0 code; on the FSF's reading, a bundle
->   that combines them is distributed under GPL-3.0's terms as a whole.
+>   Section 13 of both licences lets AGPL-3.0 code be combined with GPL-3.0 code: ELI's own
+>   part stays under the AGPL, those components under the GPL.
 > - **Through PyAutoGUI** (BSD-3-Clause), the builds also carry MouseInfo
 >   (GPLv3+ per its package metadata), PyMsgBox (BSD licence text, GPLv3+ classifier
 >   in its metadata) and, on Linux, python3-Xlib (GPLv2).
@@ -115,9 +116,10 @@ named: the extras are what is built for, or chosen by, the machine's GPU.
 Installed by `install.sh` or the OS package manager as needed, and run as separate
 programs (not linked into ELI):
 
-- **CUDA / ROCm / Metal** — GPU drivers (vendor terms). The GPU packs ELI downloads
-  on first start are llama-cpp-python builds (MIT); a CUDA pack runs on NVIDIA's
-  driver and CUDA runtime, which are under NVIDIA's terms.
+- **The graphics driver** (NVIDIA, AMD, Intel, Apple; vendor terms), with its CUDA, Vulkan or
+  Metal support. The GPU packs ELI downloads on first start are its own builds of
+  llama-cpp-python (MIT); a CUDA pack runs on NVIDIA's driver and CUDA runtime, which are
+  under NVIDIA's terms.
 - **Piper CLI** (optional) — GPL-3.0 if installed separately
 - **espeak-ng**, **ffmpeg**, **pandoc**, **LibreOffice**, **Tesseract**, **mpv** — system
   packages (various OSS licenses)
@@ -138,7 +140,7 @@ part of the supported release.
 
 ## Model and voice weights
 
-Third-party **model and voice binaries** are **not** ELI code, and the Apache
+Third-party **model and voice binaries** are **not** ELI code, and ELI's
 licence does not cover them. Licenses are documented separately in
 **`models/MODEL_LICENSES.md`**. GGUF and Piper assets ship via GitHub Release tags
 (e.g. `local-assets-v2.1`), not in this git repo. The release bundles carry the

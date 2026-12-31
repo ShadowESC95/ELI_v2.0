@@ -1,12 +1,11 @@
 # ELI Agent Algorithms — what each of the 15 agents actually computes
 
-> **Updated for v2.5.36.** The orchestrator runs CHAT turns in every mode and composes the bus
+> The orchestrator runs CHAT turns in every mode and composes the bus
 > at S06; other actions go to the bus directly. `_aggregate_confidence` and `critic`'s
 > corroboration score both have a query-relevance term.
 
-Your framing is the right lens: **the DAG structures the reasoning steps; RAG is
-the engine that pulls the raw information during those steps.** ELI maps onto
-this cleanly —
+**The DAG structures the reasoning steps; retrieval (RAG) pulls the raw information during
+those steps:**
 
 - **DAG layer (structure):** the `AgentOrchestrator` 12-stage pipeline + the
   `AgentBus` topological layers (`eli/core/dag.py`) + the coding subtask DAG.
@@ -38,10 +37,10 @@ the default orchestrated path a slow agent is waited for and its result kept), t
 `_aggregate_confidence`
 fuses them: `contribution = evidence_quality × evidence_density × learned
 calibration × query relevance`, single-agent-capped, corroboration-bonused. The
-query-relevance term (2026-09-29, distinct from the per-agent gate above) is
+query-relevance term (distinct from the per-agent gate above) is
 `relevance_gate(term_overlap(user_input, representative_text))` — a fluent,
-evidence-dense result with nothing to do with what was actually asked no longer
-scores as highly as an on-topic one; `CriticAgent`'s corroboration score gets the
+evidence-dense result with nothing to do with what was actually asked does not
+score as highly as an on-topic one; `CriticAgent`'s corroboration score gets the
 same discount (two sources agreeing with each other doesn't mean either is
 on-topic). Env `ELI_AGENT_BUS_RELEVANCE_GATE` disables it.
 
@@ -156,7 +155,7 @@ on-topic). Env `ELI_AGENT_BUS_RELEVANCE_GATE` disables it.
 - **Gate:** non-empty KG.
 - **Algorithm:** `context_for_prompt(query)` over `kg_entities`/`kg_relations`
   (FTS5 fuzzy entity match + relation context). **DAG edge `memory → knowledge_graph`:**
-  it now seeds the query with `intent["_upstream"]["memory"]` hits (topological
+  it seeds the query with `intent["_upstream"]["memory"]` hits (topological
   layering), so the graph lookup is conditioned on what memory just surfaced. It then walks
   two hops out from the best-matching entities (`kg.related(name, hops=2)`) and adds the
   connected relation chains as "Connected facts (multi-hop)".
@@ -168,19 +167,16 @@ on-topic). Env `ELI_AGENT_BUS_RELEVANCE_GATE` disables it.
   (`intent["_upstream"]`) rather than the raw query — **deterministic, no LLM**. It pulls the
   representative text of every agent that finished before it this turn, measures **pairwise
   term agreement**, and emits a **corroboration-vs-contradiction** signal (mean agreement below
-  0.08 counts as contradiction, confidence 0.25). Corroboration alone isn't enough
-  (2026-09-29): two sources can agree strongly with EACH OTHER while both being off-topic for
+  0.08 counts as contradiction, confidence 0.25). Corroboration alone isn't enough: two sources can agree strongly with EACH OTHER while both being off-topic for
   what was actually asked, so on the non-contradiction branch, agreement is additionally
   discounted by how well the sources match the *query* (`relevance_gate` over their average
-  `term_overlap(user_input, text)`), not just each other. `_representative_text` moved from a
-  `CriticAgent` staticmethod to a module-level function, since `_aggregate_confidence` now
-  needs it too — one owner. **DAG edges:** depends on
+  `term_overlap(user_input, text)`), not just each other. **DAG edges:** depends on
   `memory`, `file_code`, `knowledge_graph` and `system`, so it runs in a **downstream topological layer** and
   sees their results — giving the agent DAG a real second tier instead of a flat fan-out.
 
 ---
 
-## How the DAG sequences the RAG (your "search → summarize → check")
+## How the DAG sequences the RAG ("search → summarize → check")
 
 1. **Route** → action + reasoning mode.
 2. **`AgentOrchestrator`** runs for **CHAT turns in every mode** (gradient depth): retrieval,
@@ -195,33 +191,22 @@ on-topic). Env `ELI_AGENT_BUS_RELEVANCE_GATE` disables it.
 5. **Coding tasks** decompose into a **subtask DAG** (`plan_graph`) and heavy ones
    run on **background workers** — see `dag.md` + `background_tasks.md`.
 
-That is the literal realisation of "DAG structures the autonomous reasoning steps
-while RAG pulls the raw information."
-
 ---
 
-## Aspirational next steps (genuinely novel combinations)
+## Not built
 
-These are the "never-before-put-together" moves the current architecture is one
-step away from:
-
-1. **Bias/verification agent as an explicit DAG layer.** ✅ **Shipped** — this is now the
-   `critic` agent (#15 above): it depends on the retrievers (`memory`/`system`/
-   `knowledge_graph`/`file_code`) and runs *after* them as a topological layer — literally "search →
-   summarize → **check for corroboration/contradiction**" — feeding the grounding signal.
-   (Originally proposed here as future work; now built.)
-2. **A `web` retriever agent** (WEB_SEARCH as a first-class RAG node) so external
+1. **A `web` retriever agent** (WEB_SEARCH as a first-class RAG node) so external
    retrieval joins memory/KG/file_code in the same layer, with the verify layer
    cross-checking sources.
-3. **Calibration-aware selection.** The bus already learns per-(agent,action)
+2. **Calibration-aware selection.** The bus already learns per-(agent,action)
    calibration; feed it back into *selection* so chronically-zero agents are
    dropped from the DAG for that action (today the calibration only weights
    aggregation; `_select_agents_for_intent` and the mode profiles never read it).
-4. **Bus↔coding bug-memory unification.** The coding engine's `bug_memory` and the
+3. **Bus↔coding bug-memory unification.** The coding engine's `bug_memory` and the
    agents' `self_improvement` failure log are two halves of one "what went wrong
    and how we fixed it" store — merging them gives ELI a single experiential
    memory across chat and code.
-5. **Orchestrator stage-dict → typed `ExecutionPlan` DAG.** Fold the engine's rich
+4. **Orchestrator stage-dict → typed `ExecutionPlan` DAG.** Fold the engine's rich
    stage plan into `ExecutionPlan.steps` as a true DAG so one plan type drives the
    whole pipeline end-to-end.
 
@@ -261,9 +246,7 @@ Three properties worth stating:
   criteria — the fraction of checks its output actually passed.
 - **Failing its own test yields no evidence.** `data["content"]` is emptied when the
   verdict fails, so a misbehaving custom agent cannot feed unchecked text into the
-  bus's evidence fusion. This directly addresses the long-standing weakness that
-  evidence density "only counts known keys", by making the agent's own contract the
-  arbiter.
+  bus's evidence fusion: the agent's own contract is the arbiter.
 
 Because a spec contains no code, `SpecAgent` bypasses the custom-agent trust chain
 entirely — there is nothing to hash, scan or approve.

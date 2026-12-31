@@ -1,13 +1,7 @@
 # ELI — Common Errors & Fixes
 
-> **Updated for v2.5.36 (November 2026).** Primary path: GitHub Releases
-> (`ELI-Setup-*.exe`, macOS dmg, Linux AppImage, portable `./ELI_Setup.sh`).
-> Wizard core stages hard-fail until nomic + voice + chat model are present.
-> Windows: one desktop ELI + GUI singleton. **Home** tab ≠ Home Assistant.
-
-
-A quick reference for the gremlins that actually come up when running ELI. Each one is
-symptom → cause → the exact fix. Add new ones as they surface.
+Each entry is symptom, cause and fix, and names the version that fixed it: if yours is older, updating is
+the fix. **Home** in the web app means ELI's own smart-home page, not Home Assistant.
 
 ---
 
@@ -156,51 +150,29 @@ again.
 outside ELI's folder.
 **Cause:** more than one program is called `piper`. Some Linux distributions ship an unrelated
 one that configures gaming mice, and a `piper` installed for a Python that has since been
-removed still sits on PATH. ELI used to take the first one it found by name.
-**Fix (this version):** ELI uses the Piper that was installed with it, and tries any other only
+removed still sits on PATH.
+**Fix:** ELI uses the Piper that was installed with it, and tries any other only
 if it starts and is the speech engine. Nothing to do. `ELI_PIPER_BINARY=/path/to/piper` still
 forces a particular one.
 
 ---
 
-## GPU pack: `libcudart.so.12: cannot open shared object file`
+## The graphics engine (GPU pack) does not install, or ELI stays on the processor
 
-**Symptom:** AppImage or portable dies (or `eli` CLI dies) with
-`Failed to load … libllama.so: libcudart.so.12: … No such file or directory`.
-Disk shows `~/.local/share/ELI_v2/runtime/gpu` ~2.7 GB with `libggml-cuda.so` but
-**no** `libcudart.so.12` / `libcublas.so.12`. Iris Xe / AMD may still log
-`Vulkan backend forced` while installing a CUDA wheel.
-**Cause (≤2.4.25):** the `--vulkan` / Intel / AMD picker preferred `cuda-` gpu-packs
-assets, labelled them `vulkan`, and skipped NVIDIA runtime vendoring.
-**Fix (v2.4.26+):** upgrade; remove the broken pack and relaunch so the correct
-backend is downloaded:
+**Symptom:** the start-up window or the first-run question says the engine for the graphics card did not
+install or does not run here, or a start prints `libcudart.so.12: cannot open shared object file`.
+**Cause:** ELI's downloads carry an engine for the processor and fetch the one for the card: CUDA for an
+NVIDIA card, Vulkan for every other. It is kept only when it started on this computer and the card gave
+the same answers as the processor. An engine left by a version before 2.4.26 can lack NVIDIA's libraries.
+**Fix:** ask for it again, with `--vulkan` for the Vulkan one:
 
 ```bash
-rm -rf ~/.local/share/ELI_v2/runtime/gpu
-# Launch the new AppImage (or: AppImage --integrate  then  eli)
+ELI --remove-gpu-pack        # the AppImage, ELI.exe or the app's own program takes the same options
+ELI --install-gpu-pack
 ```
 
-NVIDIA machines get a CUDA pack **with** vendored cudart/cublas (or install fails
-closed). Intel/AMD/`--vulkan` get a real `vulkan-` wheel only.
-
-Also check `which eli` — an old portable wrapper can still be first on `PATH`
-even after installing a newer AppImage. Run `./ELI_v2-*-x86_64.AppImage --integrate`
-so `~/.local/bin/eli` points at the AppImage you just installed.
-
----
-
-## GPU pack: `no CUDA wheel found` while offline-by-default
-
-**Symptom:** Startup dialog: *GPU pack install failed: no CUDA wheel found…*
-Logs show `index cu124 unavailable (network disabled (offline mode): blocked
-connection to ('abetlen.github.io', 443))` on a machine that *does* have NVIDIA.
-**Cause (≤2.4.25):** GPU pack install used raw `urlopen` without a scoped
-`allow_network()` window, so NetGuard blocked the wheel index.
-**Fix (v2.4.26+):** install opens `allow_network("gpu-pack install")` and falls
-back to CI `cuda-` packs on the `gpu-packs` GitHub release if abetlen is empty.
-On portable, if `ggml_cuda_init` already lists your GPU, inference can still use
-the venv CUDA build — the dialog failure is about the optional GPU *pack*, not
-that CUDA is impossible.
+The download opens the network for itself, so the Net switch can stay off. A card with too old a driver for
+CUDA gets the Vulkan engine from v2.5.58 on, and what the check found is said in the start-up window.
 
 ---
 
@@ -235,7 +207,7 @@ managed PC, ask its administrator to allow ELI; or run ELI in server mode agains
 **Cause:** Desktop used to pin both `ELI.exe` and `ELI-Server.exe`; post-install could race.
 **Fix (v2.4.23+):** Desktop shortcut is **ELI only**; Server stays in Start Menu. Frozen GUI
 takes a singleton lock — a second launch shows “ELI is already running” and exits.
-Close the extra window; upgrade to 2.4.23+ (current **2.4.84**).
+Close the extra window and update.
 
 ---
 
@@ -264,12 +236,10 @@ Click **Fetch embedder + voice now** (scoped network) or run:
 
 **Symptom:** ELI starts, `[AUDIO] Listening...` appears, but nothing is transcribed — or
 you had to set `ELI_MIC_DEVICE_INDEX` manually on v2.3.30.
-**Cause (v2.3.30 regression):** on Linux/PipeWire, PortAudio's `pulse` wrapper often passed a
-short probe yet stayed silent during real STT; on all platforms a webcam or virtual "Stereo Mix"
-default could win over a connected USB/Bluetooth headset.
-**Fix (v2.3.92+):** upgrade to **v2.3.92** — cross-platform ranked auto-resolve probes USB,
-headset/Chat, and Bluetooth endpoints before built-in/webcam/virtual routes, at each device's
-native sample rate. No env vars required on Linux, macOS, or Windows.
+**Cause:** another device was taken for the microphone: a webcam, a virtual "Stereo Mix", or a PipeWire
+wrapper that passed a short check and then stayed silent.
+**Fix (v2.3.92, v2.5.55):** ELI tries the input your system is set to first, then the others, at each
+device's own sample rate. Nothing needs setting on Linux, macOS or Windows.
 **Diagnostics:**
 ```bash
 python -m eli.tools.mic_diag          # lists devices + measures speech vs ambient
@@ -522,25 +492,18 @@ QT_DEBUG_PLUGINS=1 ./ELI_v2-*-x86_64.AppImage 2>&1 | grep -iE 'cannot|not found'
 
 ---
 
-## Running ELI on Arch — verified working steps
-The **AppImage** is the easiest path: it bundles its own **Python 3.12**, so Arch's system
-Python is irrelevant, and as of **v2.1.21** it
-bundles every Qt xcb library too. Download and run:
-```bash
-U=https://github.com/ShadowESC95/ELI_v2.0/releases/download/v2.4.84
-wget "$U/ELI_v2-2.4.84-x86_64.AppImage"
-chmod +x ELI_v2-2.4.84-x86_64.AppImage
-./ELI_v2-2.4.84-x86_64.AppImage
-```
-**Run it directly** (as above) so it FUSE-mounts in place — `--appimage-extract-and-run`
-unpacks ~4 GB into `/tmp`, which fails with `libz.so.1: file too short` when `/tmp` is a small
-`tmpfs`. If you launch it over **SSH** into a running desktop session, prefix the command with
-`export DISPLAY=:0`. (Paste long URLs as a **single line** — a wrapped URL 404s and the tail
-runs as a stray command.)
+## Running ELI on Arch
 
-Verified end-to-end on a clean Arch VM (XFCE): engine loads, database initialises on a
-WAL-hostile disk via the DELETE fallback, and the GUI opens with **every** xcb-util package
-uninstalled.
+The **AppImage** is the easiest path: it brings its own Python 3.12 and every Qt xcb library, so nothing of
+Arch's own is needed. Take `ELI_v2-<version>-x86_64.AppImage` from the
+[latest release](https://github.com/ShadowESC95/ELI_v2.0/releases/latest), then:
+```bash
+chmod +x ELI_v2-*-x86_64.AppImage
+./ELI_v2-*-x86_64.AppImage
+```
+**Run it directly** (as above) so it FUSE-mounts in place: `--appimage-extract-and-run` unpacks several GB
+into `/tmp`, which fails with `libz.so.1: file too short` when `/tmp` is a small `tmpfs`. If you launch it
+over **SSH** into a running desktop session, prefix the command with `export DISPLAY=:0`.
 
 ---
 
@@ -549,40 +512,16 @@ uninstalled.
 **Symptom:** Backend is set to Ollama but the model list is empty, or ELI reports Ollama
 unreachable (`[Errno 111] Connection refused`) while Ollama is installed.
 
-**Fix (v2.1.30): ELI now starts Ollama for you.** The #1 cause is simply that the local
-Ollama server isn't running. If the `ollama` program is installed but stopped, ELI now runs
-`ollama serve` when you choose Ollama (as the backend, or an Ollama model in the toolbar or the
-start-up dialog), waits for it, and loads your models — no terminal needed. Since 2.5.15
-refreshing the list alone never starts it, and with a GGUF model chosen ELI never starts or
-uses Ollama. If it still can't start (Ollama not installed, or a remote host), you get
-per-OS guidance. Disable the auto-start with `ELI_OLLAMA_AUTOSTART=0`. Full walkthrough for
-non-technical users: `blueprints/ollama_startup_guide.md`.
+**Cause:** usually the local Ollama server isn't running.
+**Fix:** choose Ollama (as the backend, or an Ollama model in the toolbar or the start-up dialog): if the
+`ollama` program is installed but stopped, ELI runs `ollama serve`, waits for it and loads your models.
+Refreshing the list alone never starts it, and with a GGUF model chosen ELI never starts or uses Ollama.
+When it can't start (Ollama not installed, or a remote host) you get the steps for your system.
+`ELI_OLLAMA_AUTOSTART=0` turns the automatic start off. Full walkthrough:
+`blueprints/ollama_startup_guide.md`.
 
-**Fix (v2.1.31): the toolbar dropdown itself was broken.** Separately from the server ever
-starting, the toolbar's Ollama dropdown could sit permanently empty with the status dot stuck
-on "Checking Ollama…" *even when Ollama was running and serving models perfectly*. The widget
-fetched the list on a background thread and handed the result back with
-`QTimer.singleShot(0, …)` — but a Qt timer started from a plain `threading.Thread` has no Qt
-event loop to run on, so the callback was silently dropped and the combo was never filled. It
-now hands results back over a Qt **signal**, which queues to the GUI thread correctly. The
-model-pull progress dialog had the same defect (progress never advanced, dialog never closed)
-and was fixed the same way. Regression-tested in
-`tests/test_ollama_selector_threading.py`, including a guard that fails if a future refactor
-reintroduces a timer on that path. Note this was invisible to the existing GUI tests because
-they only asserted the widget *constructs* — the new tests assert models actually land in the
-dropdown.
-
-Earlier address-handling fixes (still in place) — you no longer need to do anything special
-about how the host is written:
-
-- **`OLLAMA_HOST` set the way Ollama documents it** (`OLLAMA_HOST=127.0.0.1:11434`, with no
-  `http://`) used to break ELI with `unknown url type`. Scheme-less hosts, bare IPs and missing
-  ports are now all understood, everywhere — client, startup picker, wizard, Settings.
-- **`localhost` resolving to IPv6 first** (common on Windows) while Ollama listens on IPv4 —
-  ELI now automatically retries `127.0.0.1`, so this no longer looks like "Ollama is down".
-- **Ollama on another machine** was blocked by ELI's offline-by-default guard with no
-  explanation. A host you configure is now treated as a deliberate local service, like a LAN
-  MQTT broker, so it is allowed and the Net toggle can stay OFF.
+The host can be written any way (`127.0.0.1:11434`, a bare IP, `localhost`), and a host you configure is
+allowed with the Net switch off, on another machine too.
 
 If it is still not found:
 
@@ -767,12 +706,12 @@ on the server is not the file the listing promised, or is actively hostile.
 ## A plugin is installed but does nothing
 
 Installed plugins arrive **switched off with no permissions granted** — that is
-deliberate. Enable it in Settings ▸ Marketplace ▸ Installed. It will then ask, one
+deliberate. Enable it in Settings ▸ Advanced ▸ Open Marketplace, under Installed. It will then ask, one
 capability at a time, the first time it needs each one.
 
 If you chose **Never allow** for a capability, the plugin is never asked again and
-will keep failing silently at that step. Revoke the decision in Settings ▸
-Marketplace ▸ Permissions to be asked afresh.
+will keep failing silently at that step. Revoke the decision under
+Permissions in the same window to be asked afresh.
 
 ## A plugin asked for nothing and was denied anyway
 
@@ -783,7 +722,7 @@ a capability by running at 3am. Run it once from the desktop GUI and choose
 
 ## An MCP server was added but has no tools
 
-Run the doctor (Settings ▸ Marketplace, or `eli.plugins.mcp.doctor()`). It reports
+Run the doctor (Settings ▸ Advanced ▸ Open Marketplace, or `eli.plugins.mcp.doctor()`). It reports
 each configured server with the exact fault:
 
 - **runtime missing** — `npx`/`uvx` is not installed or not on PATH. The message
@@ -1298,8 +1237,8 @@ slower than with AVX2), the Mac app's for plain ARMv8.0; AMD source installs ask
 GGML_HIPBLAS, a name it renamed, so the ROCm build came out processor-only; the Vulkan pack check passed
 a processor-only build; a GPU pack holding each library under three names had all three opened.
 **Fix (v2.5.42):** the Linux and Windows apps carry a CPU backend for each level of x86 instructions
-and load the best the processor runs; the Mac app is built for Apple M1; AMD builds ask for GGML_HIP;
-the Vulkan check asks for the Vulkan backend library; one file of each library is opened.
+and load the best the processor runs; the Mac app is built for Apple M1; AMD builds ask for GGML_HIP
+(from v2.5.58 an AMD card is used through Vulkan, in every kind of install); the Vulkan check asks for the Vulkan backend library; one file of each library is opened.
 
 ---
 
@@ -1608,4 +1547,5 @@ the app claimed macOS 12. It had only ever been run in the folder it was built i
 **Fix (v2.5.57):** two apps. `-macos-arm64.dmg` is for a Mac with an Apple chip, macOS 14 or later;
 `-macos-intel.dmg` for an Intel one, macOS 13.5 or later (Apple menu → About This Mac says which). Every file in
 them is checked for the processor and the macOS it needs, and a release is published only once macOS has opened
-the finished download on both kinds of Mac. An Intel Mac runs models on its processor and has no image generation.
+the finished download on both kinds of Mac. An Intel Mac has no image generation, and up to v2.5.57 it runs models
+on its processor; from v2.5.58 its graphics card is used through Vulkan.

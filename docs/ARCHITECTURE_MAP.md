@@ -4,8 +4,8 @@
 mistake in this codebase: building something that already exists, somewhere you
 did not think to look.
 
-Every figure below was measured from the tree (2026-11-20, v2.5.36), not remembered.
-Regenerate them with the commands in [Keeping this honest](#keeping-this-honest).
+The figures are measured, not remembered: `tools/refresh_doc_metrics.py` rewrites them before a
+release (see [Keeping this honest](#keeping-this-honest)).
 
 ---
 
@@ -13,16 +13,14 @@ Regenerate them with the commands in [Keeping this honest](#keeping-this-honest)
 
 | | |
 |---|---|
-| Tracked Python (excl. tests/build) | **230,448 lines** across **543 modules** |
 | `eli/` Python | **211,693 lines** across **454 modules** |
-| Test files | **593** (`test_*.py` under `tests/`, 572 of them at its top level) |
+| Tests | **591 test files** (`test_*.py` under `tests/`) |
 | Actions in `capability_manifest.json` | **232** (193 router-routable; 215 routable or in the supported list; 208 `SUPPORTED_ACTIONS`) |
 | SQLite stores | **8** under `artifacts/db/`, every table of each built on the first run and shipped blank in `config/templates/db/` (`user` 32 tables + 3 FTS5 indexes · `agent` 29 + 1 · `system_index` 4 · `coding_memory` 1 · `documents` 2 + 1 · `orchestrator_audit`, `capability_state`, `agenda` 1 each) |
 | GGUF model catalogue | 7 chat models + 3 auxiliary files (embedder, vision model and projector) in `eli/core/model_download.py` |
 
-The sibling repo **ELI v3** is 255,513 lines / 685 modules (tracked Python excl.
-tests/build) — the same system with the god-files decomposed further. They share no
-git history; port by content diff (`tools/repo_parity.py` shows drift).
+**ELI v3** is a separate product with its own repository. `tools/repo_parity.py` compares the two
+trees; nothing contributed to v2 goes into v3.
 
 ---
 
@@ -30,37 +28,37 @@ git history; port by content diff (`tools/repo_parity.py` shows drift).
 
 | package | files | lines | what lives there |
 |---|---:|---:|---|
-| `eli/runtime/` | 101 | 40,189 | grounding, evidence, self-model, devices, policy, scheduling, role gate |
-| `eli/execution/` | 14 | 28,260 | router + executor — all 232 manifest actions; the shell gate |
-| `eli/gui/` | 28 | 26,711 | PySide6 desktop app |
-| `eli/cognition/` | 52 | 23,979 | agent bus, persona, inference, tone, scoring |
-| `eli/kernel/` | 10 | 19,360 | the 12-stage engine |
-| `eli/core/` | 33 | 12,783 | config, paths, netguard, load plan, DAG orchestrator |
-| `eli/perception/` | 24 | 10,848 | STT, TTS, vision, gaze, screen OCR |
-| `eli/memory/` | 12 | 10,605 | SQLite + vector store + knowledge graph + claims |
-| `eli/tools/` | 25 | 6,135 | image engine, capability registry, news, diagnostics |
-| `eli/plugins/` | 34 | 6,038 | calendar, media, notes, weather, web, pomodoro… + marketplace and sandboxes |
+| `eli/runtime/` | 101 | 40,412 | grounding, evidence, self-model, devices, policy, scheduling, role gate |
+| `eli/execution/` | 14 | 28,375 | router + executor — all 232 manifest actions; the shell gate |
+| `eli/gui/` | 28 | 26,061 | PySide6 desktop app |
+| `eli/cognition/` | 53 | 24,978 | agent bus, persona, inference, tone, scoring |
+| `eli/kernel/` | 10 | 19,446 | the 12-stage engine |
+| `eli/core/` | 35 | 13,591 | config, paths, netguard, load plan, DAG orchestrator |
+| `eli/perception/` | 24 | 11,237 | STT, TTS, vision, gaze, screen OCR |
+| `eli/memory/` | 12 | 10,657 | SQLite + vector store + knowledge graph + claims |
+| `eli/tools/` | 25 | 6,170 | image engine, capability registry, news, diagnostics |
+| `eli/plugins/` | 34 | 6,041 | calendar, media, notes, weather, web, pomodoro… + marketplace and sandboxes |
 | `eli/planning/` | 20 | 4,372 | proactive daemon, habits, goals, job and proposal queues |
-| `eli/learning/` | 14 | 4,304 | LoRA pipeline, feedback |
-| `eli/integrations/` | 19 | 3,875 | MCP client and server, Ollama, cross-platform media, MPRIS |
-| `eli/utils/` | 5 | 2,127 | logging, platform compatibility |
-| `eli/coding/` | 12 | 2,125 | the coding agent, its sandbox, code mode |
-| `eli/setup/` | 9 | 1,970 | installer back end, hardware policy, first-run wizard |
+| `eli/learning/` | 14 | 4,309 | LoRA pipeline, feedback |
+| `eli/integrations/` | 19 | 3,885 | MCP client and server, Ollama, cross-platform media, MPRIS |
+| `eli/utils/` | 6 | 2,834 | logging, platform compatibility |
+| `eli/coding/` | 12 | 2,133 | the coding agent, its sandbox, code mode |
+| `eli/setup/` | 8 | 1,635 | installer back end, first-run wizard |
 | `eli/world/` | 26 | 1,867 | autonomy engine, goal ecology, world constitution |
 
-Five modules carry over a quarter of the tracked Python (61,400 of 230,448 lines):
+Five modules carry over a quarter of `eli/`:
 
 ```
-17,507  eli/kernel/engine.py
-15,750  eli/execution/executor_enhanced.py
-12,434  eli/gui/eli_pro_audio_gui_v2_0.py
- 9,680  eli/execution/router_enhanced.py
+17,593  eli/kernel/engine.py
+15,783  eli/execution/executor_enhanced.py
+11,751  eli/gui/eli_pro_audio_gui_v2_0.py
+ 9,704  eli/execution/router_enhanced.py
  6,029  eli/memory/memory.py
 ```
 
 ---
 
-## 3. How one turn flows (v2.3.37+)
+## 3. How one turn flows
 
 ```
 user text
@@ -141,11 +139,10 @@ Not everything is built. These are real, as of this writing:
   (`triones`, `elk-bledom`, `zengge`); a bulb matching none is reported as unsupported with
   its characteristic list. These bulbs give no read-back, so ELI reports the write it made,
   never that the light changed.
-- **`eli/world/`** is 26 files but only 1,867 lines — autonomy engine, goal
+- **`eli/world/`** is small for its 26 files — autonomy engine, goal
   ecology and world constitution are sketches next to the density of the rest.
-- **The web UI is one 185 KB `app.js`.** Now real files under `api/static/`
-  (`app.js` 189,122 B · `app.css` 44,274 B · `index.html` 6,901 B) rather than a
-  233 KB Python string literal, but not yet split into modules.
+- **The web UI's script is one file**, `api/static/app.js` (about 190 KB), not yet split
+  into modules.
 
 **Not a gap:** `eli/brain/` is not in the repository. Custom agents are kept in the data
 folder: a code agent under `<data dir>/agents/custom` (`ELI_CUSTOM_AGENTS_DIR` adds one
@@ -185,13 +182,8 @@ are still searched for older agents (`agent_bus._custom_agent_dirs`).
 ## Keeping this honest
 
 ```bash
-# scale
-git ls-files '*.py' | grep -vE '^tests/|^build/' | xargs wc -l | tail -1
-
-# per-package
-for d in eli/*/; do
-  echo "$(git ls-files "$d*.py" | xargs wc -l 2>/dev/null | tail -1 | awk '{print $1}') $d"
-done | sort -rn
+# totals, packages, files, tests: rewrites them in this and the other living documents
+python3 tools/refresh_doc_metrics.py
 
 # largest modules
 git ls-files '*.py' | grep -vE '^tests/|^build/' | xargs wc -l | sort -rn | head -20

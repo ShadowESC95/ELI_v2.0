@@ -8,16 +8,12 @@
 
 ---
 
-## 1. The core principle — your design is not the bottleneck
+## 1. The core principle — the design is not the bottleneck
 
 ELI never hardcodes a model name or size on the inference path. It loads any local GGUF, detects its
 chat template, sizes context to the model's real `n_ctx_train`, and auto-tunes GPU layers / batch /
-context to fit the hardware it finds. The "3B on a laptop -> trillion on a server" contract is built
-in **on purpose**.
-
-That means the ceiling is silicon, not software. Most projects are built *down* to the author's
-hardware; ELI is built *up* to a future one. The work is done and waiting for the GPU to walk up to
-it — that's foresight, not a limitation.
+context to fit the hardware it finds, from a 1B model on a laptop to a trillion-parameter one on a
+server. The ceiling is the hardware.
 
 ---
 
@@ -100,13 +96,12 @@ Nothing here requires code changes; it's all configuration.
   - `ELI_VRAM_RESERVE_MB` — memory to keep free on each card (default: what ELI measured llama.cpp
     taking after the load on that card)
   - `ELI_MAX_INPUT_LEN` — how much of one message is read, in characters. Unset, it is the context
-    window less the reply's room, so a larger window also reads longer pasted messages (every
-    message was cut at 8,192 characters before 2.5.36)
+    window less the reply's room, so a larger window also reads longer pasted messages
 - **Load plan.** Before every load llama.cpp simulates it on each GPU and ELI keeps the largest
   settings that fit what every card has free (`eli/core/load_plan.py`): GPU layers, then batch,
-  then context, in the order the fit profile gives. The simulation needs llama-cpp-python 0.3.35 or
-  later, which every install source asks for; an older build is estimated from the file.
-- **Multi-GPU (already wired, not a roadmap item):**
+  then context, in the order the fit profile gives. The engine every install brings can simulate; an
+  older llama-cpp-python (before 0.3.35) is estimated from the file.
+- **Several GPUs:**
   - `ELI_TENSOR_SPLIT` (or `ELI_GGUF_TENSOR_SPLIT`) — comma weights across GPUs, e.g. `"0.5,0.5"` for
     two equal cards, `"1,1,1,1"` for four
   - `ELI_GPU_DEVICES` — the cards to use, e.g. `"0,1"`; unset, every GPU
@@ -125,7 +120,7 @@ The least-friction way to feel the jump.
 
 1. **Rent the box.** On RunPod/Vast.ai, launch a **1x 80 GB H100 (or 48 GB A6000)** instance with a
    CUDA image and enough disk (~80 GB for a 70B Q4 file).
-2. **Install ELI.** Clone your repo, run `install.sh` (it installs ELI's engine with CUDA for the
+2. **Install ELI.** Clone the repository, run `install.sh` (it installs ELI's engine with CUDA for the
    NVIDIA card and checks that the card answers rightly). Use the `.venv`.
 3. **Get the model.** Download a 70B GGUF (e.g. Llama-3.3-70B-Instruct Q4_K_M) into the models dir, or
    add it to `catalog.json` and use `model_download`.
@@ -147,10 +142,10 @@ The least-friction way to feel the jump.
 
 1. **Rent a multi-GPU node** (e.g. 4x or 8x 80 GB). Confirm total VRAM covers the model's footprint
    (see §4), or plan for CPU+RAM offload on an MoE.
-2. **Install ELI** as above (recent llama-cpp build — the model architecture must be supported by the
-   build; update llama-cpp if the arch is new). A source install takes upstream's llama-cpp-python,
-   which can trail the newest architectures; a model it cannot read fails with an explanation that
-   names the architecture (`explain_load_failure`).
+2. **Install ELI** as above. The engine it installs is the version ELI was tested with; a model whose
+   architecture is newer than that fails with an explanation that names the architecture
+   (`explain_load_failure`), and `CMAKE_ARGS=... bash install.sh` or a newer llama-cpp-python in the
+   `.venv` is then up to you.
 3. **Place the GGUF** (often multi-part for huge models) in the models dir.
 4. **Spread it across the GPUs:**
    ```bash
@@ -163,7 +158,7 @@ The least-friction way to feel the jump.
    default) the plan keeps the experts of as few leading layers as it must in system RAM and
    everything else on the GPUs (needs a high-RAM box, e.g. 384–512 GB for 671B-class).
 5. **Load small first.** Start with a small context to confirm it loads, then raise `ELI_N_CTX`.
-6. **Run, marvel, tear down.**
+6. **Run it, then tear the node down.**
 
 **Honest caveats:** the embedder (and a co-resident vision model, if enabled) loads before the
 language model is planned, so the plan leaves it its room; a vision model that hot-swaps unloads the
@@ -203,6 +198,3 @@ simply load bigger models as your hardware grows, no rewrite required.
 - [ ] Optionally set `ELI_N_CTX` (and `ELI_TENSOR_SPLIT` for fixed shares); every layer that fits goes on the GPUs.
 - [ ] Launch ELI, test, watch it think bigger.
 - [ ] **Tear the instance down** — pay only for the hours used.
-
-*You built the ceiling high on purpose. Renting an afternoon of real silicon is all it takes to stand
-under it and look up.*

@@ -1,11 +1,9 @@
 # ELI Orchestration & Agents — Full Topology
 
-> **Updated for v2.5.36.** CHAT turns in every mode run the orchestrator at a depth set by
+> CHAT turns in every mode run the orchestrator at a depth set by
 > the mode; other actions go to the agent bus directly. Retrieval is unified in
-> `eli/memory/retrieval.py`; stage 12 learning is centralised in `learning_coordinator.py`;
-> the direct-versus-synthesise gate (`_DIRECT_RESULT_ACTIONS`) has been audited against what
-> the executor handlers actually return. Agent-bus confidence has a relevance term;
-> MULTI_COMMAND has dependency awareness and crash-survival.
+> `eli/memory/retrieval.py`; stage 12 learning is centralised in `learning_coordinator.py`.
+> Agent-bus confidence has a relevance term; MULTI_COMMAND knows which step depends on which and survives a crash.
 
 Read-only reference; nothing here changes behaviour.
 
@@ -115,9 +113,8 @@ its own question keeps that one; and when the turn ran actions, only offers are 
   "Where?"). `engine._asks_the_user` keeps such a result out of the failure log and the
   re-plan, and shows its text as it is; so is any not-ok result whose text ends by asking.
 
-Offers are read from the reply as the user saw it. The stored copy has closing filler removed
-by the output governor, which used to delete "let me know if you'd like me to ..." along with
-"let me know if you need anything else"; a particular offer is now kept.
+Offers are read from the reply as the user saw it. The stored copy has closing filler ("let me know
+if you need anything else") removed by the output governor; a particular offer is kept.
 
 *What the next message does* (`router._stage_pending_proposal_confirm`):
 
@@ -147,7 +144,7 @@ A short reply after a question that is not a pick or a detail goes to the model 
 question stated (`engine._follow_up_line`: "your last message ended by asking ...; their message is the
 answer; act on it").
 
-Three older rules still hold. *One routing per turn*: `engine._route_once` caches the router's
+Three more rules. *One routing per turn*: `engine._route_once` caches the router's
 answer, because routing has an effect (a "yes" spends the offer it confirms). *ELI's own
 sentence is not a command*: `_stream_with_followthrough` runs a promise in a reply only when it is a read
 (`_FOLLOWTHROUGH_READS`) or something the user's message asked for. *A mention with a clock
@@ -159,16 +156,14 @@ on a worker thread is recorded on the turn and carries the user id.
 
 **The direct-versus-synthesise decision** is a set membership test in `eli/kernel/engine.py`:
 
-- `_DIRECT_RESULT_ACTIONS` (194 entries, module level; the control path reads it as
+- `_DIRECT_RESULT_ACTIONS` (196 entries, module level; the control path reads it as
   `_deterministic_direct_payload_actions`): the executor's `content` or `response` is returned
   verbatim in quick mode; in other modes such an action may be re-narrated by
   `_compact_grounded_synthesis()` (constrained to quote from evidence, validated against it,
   falling back to the raw evidence).
 - `_verbatim_always_actions` (16 entries): verbatim in every mode.
 - `_shown_as_is(action, reasoning_mode)` is the one decision for every place an action result
-  is returned (the control path below, the agent-bus path and the general executor path). They
-  used to keep shorter lists of their own, so a calendar or timer result went through a full
-  generation and came back reworded. `_ALWAYS_AS_IS` (calendar, alarm, timer, `MULTI_COMMAND`,
+  is returned (the control path below, the agent-bus path and the general executor path). `_ALWAYS_AS_IS` (calendar, alarm, timer, `MULTI_COMMAND`,
   `SEQUENCE`) is verbatim in every mode, and so are results that ask the user for a detail
   (`_asks_the_user`).
 - The control path runs first for actions in `_DIRECT_FINAL_ACTIONS` and the control
@@ -181,7 +176,7 @@ on a worker thread is recorded on the turn and carries the user id.
 - `eli/runtime/response_contracts.py::_QUICK_ACTIONS` (8 entries) only feeds the prompt header
   and never decides verbatim versus synthesis.
 
-The routable actions (190 of the 231 in `capability_manifest.json`) were each checked against
+The routable actions (193 of the 232 in `capability_manifest.json`) were each checked against
 their executor handler's real return shape
 (not assumed from the name): raw file reads and diffs (`SHOW_DIFF`), shell output, MCP results,
 transcriptions and OCR text, confirmations and status reports are verbatim; `ANALYZE_IMAGE`,
@@ -247,10 +242,10 @@ Execution (`AgentBus.dispatch`):
   failure nor re-plans or runs it again (`engine._still_running`), and when it ends the job
   keeps its result and the person is told, as for any job they asked for.
 - **Aggregation** (`_aggregate_confidence`): per-agent contribution = evidence quality ×
-  evidence density × a calibration learned per (agent, action) × relevance (2026-09-29:
+  evidence density × a calibration learned per (agent, action) × relevance (
   `term_overlap(user_input, representative_text) → relevance_gate()`, gated on ≥40 chars of
-  text; a fluent, evidence-dense result that's off-topic for what was actually asked no longer
-  scores as highly as one that's on-topic — env `ELI_AGENT_BUS_RELEVANCE_GATE` to disable);
+  text; a fluent, evidence-dense result that's off-topic for what was actually asked does not
+  score as highly as one that's on-topic — env `ELI_AGENT_BUS_RELEVANCE_GATE` to disable);
   a single-agent cap; an empty-bus ceiling; a corroboration bonus when several agents
   contribute. `CriticAgent`'s corroboration score gets the same relevance discount: two
   sources can agree strongly with each other while both being off-topic.
@@ -290,9 +285,8 @@ store nothing; their parent stores the real message and the reply the user saw.
    (see *Selective fan-out*) as `agent_profile`, and drives the active agents through it; it
    is exposed as `DispatchResult.execution_plan`. `EXECUTE_GOAL` also builds a plan through it.
    **`.steps` is never executed anywhere** — only `.agent_profile` (an agent-name filter) is
-   read; `EXECUTE_GOAL` renders `.steps` as decorative numbered text, nothing more. Confirmed
-   dead scaffolding for real step execution, not a mechanism to extend.
-5. **`MULTI_COMMAND` (`command_dependency_graph.py`, 2026-09-29)**: the only mechanism in the
+   read; `EXECUTE_GOAL` renders `.steps` as decorative numbered text, nothing more.
+5. **`MULTI_COMMAND` (`command_dependency_graph.py`)**: the only mechanism in the
    codebase that actually, mechanically executes a multi-part request (as opposed to items 3-4
    above). One optional LLM call identifies real dependency edges among an already-split
    command list (validated through the shared `eli.core.dag` engine, falling back to fully
@@ -321,7 +315,7 @@ store nothing; their parent stores the real message and the reply the user saw.
    slowest selected agent even when a direct `action_result` exists, and timeouts log at debug
    level with no health surface, although an `agent_metrics` table exists.
 
-Fixed and worth knowing: `_apply_runtime_policy_timeouts()` is applied to built-ins and again
+Worth knowing: `_apply_runtime_policy_timeouts()` is applied to built-ins and again
 after `_load_custom_agents()`, so custom agents get hardware-adapted timeouts too.
 
 Highest leverage now: an agent-health surface built from `agent_metrics` and
@@ -339,8 +333,7 @@ see `runtime_planning_world.md`.
 
 ## Custom agents have a specification and a trust chain
 
-A custom agent was once a `.py` file dropped in a directory with a `name`, a `timeout_s` and an
-optional free-text persona. It is now **data, not code**.
+A custom agent is **data, not code**.
 
 ### `AgentSpec` (`eli/cognition/agent_spec.py`)
 

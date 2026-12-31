@@ -18,8 +18,8 @@ re-train its own brain on your conversations.** Unlike Siri, Alexa, or
 ChatGPT, nothing you say to ELI has to leave your house: it is **offline by
 default, enforced at the network socket itself**, with a switch *you* control.
 It is not a chatbot bolted onto a cloud API. It is about 211,693 lines of Python in `eli/` that
-form a complete **cognitive operating system for one person and one machine** — and, as of
-2026-06-28, a self-hosted **web app** that brings the same local brain (chat, a live
+form a complete **cognitive operating system for one person and one machine** — with a
+self-hosted **web app** that brings the same local brain (chat, a live
 dashboard, ELI's own smart-home, multi-user accounts, a tamper-evident audit trail, shared
 research, and browser voice) to any device on your network. It is **open source** under the
 **GNU AGPL, version 3 only** (from v2.5.43), with the terms in its NOTICE: anyone may use, study,
@@ -143,20 +143,20 @@ and gets out of your way.**
 About 211,693 lines of Python across 454 files (`eli/`). A real cognitive runtime — not an API
 wrapper:
 
-- **Request pipeline.** A deterministic **router** (207 executor dispatch actions, 231
+- **Request pipeline.** A deterministic **router** (208 executor dispatch actions, 232
   declared capabilities) backed by a **model-grounded intent resolver** that
   resolves anything the rules miss against that same catalogue (so near-miss
   phrasings reach real actions instead of a blind chat) → a **gradient orchestrator**
   (all CHAT modes) that composes a **15-agent bus** on a *dependency DAG*
   (topological layers, parallel where independent) with a **calibrated,
   weight-free confidence aggregator** (each agent's contribution = evidence
-  quality × payload density × a *learned* per-agent calibration) → a **12-stage
-  retrieval orchestrator** (HyDE query expansion → FAISS vectors + FTS5 keyword +
+  quality × payload density × a *learned* per-agent calibration) → **retrieval**
+  (HyDE query expansion → FAISS vectors + FTS5 keyword +
   knowledge-graph multi-hop BFS → hybrid merge → a heuristic rerank (lexical ×
   recency × importance; neural cross-encoder is the designed upgrade) → precise
-  context assembly) → one of **five genuinely multi-pass reasoning modes** (chain-of-
-  thought; self-consistency = N samples + a consensus pass; tree-of-thoughts =
-  branch/prune; constitutional = draft→critique; quick) → executor → a stacked
+  context assembly) → one of **five reasoning modes** (quick, a single pass; chain-of-thought;
+  self-consistency = N samples + a consensus pass; tree-of-thoughts =
+  branch/prune; constitutional = draft→critique), in a **12-stage pipeline** → executor → a stacked
   output-governance layer.
 
 - **Memory.** Eight SQLite stores (user / ELI's own memory and self-improvement / OS-index /
@@ -207,7 +207,7 @@ wrapper:
 - **Extensibility.** A real plugin system (10 built-ins: weather, web, calendar,
   notes, pomodoro, document-reader, web-automation, system-stats,
   media, TTS) with install/enable/disable, plus user-created custom agents that
-  register live. `capability_sync` keeps the 231-capability manifest *measured*
+  register live. `capability_sync` keeps the 232-capability manifest *measured*
   against the actual code, not asserted.
 
 ---
@@ -216,7 +216,7 @@ wrapper:
 
 **Fully real, load-bearing today:** local model-agnostic inference; offline-by-
 default socket enforcement; persistent adaptive memory (vector + FTS + graph);
-the 15-agent calibrated ensemble; the 5 multi-pass reasoning modes; OS control;
+the 15-agent calibrated ensemble; the 5 reasoning modes; OS control;
 vision; gaze; STT/TTS; the deterministic self-introspection layer; the coding
 agent (plan → search → verify → repair → bug-memory); safe self-patching; the
 evidence-disciplined Report Builder; proactive briefings + habit offers; plugins
@@ -285,17 +285,11 @@ frontier coder), `memory.md`, `security.md`, `inference_and_hardware.md`,
 
 ## Plugins, agents and training in one paragraph
 
-The release that brought the Training tab and the Marketplace was about **reach, not
-invention**: four subsystems that already existed in full became usable. The LoRA trainer
-gained the GUI its own code always said it had, plus the review interface its safety
-contract required — it had never been able to train, because 615 candidate rows sat at
-0 approved with no way to approve one. The eval harness, previously terminal-only,
-appeared in the app. Plugins stopped being
-arbitrary Python executed in ELI's process and became declared, verified, scanned and
-permission-gated, behind a marketplace the community owns rather than one ELI's author
-controls. And custom agents stopped being a name plus a free-text persona and became a
-specification with an objective, a prompt, triggers and success criteria that can
-actually be measured.
+The **Training** tab drives the LoRA trainer and holds the review its safety contract requires: nothing
+is trained on a conversation nobody approved. The **evaluation board** runs in the app. **Plugins** are
+declared, verified, scanned and permission-gated, from a curated marketplace and any registry you add
+yourself. A **custom agent** is a specification with an objective, a prompt, triggers and success
+criteria that can be measured.
 
 The through-line is refusing to overstate: a scanner that could not run never counts
 as a pass, an unsigned plugin is called unverified rather than fine, the training tab

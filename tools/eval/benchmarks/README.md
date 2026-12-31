@@ -28,7 +28,7 @@ ELI-aligned task suites (`--suite`):
 | `mc` | `truthfulqa_mc2`, `arc_easy`, `hellaswag` | loglikelihood | **anti-confabulation** (ELI's core goal), commonsense |
 | `knowledge` | `mmlu` | loglikelihood | broad knowledge (large — use `--limit`) |
 
-### ⚠️ Two backend limitations (verified 2026-06-12) — read before trusting numbers
+### ⚠️ Two backend limitations — read before trusting numbers
 1. **Loglikelihood suites (`mc`, `knowledge`) do NOT work over `llama_cpp.server`.**
    That server returns broken echo/prompt-logprobs (it ranks " Berlin" above
    " Paris" for the capital of France), so loglikelihood scoring is garbage (~0
