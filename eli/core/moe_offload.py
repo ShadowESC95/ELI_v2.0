@@ -23,7 +23,6 @@ import contextlib
 import ctypes
 import os
 import threading
-from pathlib import Path
 from typing import Any, Dict, Iterator, Optional
 
 from eli.utils.log import get_logger
@@ -132,22 +131,21 @@ def expert_pattern(layers: Optional[int] = None) -> bytes:
 _tables: Dict[Optional[int], Any] = {}
 
 
+class BufferOverride(ctypes.Structure):
+    """llama.h's struct llama_model_tensor_buft_override, which llama-cpp-python does not bind (its
+    layout is held to the installed llama.h by tests/test_llama_runtime_pin.py)."""
+    _fields_ = [("pattern", ctypes.c_char_p), ("buft", ctypes.c_void_p)]
+
+
 def override_table(layers: Optional[int] = None):
     """llama.cpp's tensor buffer override list that keeps these experts in system memory (a ctypes
     array, kept alive for the process: llama.cpp reads it whenever a model loads)."""
     with _patch_lock:
         if layers in _tables:
             return _tables[layers]
-        import llama_cpp
-        from llama_cpp import _ctypes_extensions as ext
-        base = ext.load_shared_library("ggml-base", Path(llama_cpp.__file__).resolve().parent / "lib")
-        base.ggml_backend_cpu_buffer_type.restype = ctypes.c_void_p
-        cpu = base.ggml_backend_cpu_buffer_type()
-
-        class _Override(ctypes.Structure):
-            _fields_ = [("pattern", ctypes.c_char_p), ("buft", ctypes.c_void_p)]
-
-        table = (_Override * 2)(_Override(expert_pattern(layers), cpu), _Override(None, None))
+        from eli.core.load_plan import _ggml
+        cpu = _ggml().ggml_backend_cpu_buffer_type()
+        table = (BufferOverride * 2)(BufferOverride(expert_pattern(layers), cpu), BufferOverride(None, None))
         _tables[layers] = table
         return table
 

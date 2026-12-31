@@ -1195,8 +1195,8 @@ listed for (`tests/claims/test_activation_phrases.py`).
 
 **Cause:** `requirements.txt` pinned llama-cpp-python 0.3.20. The load planner simulates a load
 first (`no_alloc`), and 0.3.20 has that field but aborts the process on it.
-**Fix (v2.5.36):** every install source asks for llama-cpp-python 0.3.35 or newer (release bundles
-carry 0.3.36.1), and the planner simulates only on a version that carries it out.
+**Fix (v2.5.36, and one engine everywhere from v2.5.58):** every installer installs ELI's own engine, which carries it
+out, and the planner simulates only on a version that does.
 
 ---
 

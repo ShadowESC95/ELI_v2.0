@@ -81,13 +81,11 @@ measures on the loaded model:
 
 ## The runtime
 
-`packaging/llama_source.py` builds every bundle and GPU pack from upstream llama-cpp-python with a
-newer llama.cpp, so architectures upstream's release cannot load do load. Its version is in
-`packaging/llama_cpp_constraints.txt` (0.3.38.2: llama.cpp v1.1.1, which reads Inkling 2, Qwen4, MiniCPM5 MoE
-and qwen35 files with fused tensors). A model newer than the runtime fails with an
-explanation from `explain_load_failure`, which names the architecture. Installs from source take
-upstream's release from PyPI, so they load fewer of the newest architectures until upstream catches
-up. Every install source asks for 0.3.35 or later (the `requirements*.txt` files, the
-`pyproject.toml` `llm` extra, `install.sh`, `install.ps1`): the first release whose llama.cpp can
-simulate a load, which the load planner needs (`core/load_plan.py`); on an older build it would
-only estimate.
+Every ELI runs one engine, built by `packaging/llama_source.py` from upstream llama-cpp-python with a newer llama.cpp, so
+architectures upstream's release cannot load do load. Its version is in `packaging/llama_cpp_constraints.txt` (`0.3.38.4`, a
+label of ELI's own: llama.cpp v1.1.1, which reads Inkling 2, Qwen4, MiniCPM5 MoE and qwen35 files with fused tensors).
+`.github/workflows/gpu-packs.yml` builds it for each kind of computer and publishes it to this repository's `gpu-packs`
+release (docs/RELEASE_PIPELINE.md); installs from source take the same one, or compile the same source on the machine.
+A model newer than the runtime fails with an
+explanation from `explain_load_failure`, which names the architecture. The load planner (`core/load_plan.py`) has this
+engine simulate a load before it makes one.

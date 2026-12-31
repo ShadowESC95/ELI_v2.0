@@ -63,37 +63,59 @@ class Device:
     description: str      # "NVIDIA GeForce RTX 2060 SUPER"
     free_mb: int
     total_mb: int
-    integrated: bool
+    integrated: bool      # its memory is the computer's RAM
+    right: bool = True    # it gives the processor's answers (card_check)
 
 
 _libs_lock = threading.Lock()
-_libs: Dict[str, Tuple[Any, Any]] = {}
+_libs: Dict[str, Any] = {}
+
+
+class ggml_backend_dev_caps(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_bool) for name in (
+        "async", "host_buffer", "buffer_from_host_ptr", "events", "mmap_support", "fast_async_host_input")]
+
+
+class ggml_backend_dev_props(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_char_p), ("description", ctypes.c_char_p), ("memory_free", ctypes.c_size_t),
+                ("memory_total", ctypes.c_size_t), ("type", ctypes.c_int), ("device_id", ctypes.c_char_p),
+                ("caps", ggml_backend_dev_caps)]
+
+
+GGML_FUNCTIONS = {
+    "ggml_backend_dev_count": ("ggml", ctypes.c_size_t, []),
+    "ggml_backend_dev_get": ("ggml", ctypes.c_void_p, [ctypes.c_size_t]),
+    "ggml_backend_dev_get_props": ("ggml-base", None, [ctypes.c_void_p, ctypes.POINTER(ggml_backend_dev_props)]),
+    "ggml_backend_cpu_buffer_type": ("ggml-base", ctypes.c_void_p, []),
+}
 
 
 def _ggml():
-    """libggml (the device registry) and libggml-base (device queries) of the llama.cpp in use."""
-    import llama_cpp
+    """GGML_FUNCTIONS from the libggml llama.cpp itself uses. A library opened by name can be another
+    copy than the one libllama is linked with, whose device registry sees no device, so they are
+    taken through libllama (dlsym searches its dependencies); on Windows from ggml.dll and
+    ggml-base.dll, which Windows loads once each by name."""
+    import types
+    from llama_cpp import llama_cpp as lc
     from llama_cpp import _ctypes_extensions as ext
-    libdir = Path(llama_cpp.__file__).resolve().parent / "lib"
+    libdir = Path(lc.__file__).resolve().parent / "lib"
     key = str(libdir)
     with _libs_lock:
         if key in _libs:
             return _libs[key]
-        reg = ext.load_shared_library("ggml", libdir)
-        base = ext.load_shared_library("ggml-base", libdir)
-        reg.ggml_backend_dev_count.restype = ctypes.c_size_t
-        reg.ggml_backend_dev_get.restype = ctypes.c_void_p
-        reg.ggml_backend_dev_get.argtypes = [ctypes.c_size_t]
-        for fn in ("ggml_backend_dev_name", "ggml_backend_dev_description"):
-            getattr(base, fn).restype = ctypes.c_char_p
-            getattr(base, fn).argtypes = [ctypes.c_void_p]
-        base.ggml_backend_dev_type.restype = ctypes.c_int
-        base.ggml_backend_dev_type.argtypes = [ctypes.c_void_p]
-        base.ggml_backend_dev_memory.restype = None
-        base.ggml_backend_dev_memory.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
-                                                 ctypes.POINTER(ctypes.c_size_t)]
-        _libs[key] = (reg, base)
-        return reg, base
+        by_name: Dict[str, Any] = {}
+        found = {}
+        for fn, (lib, restype, argtypes) in GGML_FUNCTIONS.items():
+            try:
+                func = lc._lib[fn]
+            except AttributeError:
+                if lib not in by_name:
+                    by_name[lib] = ext.load_shared_library(lib, libdir)
+                func = by_name[lib][fn]
+            func.restype, func.argtypes = restype, argtypes
+            found[fn] = func
+        _libs[key] = types.SimpleNamespace(**found)
+        return _libs[key]
 
 
 # The import's failure in this process (its native library refused or missing): it is not tried again,
@@ -125,30 +147,47 @@ def _runtime_ready() -> bool:
 
 
 def devices() -> List[Device]:
-    """The GPUs llama.cpp loads a model onto, in its order, with what each has free now: the discrete
-    ones, the integrated ones only when there is no discrete one (llama.cpp's own rule). [] when the
-    runtime has no GPU backend or cannot be asked."""
+    """The GPUs ELI loads a model onto: listed(), each with whether it answers as the processor does (card_check).
+    [] when none of them does."""
+    from eli.core import card_check
+    cards = [replace(d, right=not card_check.fails(d)) for d in listed()]
+    return cards if any(d.right for d in cards) else []
+
+
+def listed() -> List[Device]:
+    """The GPUs llama.cpp would load a model onto, in its order, with what each has free now, by llama.cpp's own rules:
+    the discrete ones, the integrated ones only when there is no discrete one, and a card CUDA and Vulkan both see
+    once. [] when the runtime has no GPU backend or cannot be asked."""
     if not _runtime_ready():
         return []
     try:
-        reg, base = _ggml()
-        found: List[Tuple[int, str, str, int, int]] = []
-        for i in range(int(reg.ggml_backend_dev_count())):
-            dev = reg.ggml_backend_dev_get(i)
-            kind = int(base.ggml_backend_dev_type(dev))
-            if kind not in (_TYPE_GPU, _TYPE_IGPU):
-                continue
-            free, total = ctypes.c_size_t(0), ctypes.c_size_t(0)
-            base.ggml_backend_dev_memory(dev, ctypes.byref(free), ctypes.byref(total))
-            found.append((kind, (base.ggml_backend_dev_name(dev) or b"").decode("utf-8", "replace"),
-                          (base.ggml_backend_dev_description(dev) or b"").decode("utf-8", "replace"),
-                          int(free.value // MIB), int(total.value // MIB)))
+        ggml = _ggml()
+        found = []
+        for i in range(int(ggml.ggml_backend_dev_count())):
+            card = ggml_backend_dev_props()
+            ggml.ggml_backend_dev_get_props(ggml.ggml_backend_dev_get(i), ctypes.byref(card))
+            found.append(card)
     except Exception:
         log.debug("load_plan: llama.cpp device list unavailable", exc_info=True)
         return []
-    chosen = [f for f in found if f[0] == _TYPE_GPU] or [f for f in found if f[0] == _TYPE_IGPU]
-    return [Device(i, name, desc, free, total, kind == _TYPE_IGPU)
-            for i, (kind, name, desc, free, total) in enumerate(chosen)]
+    from eli.core.hardware_profile import cpu_ram_budget_mb, system_ram_gib
+    return [_device(i, c.type, (c.name or b"").decode("utf-8", "replace"), (c.description or b"").decode("utf-8", "replace"),
+                    c.memory_free // MIB, c.memory_total // MIB, ram_mb=cpu_ram_budget_mb(system_ram_gib()[1]))
+            for i, c in enumerate(_loaded_onto(found))]
+
+
+def _loaded_onto(found: Sequence[ggml_backend_dev_props]) -> List[ggml_backend_dev_props]:
+    cards = [c for c in found if c.type == _TYPE_GPU]
+    seen = [c.device_id for c in cards]
+    return ([c for i, c in enumerate(cards) if not c.device_id or c.device_id not in seen[:i]]
+            or [c for c in found if c.type == _TYPE_IGPU])
+
+
+def _device(index: int, kind: int, name: str, desc: str, free: int, total: int, *, ram_mb: int) -> Device:
+    """A card as llama.cpp tells it. One that shares the computer's RAM (integrated graphics, and an Apple chip, which
+    llama.cpp calls a card of its own) says what it may use, not what other programs have left: the RAM free says that."""
+    shares = kind == _TYPE_IGPU or name.startswith("MTL")
+    return Device(index, name, desc, min(free, ram_mb) if shares else free, total, shares)
 
 
 # ── the user choosing a model ───────────────────────────────────────────────────────────────────
@@ -768,6 +807,7 @@ class _Search:
     """The configurations tried for one plan, measured (or estimated) and remembered as they are."""
 
     def __init__(self, req: Request, devs: List[Device], weights, *, measure: bool):
+        from eli.core import card_check
         from eli.core.hardware_profile import cpu_ram_budget_mb, detect_hardware
         self.req = req
         self.devs = devs
@@ -782,11 +822,16 @@ class _Search:
         self.main_gpu = max(0, min(len(devs) - 1, int(req.main_gpu or 0)))
         if self.split_mode == _SPLIT_MODES["none"]:
             chosen = {self.main_gpu}
-        self.usable = [chosen is None or d.index in chosen for d in devs]
+        self.usable = [d.right and (chosen is None or d.index in chosen) for d in devs]
+        self.flash = None if not any(card_check.fails(d, card_check.FLASH) for d, ok in zip(devs, self.usable) if ok) else False
         self.free = [float(d.free_mb) for d in devs]
         self.fixed = _parse_list(req.tensor_split) if str(req.tensor_split or "").strip() else None
         self.free_ram_mb = float(detect_hardware().available_ram_gb) * 1024.0
-        self.ram_mb = float(cpu_ram_budget_mb(self.free_ram_mb / 1024.0))
+        self.shared = {d.index for d in devs if d.integrated}
+        # (a shared card's free memory counts a loaded model about to be closed, the RAM free does not)
+        of_ram = max([0.0, *(self.free[i] for i in self.shared)])
+        self.ram_mb = max(float(cpu_ram_budget_mb(self.free_ram_mb / 1024.0)), of_ram)
+        self.free_ram_mb = max(self.free_ram_mb, of_ram)
         self.notes: List[str] = []
         self.tried = 0
         self.unreadable = ""
@@ -794,6 +839,10 @@ class _Search:
         self._verified: Dict[tuple, Optional[dict]] = {}
         # MiB each card took in a simulation beyond the prediction, per (ctx, batch, KV) measured
         self._extra: Dict[tuple, List[float]] = {}
+
+    def in_ram(self, use: Dict[int, float]) -> float:
+        """MiB of a share-out that are on cards but in the computer's RAM all the same."""
+        return sum(mb for d, mb in use.items() if d in self.shared)
 
     def _split_for(self, n_gpu_layers: int, room: Optional[List[float]] = None) -> List[int]:
         """A share: by the operator's weights, else by room (free memory before the first measurement)."""
@@ -833,7 +882,7 @@ class _Search:
     def _measure_costs(self, ctx, batch, kv) -> Optional[_Costs]:
         if self.unreadable:
             return None
-        fp = self._sim(ctx, batch, self.units, self._split_for(self.units), kv, None, None)
+        fp = self._sim(ctx, batch, self.units, self._split_for(self.units), kv, None, self.flash)
         if fp.unreadable:
             self.unreadable = fp.error
             return None
@@ -895,7 +944,7 @@ class _Search:
             fp = self._sim(ctx, batch, layers, counts, kv, experts, costs.flash_attn)
             use = {d.index: fp.per_device.get(d.name, 0.0) for d in self.devs if d.name in fp.per_device}
             room = self.room(costs, batch, ctx, counts)
-            host_ok = fp.host_kv_mb + fp.host_compute_mb <= self.ram_mb
+            host_ok = fp.host_kv_mb + fp.host_compute_mb + self.in_ram(use) <= self.ram_mb
             if fp.ok and host_ok and all(use[d] <= room[d] for d in use):
                 out = dict(ctx=ctx, batch=batch, layers=layers, kv=kv, experts=experts, counts=counts,
                            flash=bool(fp.flash_attn if fp.flash_attn is not None else costs.flash_attn),
@@ -1018,7 +1067,7 @@ def _fewer_expert_copies(s: "_Search", chosen: dict, moe_mode: str, ceiling: int
 def plan(req: Request) -> Optional[Plan]:
     """What to load this request with on this machine now, or None when the model file cannot be read
     (the caller then hands the request to llama.cpp as it is)."""
-    from eli.core import gguf_sizes, moe_offload
+    from eli.core import card_check, gguf_sizes, moe_offload
     from eli.core.gguf_sizes import cache_setting
     from eli.core.hardware_profile import fit_priority as _priority_setting, normalize_fit_priority
     weights = gguf_sizes.weights(req.model_path)
@@ -1026,15 +1075,27 @@ def plan(req: Request) -> Optional[Plan]:
         return None
     kv0 = (cache_setting(req.cache_type_k), cache_setting(req.cache_type_v or req.cache_type_k))
     threads = _threads(req.n_threads)
+    if not req.cpu_only:
+        card_check.ensure()
+    seen = [] if req.cpu_only else listed()
+    failing = [d for d in seen if card_check.fails(d)]
+    unused = [card_check.why_not(d) for d in failing]
+    if failing and len(failing) == len(seen):
+        req = replace(req, cpu_only=True)
     devs = [] if req.cpu_only else devices()
     if req.as_if_unloaded and devs:
         held = held_by_loaded_model()
         devs = [replace(d, free_mb=min(d.total_mb, d.free_mb + int(held.get(d.index, 0)))) for d in devs]
     if not devs or (req.n_gpu_layers is not None and int(req.n_gpu_layers) == 0):
-        return _cpu_plan(req, weights, kv0, threads, devs)
+        return _cpu_plan(req, weights, kv0, threads, devs, notes=unused)
     s = _Search(req, devs, weights, measure=simulation_supported())
+    s.notes += unused
+    if s.flash is False:
+        kv0 = ("", "")
+        s.notes.append("flash attention is off, and the cache 16-bit with it: with it on, a card here gave other answers "
+                       "than the processor in ELI's test")
     if not any(s.usable):
-        return _cpu_plan(req, weights, kv0, threads, devs)
+        return _cpu_plan(req, weights, kv0, threads, devs, notes=unused)
     ctx = _within_training(req.model_path, int(req.n_ctx or 0) or _auto_ctx(req.model_path, devs, s), s.notes)
     batch = max(32, int(req.n_batch or 0) or _default_batch())
     # -1 (llama.cpp's "every layer"), or a count at or above the block count, means every layer:
@@ -1046,7 +1107,8 @@ def plan(req: Request) -> Optional[Plan]:
     moe_mode = moe_offload.mode() if weights.experts_total > 0 else "off"
     experts_all = s.blocks if moe_mode != "off" else None
     batches = [b for b in (batch, batch // 2, batch // 4) if b >= 64] or [batch]
-    kvs = [kv0] + ([("q8_0", "q8_0")] if not kv0[0] else [])   # quantize only when memory limits ctx
+    # quantize only when memory limits ctx, and never without flash attention, which it needs
+    kvs = [kv0] + ([("q8_0", "q8_0")] if not kv0[0] and s.flash is not False else [])
     floor = min(ceiling, int(math.ceil(s.units * 0.25)))
 
     def whole(c, b, kv):
@@ -1134,15 +1196,15 @@ def plan(req: Request) -> Optional[Plan]:
         p.notes.append(f"asked ctx={ctx} gpu_layers={'all' if ceiling >= s.units else ceiling} "
                        f"batch={batch} KV {kv0[0] or 'f16'}; the most that fits now is shown above")
     p.notes.append(f"{s.tried} configurations {'simulated by llama.cpp' if s.measure else 'estimated from the file'}")
-    in_ram = float(chosen.get("host_weights") or 0.0)
-    if in_ram > s.free_ram_mb:
+    in_ram, ram_left = float(chosen.get("host_weights") or 0.0), s.free_ram_mb - s.in_ram(chosen["use"])
+    if in_ram > ram_left:
         # The weights left in RAM are mapped from the file: what RAM cannot hold is read from the disk
         # again at every pass over it. A model loaded with 22.7 GB of experts in RAM and 9.5 GB free had
         # no first reply after four minutes, and nothing had said it would be so.
         p.reads_from_disk = True
         what = f" (the experts of {p.experts_in_ram} layers)" if p.experts_in_ram else ""
         p.notes.append(
-            f"{in_ram / 1024:.1f} GB of this model stays in RAM{what} and {s.free_ram_mb / 1024:.1f} GB of RAM is "
+            f"{in_ram / 1024:.1f} GB of this model stays in RAM{what} and {ram_left / 1024:.1f} GB of RAM is "
             f"free: the rest is read from the disk again for every reply, so replies will be very slow. A "
             f"smaller quantisation of the model fits in memory" + (
                 "; so does a shorter context, which leaves the GPUs room for more of the experts"
@@ -1334,6 +1396,8 @@ _CTX_GRAIN = 2048
 def as_asked(req: Request) -> Plan:
     """The request handed to llama.cpp as it is: for a file whose tensor table cannot be read."""
     layers = -1 if req.n_gpu_layers is None else int(req.n_gpu_layers)      # -1: every layer
+    if not req.cpu_only and listed() and not devices():
+        req = replace(req, cpu_only=True)
     notes = ["the model file's tensor table could not be read: loading the settings as given"]
     ctx = _within_training(req.model_path, int(req.n_ctx or 0) or 2048, notes)
     p = Plan(model_path=req.model_path, n_ctx=ctx, n_gpu_layers=0 if req.cpu_only else layers,

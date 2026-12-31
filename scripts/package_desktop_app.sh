@@ -303,8 +303,9 @@ Quick start (easiest):
   # picks chat models from full catalog + installs voice/embedder
 
 Why is this tarball larger than the AppImage?
-  This package bundles offline gpu-packs/ (CUDA + Vulkan llama-cpp wheels).
-  The AppImage downloads GPU packs on first launch to stay under GitHub's 2 GiB limit.
+  It carries everything setup installs, for a computer without internet, and the Vulkan
+  GPU pack (NVIDIA, AMD and Intel cards) under gpu-packs/. The AppImage downloads the pack
+  for this computer's card at first launch.
 
 Chat models (7 in catalog):
   qwen2.5-3b, qwen2.5-7b, qwen3-8b, falcon3-10b, phi-4, qwen3.6-35b-a3b, falcon-h1-34b

@@ -1,123 +1,9 @@
-"""Hardware policy is the single install planner for every OS entrypoint."""
+"""One install script behind every way to set ELI up."""
 from __future__ import annotations
 
 from pathlib import Path
 
-from eli.setup.hardware_policy import (
-    AcceleratorInventory,
-    recommend_cpu_only,
-    summarize_for_ui,
-)
 from eli.setup.platform_profile import install_script_for_profile
-
-
-def test_recommend_cpu_only_respects_env(monkeypatch):
-    monkeypatch.setenv("ELI_INSTALL_CPU_ONLY", "0")
-    inv = AcceleratorInventory(intel_igpu=True, ram_gb=8)
-    assert recommend_cpu_only(inv) is False
-    monkeypatch.setenv("ELI_INSTALL_CPU_ONLY", "1")
-    inv2 = AcceleratorInventory(nvidia=True)
-    assert recommend_cpu_only(inv2) is True
-
-
-def test_recommend_cpu_only_gpu_classes():
-    assert recommend_cpu_only(AcceleratorInventory(nvidia=True), respect_env=False) is False
-    assert recommend_cpu_only(AcceleratorInventory(amd=True), respect_env=False) is False
-    assert recommend_cpu_only(AcceleratorInventory(intel_arc=True), respect_env=False) is False
-    assert recommend_cpu_only(AcceleratorInventory(apple_metal=True), respect_env=False) is False
-    assert recommend_cpu_only(AcceleratorInventory(intel_igpu=True), respect_env=False) is True
-    assert recommend_cpu_only(AcceleratorInventory(ram_gb=8), respect_env=False) is True
-
-
-def _fake_smi_result(returncode: int, stdout: str):
-    import subprocess as _sp
-
-    return _sp.CompletedProcess(args=["nvidia-smi"], returncode=returncode, stdout=stdout, stderr="")
-
-
-def test_nvidia_smi_error_text_is_not_a_gpu(monkeypatch):
-    from eli.setup import hardware_policy as hp
-
-    monkeypatch.setattr(hp.shutil, "which", lambda name: "/usr/bin/nvidia-smi" if name == "nvidia-smi" else None)
-    # The classic pre-existing failure: nonzero exit, one line of prose.
-    monkeypatch.setattr(
-        hp.subprocess, "run",
-        lambda *a, **k: _fake_smi_result(
-            1, "NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.\n"
-        ),
-    )
-    monkeypatch.setattr(hp, "_lspci_display_lines", lambda: [
-        "00:02.0 VGA compatible controller: Intel Corporation Iris Xe Graphics",
-        "01:00.0 3D controller: NVIDIA Corporation Device 25a0",
-    ])
-    monkeypatch.setattr(hp, "_ram_gb", lambda: 7)
-    inv = hp.detect_accelerators()
-    assert inv.nvidia is False
-    assert inv.intel_igpu is True
-    assert recommend_cpu_only(inv, respect_env=False) is True
-
-
-def test_nvidia_smi_nvml_version_mismatch_is_not_a_gpu(monkeypatch):
-    """Field regression: nvidia-smi's SECOND line on a driver/library version
-    mismatch ("NVML library version: 595.91") matches no keyword filter and
-    used to survive as a fake GPU name. The exit code (nonzero on this
-    failure) is what must gate it, not text pattern-matching alone."""
-    from eli.setup import hardware_policy as hp
-
-    monkeypatch.setattr(hp.shutil, "which", lambda name: "/usr/bin/nvidia-smi" if name == "nvidia-smi" else None)
-    monkeypatch.setattr(
-        hp.subprocess, "run",
-        lambda *a, **k: _fake_smi_result(
-            18,
-            "Failed to initialize NVML: Driver/library version mismatch\n"
-            "NVML library version: 595.91\n",
-        ),
-    )
-    assert hp._nvidia_smi_gpu_names() == []
-    inv = hp.detect_accelerators()
-    assert inv.nvidia is False
-    assert recommend_cpu_only(inv, respect_env=False) is True
-
-
-def test_rocm_smi_present_but_no_amd_gpu_is_not_a_gpu(monkeypatch):
-    """Field regression: rocm-smi can be installed as a generic driver-utils
-    package with no AMD GPU behind it at all ("Driver not initialized
-    (amdgpu not found in modules)"). The binary existing must not be enough —
-    it has to actually report a card."""
-    from eli.setup import hardware_policy as hp
-
-    monkeypatch.setattr(hp.shutil, "which", lambda name: "/usr/bin/rocm-smi" if name == "rocm-smi" else None)
-    monkeypatch.setattr(hp, "_run", lambda cmd, timeout=4.0: (
-        "ERROR:root:Driver not initialized (amdgpu not found in modules)\n"
-        if "rocm-smi" in cmd[0] else ""
-    ))
-    monkeypatch.setattr(hp, "_nvidia_smi_gpu_names", lambda: [])
-    monkeypatch.setattr(hp, "_lspci_display_lines", lambda: [])
-    monkeypatch.setattr(hp, "_ram_gb", lambda: 31)
-    inv = hp.detect_accelerators()
-    assert inv.amd is False
-    assert recommend_cpu_only(inv, respect_env=False) is True
-
-
-def test_rocm_smi_working_still_selects_amd(monkeypatch):
-    from eli.setup import hardware_policy as hp
-
-    monkeypatch.setattr(hp.shutil, "which", lambda name: "/usr/bin/rocm-smi" if name == "rocm-smi" else None)
-    monkeypatch.setattr(hp, "_run", lambda cmd, timeout=4.0: (
-        "GPU[0]\t\t\t\t: Card series: \t\tRadeon RX 7900 XTX\n" if "rocm-smi" in cmd[0] else ""
-    ))
-    monkeypatch.setattr(hp, "_nvidia_smi_gpu_names", lambda: [])
-    monkeypatch.setattr(hp, "_lspci_display_lines", lambda: [])
-    monkeypatch.setattr(hp, "_ram_gb", lambda: 31)
-    inv = hp.detect_accelerators()
-    assert inv.amd is True
-    assert recommend_cpu_only(inv, respect_env=False) is False
-
-
-def test_install_sh_filters_dead_nvidia_smi():
-    text = Path("install.sh").read_text(encoding="utf-8")
-    assert "driver unusable — not selecting CUDA" in text
-    assert "couldn.t communicate" in text
 
 
 def test_launchers_isolate_env():
@@ -160,12 +46,6 @@ def test_selftest_probes_qr_png():
     src = Path("packaging/pyinstaller/eli_entry.py").read_text(encoding="utf-8")
     assert "qr_png_bytes" in src
     assert "import segno" in src
-
-
-def test_summarize_for_ui_mentions_path():
-    text = summarize_for_ui(AcceleratorInventory(nvidia=True, ram_gb=32))
-    assert "NVIDIA" in text or "CUDA" in text
-    assert "GPU" in text or "CPU" in text
 
 
 def test_install_script_adds_cpu_only_when_policy_says_so(monkeypatch, tmp_path):
@@ -254,7 +134,7 @@ def _run_startup(root, log, *args):
             steps.append("setup")
         elif "restore_github_asset_files.py" in line:
             steps.append("restore")
-        elif " -m eli" in line:
+        elif " -m eli SAFE=" in line.replace("  ", " "):
             steps.append("launch " + line.split(" SAFE=", 1)[1])
     return steps
 

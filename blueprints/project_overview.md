@@ -36,7 +36,7 @@ in-process from the desktop GUI.
 
 ## 2. Scale and shape
 
-**211,123 lines across 451 Python files** in `eli/`, plus `api/server.py` (2,400 lines; the
+**211,693 lines across 454 Python files** in `eli/`, plus `api/server.py` (2,423 lines; the
 dashboard itself is in `api/static/`) and **593 test files** (`test_*.py`) under `tests/`.
 
 | Subsystem | Lines | Files | Role |
@@ -57,10 +57,10 @@ dashboard itself is in `api/static/`) and **593 test files** (`test_*.py`) under
 | `coding/` | 2.1k | 12 | the coding agent |
 | `setup/`, `utils/`, `world/`, `system/`, `contracts/`, `onboarding/`, `cli/`, `scripts/`, top level | 9.5k | 53 | installer, helpers, world model, portable control |
 
-**Five files carry about 29% of `eli/`:** `engine.py` (17.4k), `executor_enhanced.py`
-(15.6k), `gui/eli_pro_audio_gui_v2_0.py` (12.5k), `router_enhanced.py` (9.3k) and
-`memory/memory.py` (6.0k). Next tier: `gui/labs_tab.py` (5.7k), `agent_bus.py` (3.6k),
-`deterministic_grounding_gate.py` (3.3k), `core/hardware_profile.py` (3.3k).
+**Five files carry about 29% of `eli/`:** `engine.py` (17.6k), `executor_enhanced.py`
+(15.8k), `gui/eli_pro_audio_gui_v2_0.py` (11.8k), `router_enhanced.py` (9.7k) and
+`memory/memory.py` (6.0k). Next tier: `gui/labs_tab.py` (5.8k), `agent_bus.py` (3.7k),
+`deterministic_grounding_gate.py` (3.3k), `core/hardware_profile.py` (3.2k).
 
 ## 3. Architecture, layer by layer
 
@@ -124,7 +124,7 @@ dashboard itself is in `api/static/`) and **593 test files** (`test_*.py`) under
    method; the regression surface is high and unit-testing is hard.
 3. **Overlap in `runtime/`.** Many `personal_memory_*`, `*_surface` and `*_response` modules
    do neighbouring grounding work.
-4. **Single-file GUI.** `eli_pro_audio_gui_v2_0.py` (12.5k lines) and `labs_tab.py` (5.7k).
+4. **Single-file GUI.** `eli_pro_audio_gui_v2_0.py` (11.8k lines) and `labs_tab.py` (5.8k).
 5. **Test-suite state.** See `operations.md` for the current pass count; tests that touch
    settings and path caches are isolated from one another by fixtures in `tests/conftest.py`.
 6. **Network containment is mostly Python-level.** The socket guard covers in-process code

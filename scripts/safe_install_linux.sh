@@ -68,13 +68,16 @@ if [ "$SKIP_DEPS" -eq 0 ]; then
     info "Running install.sh ${INSTALL_ARGS[*]-}"
     bash "$ROOT/install.sh" ${INSTALL_ARGS[@]+"${INSTALL_ARGS[@]}"}
   else
-    warn "install.sh not found — installing from requirements-full.txt"
+    warn "install.sh not found — installing ELI's llama-cpp-python, then requirements-full.txt"
+    python "$ROOT/scripts/eli_env.py" llama "$ROOT"
     python -m pip install -r "$ROOT/requirements-full.txt"
     python -m pip install -e ".[full]"
   fi
 else
+  # ELI and what it cannot run without; [full] would ask for ELI's own llama-cpp-python, which only
+  # install.sh or `scripts/eli_env.py llama` installs.
   info "Skipping dependency install (--skip-deps)"
-  python -m pip install -e ".[full]" 2>/dev/null || true
+  python -m pip install -e . 2>/dev/null || true
 fi
 
 # ── 4. Rotate secrets ─────────────────────────────────────────────────────────

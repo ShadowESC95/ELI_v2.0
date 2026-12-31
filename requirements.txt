@@ -31,7 +31,9 @@ shiboken6==6.11.0
 # and the IDE upgrades to QScintilla automatically.
 
 # ── LLM inference ─────────────────────────────────────────────────────────────
-llama-cpp-python>=0.3.35  # 0.3.35 simulates a load before it is made (load_plan); older builds abort on it
+# llama-cpp-python is not listed here: ELI runs its own build of it, which the installers put in before this file by
+#   python scripts/eli_env.py llama <ELI folder>
+# PyPI's release is not it, and a GPU pack exists only for ELI's own.
 
 # ── Vector store / embeddings ─────────────────────────────────────────────────
 faiss-cpu==1.13.2

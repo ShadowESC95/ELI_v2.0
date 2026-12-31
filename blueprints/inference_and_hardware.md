@@ -2,8 +2,7 @@
 
 > **Updated for v2.5.36.** GGUF path is canonical (an Ollama backend exists as a
 > secondary path, used only when the user chooses it). What a model loads with is planned
-> by llama.cpp's own load simulation on every GPU it sees (`core/load_plan.py`), which
-> needs llama-cpp-python 0.3.35 or later; the prompt format is the model's own chat
+> by llama.cpp's own load simulation on every GPU it sees (`core/load_plan.py`); the prompt format is the model's own chat
 > template. Token budgets scale by reasoning mode via `reasoning_modes.py`.
 
 How ELI loads a model, talks to it, and adapts to whatever machine it's on. The
@@ -158,50 +157,11 @@ A model uses the discrete cards, or the integrated ones when there are none (lla
   processor first. The planner searches in that order (the `q8_0` step only when the cache
   asked for is the fp16 default).
 
-### Install-time detection is a SEPARATE stack from `hardware_profile`
+### The installers use the same reader
 
-`hardware_profile` only runs once ELI itself is importable. Getting there —
-deciding whether to build `llama-cpp-python` with CUDA/ROCm/Vulkan in the
-first place — happens before that, in two more independent detectors that do
-not share its code at all: `install.sh` (bash, the actual build) and
-`eli/setup/hardware_policy.py` (Python, decides `ELI_INSTALL_CPU_ONLY` for
-`scripts/eli_setup.sh`'s GUI-wizard-or-terminal install). A bug fixed in one of the
-three does nothing for the other two — confirmed in the field, twice:
-
-- **Both install-time detectors misread nvidia-smi's specific NVML
-  "Driver/library version mismatch" failure as a working GPU.** That failure
-  prints a first line matching the usual "broken driver" keyword filters
-  ("Failed to initialize NVML: ...") *and* a second line that matches none of
-  them — "NVML library version: 595.91" — which both `install.sh`'s bash
-  filter and `hardware_policy._nvidia_smi_gpu_names()` were reading as a real
-  GPU product name. Chosing the GPU build plan on a driver that cannot
-  currently build or run CUDA is what sent one field install into a doomed
-  from-source CUDA build that failed partway through — which is what "the GUI
-  wizard did not finish" actually was; the wizard has no build timeout of its
-  own, `install.sh` really did exit non-zero. Fixed by checking nvidia-smi's
-  *exit code* first in both places (reliable on both failure shapes) rather
-  than only pattern-matching its stdout text.
-- **`hardware_policy.py` also treated a bare `rocm-smi` binary as a working
-  AMD GPU** — installed as part of a generic driver-utils package with no AMD
-  hardware behind it, it still errors ("Driver not initialized (amdgpu not
-  found in modules)") the moment it is actually queried. Fixed to require a
-  real product-name answer, not just the binary existing.
-- `install.sh`'s from-source CUDA build also used to fall back to
-  `CMAKE_CUDA_ARCHITECTURES=native` when nvidia-smi's `compute_cap` query
-  came back empty — but "native" makes `nvcc` re-probe the GPU through the
-  same driver stack nvidia-smi just failed to reach, so it inherits the exact
-  same failure. Falls back to the same known-good architecture list the
-  CI-built GPU pack uses (`61;75;86;89`, Pascal–Ada) instead.
-- **Known gap, not yet closed**: even after these fixes, a portable install
-  that correctly lands on `--cpu-only` (driver unverifiable, or a genuinely
-  weak/absent GPU) has no path back to GPU acceleration *during* that install
-  — `install.sh` and `scripts/eli_setup.sh` have no awareness of the CI-built
-  `gpu-packs` release at all; only the runtime "Install CUDA/Vulkan GPU pack"
-  button in the Startup Model Selection dialog does. `install.sh` now at
-  least tells the user that button exists instead of going quiet about GPU
-  acceleration entirely. Teaching the portable installer to try the GPU pack
-  itself (matching what the frozen/AppImage runtime already does
-  automatically) is the real fix and is still open.
+`install.sh`, `install.ps1` and the wizard ask `scripts/eli_env.py`, which reads the computer through
+`hardware_profile`, picks PyTorch's build and installs ELI's engine. An answer of `nvidia-smi` that ends in an
+error ("Driver/library version mismatch") is no card, and neither is a `rocm-smi` with no AMD card behind it.
 
 ## GPU pack (`packaging/pyinstaller/eli_gpu_pack.py`, `core/gpu_pack_runtime.py`)
 
@@ -209,15 +169,9 @@ Portable/AppImage builds download a CUDA or Vulkan build of `llama-cpp-python`
 per machine (the bundled runtime is CPU-only, safe everywhere) and shadow the
 bundled copy via `sys.path`.
 
-- **`gpu_pack_looks_installed()`** is the trust-first check every normal boot
-  uses: marker file + backend metadata + native libs present on disk, no
-  subprocess, no GPU/driver contact. Only when this can't confirm the pack
-  does anything fall through to `gpu_pack_operational()`, which live-probes
-  offload in a throwaway subprocess — correct at install time, but a
-  transient driver hiccup or busy GPU used to make that live probe fail even
-  with a perfectly good pack installed, and any caller treating a failed
-  live probe as "not installed" deleted a working pack and re-downloaded it
-  on the very next launch. The cheap check is what stops that loop.
+- **A pack stays only when it started here and a card gave right answers with it** (`core/card_check.py`); when the first
+  one for a card does not, the next is tried. Later starts take the mark that leaves (`gpu_pack_looks_installed()`):
+  no process of its own, and no asking of the driver.
 - **`activate_gpu_pack_runtime()`** preloads native libs, purges cached
   `llama_cpp`, calls `llama_backend_init()`, and verifies offload in-process
   — so a pack that verified in a subprocess actually works in the AppImage
@@ -229,17 +183,23 @@ bundled copy via `sys.path`.
   whether the marker file already said the pack was good.
 - Writes `runtime/gpu/.gpu_pack_ok` + `.gpu_pack.json` (backend, version) on
   success; respects `runtime/.gpu_choice` for CPU opt-out.
+- **Every card is tested once** (`core/card_check.py`): a card that answers otherwise than the processor is left out, and
+  where only flash attention does, flash attention is off. The verdict stands until the engine or a driver changes.
+- **Shared memory is one memory**: integrated graphics and Apple chips use the computer's RAM, so what the card's part and
+  the processor's part of a model take together is held to the RAM that is free (`load_plan._device`, `_Search.shared`).
+- **One engine per kind of computer** (`docs/RELEASE_PIPELINE.md`, "The engines before the tag"): one CPU library per
+  processor level, or the M1's code on an Apple chip, and Vulkan, Metal or CUDA for the card. ELI's own ggml calls
+  (`load_plan.GGML_FUNCTIONS`) go through libllama, so they reach the libraries it uses itself. `ELI_DISABLE_GPU_PACK=1`
+  leaves every graphics library alone, and `ELI_ENGINE_WITHOUT` one of them: the CUDA pack opens Vulkan only beside
+  another maker's separate card.
 - **One source for the runtime**: the bundled `llama-cpp-python` and every pack are built from
   `packaging/llama_source.py`: pinned llama-cpp-python and llama.cpp archives checked against their
   SHA-256, the binding changes a newer llama.cpp needs, and the version in
-  `packaging/llama_cpp_constraints.txt` (0.3.38.2: upstream's 0.3.38 with llama.cpp v1.1.1, under
+  `packaging/llama_cpp_constraints.txt` (0.3.38.4: upstream's 0.3.38 with llama.cpp v1.1.1, under
   a label of its own so installed packs are replaced when it moves). A pack of a different build
   than the llama.cpp already running in the process is left for the next start: the two share
-  library names, and two builds in one process freed each other's memory. An install from source
-  does not use this build: it takes upstream's llama-cpp-python (a wheel where one exists, else
-  built on the machine), 0.3.35 or later in every install source (`requirements*.txt`, the
-  `pyproject.toml` `llm` extra, `install.sh`, `install.ps1`), the first release whose llama.cpp
-  carries a simulated load through.
+  library names, and two builds in one process freed each other's memory. An install from source takes
+  the same engine, whose llama.cpp carries a simulated load through.
 - **One llama.cpp per build**: a pack is used only at the bundled runtime's exact version
   (`pack_matches_runtime`). When an update moves llama.cpp on, `outdated_pack()` names the old
   pack and the first-run chooser (`eli_entry._first_run_gpu_offer`) replaces it with the matching
@@ -424,4 +384,3 @@ detected and honestly marked as unable to run that trainer. See
      the cache, a 2048 step) and the batch defaults.
   4. `_portable_settings_for_storage` only makes model paths relative: personal values (e.g.
      `user_name`) are persisted in `settings.json` as entered.
-  5. Install-time detection (`install.sh`, `setup/hardware_policy.py`) is still its own stack.

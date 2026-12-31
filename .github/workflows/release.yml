@@ -107,6 +107,25 @@ jobs:
               exit 1
             fi
           fi
+      - name: The GPU packs of this build's llama.cpp are published
+        # Installed apps take their GPU pack from the gpu-packs release, only at the version they bundle, and the
+        # installers and the Mac apps their engine. gpu-packs.yml builds them; a tag is stopped here, a dry run warned.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(python3 packaging/llama_source.py --pin)
+          have=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/gpu-packs" --jq '.assets[].name' 2>/dev/null || true)
+          missing=""
+          while read -r way tag; do
+            f="$way-llama_cpp_python-$v-py3-none-$tag.whl"
+            grep -qx "$f" <<< "$have" || missing="$missing $f"
+          done < <(sed -nE 's/.*"way": "(\w+)", "tag": "(\w+)".*/\1 \2/p' .github/workflows/gpu-packs.yml)
+          if [ -n "$missing" ]; then
+            msg="the gpu-packs release has no$missing. Run the gpu-packs workflow (gh workflow run gpu-packs.yml --ref main) and let it finish before tagging."
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then echo "::error::$msg"; exit 1; fi
+            echo "::warning::$msg"
+          fi
 
   build-windows:
     env:
@@ -140,12 +159,9 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip wheel
           pip install -r requirements-build.txt
-          # One CPU backend per level of x86 instructions, each a library of its own; the bindings load them
-          # and ggml takes the best this processor runs (the bindings' own loader). SOURCE_DATE_EPOCH turns
-          # llama.cpp's own tuning for the build machine off, and nothing else named a target: the bundled
-          # engine ran SSE2 code only. The GPU packs (gpu-packs.yml) are not built so.
+          # one library per processor level, the best this processor runs is loaded (packaging/llama_source.py)
           llama_src="$(python packaging/llama_source.py)"
-          CMAKE_ARGS="-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_NATIVE=OFF" pip install "$llama_src"
+          pip install "$llama_src"
           pip install ".[$(echo $REQUIRED_EXTRAS | tr ' ' ',')]"
           for extra in $OPTIONAL_EXTRAS; do
             pip install ".[$extra]" \
@@ -352,14 +368,11 @@ jobs:
             runner: macos-latest
             oldest: "14.0"
             platform: aarch64-apple-darwin
-            engine: -DCMAKE_C_FLAGS=-mcpu=apple-m1 -DCMAKE_CXX_FLAGS=-mcpu=apple-m1
-          # Every Intel Mac on macOS 13 has AVX2. Metal is off, as in llama.cpp's own Intel build: its shaders
-          # are written for Apple's GPUs. macos-15-intel is GitHub's last Intel image (until autumn 2027).
+          # macos-15-intel is GitHub's last Intel image (until autumn 2027).
           - kind: intel
             runner: macos-15-intel
             oldest: "13.5"
             platform: x86_64-apple-darwin
-            engine: -DGGML_METAL=OFF -DCMAKE_C_FLAGS=-march=x86-64-v3 -DCMAKE_CXX_FLAGS=-march=x86-64-v3
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
@@ -400,10 +413,11 @@ jobs:
           python -m pip wheel --no-deps --no-binary zeroconf --wheel-dir own-wheels zeroconf
           python -m wheel tags --remove --platform-tag "macosx_${MACOSX_DEPLOYMENT_TARGET%%.*}_0_$(uname -m)" own-wheels/zeroconf-*.whl
           get own-wheels/zeroconf-*.whl
-          # The processor is named: with SOURCE_DATE_EPOCH llama.cpp's own tuning is off, and ggml's CPU code was
-          # plain ARMv8.0, without the dot-product instructions its quantised kernels use.
-          llama_src="$(python packaging/llama_source.py)"
-          CMAKE_ARGS="-DGGML_NATIVE=OFF ${{ matrix.engine }}" get "$llama_src"
+          # The engine gpu-packs.yml built and started on such a Mac: Metal on Apple's chips, on an Intel Mac Vulkan.
+          engine="$(python -c "import sys; sys.path.insert(0, 'packaging/pyinstaller'); import eli_gpu_pack as g; print(g.engine_wheel('$(python packaging/llama_source.py --pin)'))")"
+          gh release download gpu-packs --pattern "$engine" --dir engine
+          mv "engine/$engine" "engine/${engine#*-}"   # pip and uv read what a wheel is from its name
+          get "engine/${engine#*-}"
           get ".[$(echo $REQUIRED_EXTRAS | tr ' ' ',')]"
           for extra in $OPTIONAL_EXTRAS; do
             get ".[$extra]" \
@@ -734,8 +748,8 @@ jobs:
           Full release: frozen bundles (AppImage / dmg / exe) plus pip-installable wheel,
           source tarball, Debian package, Windows lean portable (source + wheel),
           Windows on ARM (WoA) lean portable (experimental), and offline Windows wheelhouse
-          archives (x64 + arm64). GPU acceleration packs refresh on the \`gpu-packs\`
-          pre-release when this tag is pushed.
+          archives (x64 + arm64). The app offers the GPU pack for this
+          computer's card on its first start, from the \`gpu-packs\` pre-release.
 
           Linux: the AppImage needs glibc ${LINUX_GLIBC_FLOOR} or newer (check with
           \`ldd --version\`; docs/CROSS_PLATFORM.md lists which distributions that is).

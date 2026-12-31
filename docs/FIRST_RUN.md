@@ -21,7 +21,7 @@ bash install.sh --yes --no-model    # venv + deps + DB schema; no chat model or 
 ./scripts/eli_launch.sh
 ```
 
-Flags: `--cpu-only` · `--install-cuda` · `--model=qwen2.5-7b` · `--no-model` (no chat model or embedder either; the voice weights are still fetched). Without `--no-model`, `--yes` also downloads a chat model sized to your VRAM.
+Flags: `--cpu-only` · `--model=qwen2.5-7b` · `--no-model` (no chat model or embedder either; the voice weights are still fetched). Without `--no-model`, `--yes` also downloads a chat model sized to your VRAM.
 
 A clone has no `ELI_Setup.sh` or `RUN_ELI.sh` (those are written into the portable package): `./scripts/eli_setup.sh` and `./scripts/eli_startup.sh` are the same scripts.
 

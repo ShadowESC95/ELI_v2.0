@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+import os
 import platform
 import sys
 from typing import Optional
@@ -104,11 +105,9 @@ def install_script_for_profile(root, profile: Optional[InstallProfile] = None):
     """Return (script_path, argv_prefix) for the active install profile."""
     from pathlib import Path
 
-    from eli.setup.hardware_policy import apply_cpu_only_env
-
     root = Path(root)
     prof = profile or detect_install_profile()
-    cpu_only = apply_cpu_only_env()
+    cpu_only = os.environ.get("ELI_INSTALL_CPU_ONLY") == "1"
 
     if prof == InstallProfile.ANDROID_HEADLESS:
         script = root / "scripts" / "install_android.sh"

@@ -17,7 +17,7 @@ GitHub Releases → pick OS asset
   Frozen?  → AppImage / ELI-Setup.exe / .dmg / zip→ELI.exe
   Source?  → ./ELI_Setup.sh  |  ELI_Setup.bat  |  ./scripts/eli_setup.sh
         ↓
-  GUI wizard → hardware_policy → install.sh | install.ps1  (once)
+  GUI wizard → install.sh | install.ps1  (once)
         ↓
   databases + nomic + Piper/Whisper + chat GGUF (+ desktop icons)
         ↓
@@ -58,11 +58,10 @@ OS tools such as `mpv`, `ffmpeg`, `tesseract`, `yt-dlp` (pip), clipboard/screens
 **Not claimed as “100% on every machine”:**
 
 - A chat model larger than your RAM/VRAM will be slow or fail to load — pick a smaller GGUF.
-- Optional extras (XTTS “natural” voice, large vision models, CUDA *toolkit* via `--install-cuda`) are opt-in.
-- Frozen **AppImage** GPU packs are separate from portable `.venv` Vulkan builds.
+- Optional extras (XTTS “natural” voice, large vision models) are opt-in.
 - Phones/tablets are **clients** of the PC/laptop web server — not native tablet apps.
 - Speech uses a Piper program when one is found and otherwise the Piper library ELI installs (`piper-tts`), so on Windows too the voice weights are all that is needed (since v2.5.30).
-- A Linux source install on NVIDIA usually builds the inference engine with CUDA on the machine (the prebuilt CUDA wheels stop below the llama-cpp-python 0.3.35 it needs), which takes NVIDIA's CUDA toolkit (`nvcc`); without it the install builds a CPU engine and says so (`install.sh --install-cuda` fetches the toolkit). The frozen downloads need no toolkit: their GPU pack is prebuilt.
+- The inference engine comes ready-made for your system and card. Where there is none for it, it is compiled on your machine, which takes a C++ compiler and some minutes; the installer says what is missing.
 
 So: the wizard makes **chat + memory + voice + GUI** complete and hardware-aware. It does **not** magically install every optional OS package or every optional model on every board.
 
@@ -105,15 +104,13 @@ chmod +x ELI_Setup.sh && ./ELI_Setup.sh
 Run **`ELI-Setup-<version>.exe`**. Desktop shortcuts are **ELI** and **Uninstall ELI** (Server in Start Menu). A second GUI instance is refused (singleton). Data: `%LOCALAPPDATA%\ELI_v2\` (an uninstall leaves it; Setup's "Fresh install" option resets it, keeping downloaded models).
 
 ### macOS
-Open the `.dmg`, drag to Applications, launch (Metal).
+Open the `.dmg` for your Mac (Apple chip or Intel), drag to Applications, launch.
 
-### Override CPU/GPU
+### Leave the graphics card alone
 ```bash
 ELI_INSTALL_CPU_ONLY=1 ./ELI_Setup.sh
-ELI_INSTALL_CPU_ONLY=0 ./ELI_Setup.sh
-# or ELI_FORCE_GPU=1
 ```
-`ELI_Setup.sh` itself takes no options; these variables are how its hardware choice is overridden. `ELI_INSTALL_CPU_ONLY=0` and `ELI_FORCE_GPU=1` make the build for the GPU found even where the CPU build would be chosen (an Intel iGPU, or 8 GB of RAM or less).
+The card found is used otherwise. `ELI_Setup.sh` itself takes no options.
 
 ---
 
@@ -148,7 +145,7 @@ ELI_INSTALL_CPU_ONLY=0 ./ELI_Setup.sh
 | “Explain why you used DATE…” returns only the date | 2.4.30+ meta-DATE questions stay CHAT instead of Phase-45 DATE |
 | “just checking in / what have you been doing?” → version/git data dump | 2.4.37+ “checking in” is rapport, not maintenance SELF_REPORT; keeps selected reasoning mode |
 | Windows Web Server / no LAN QR | 2.4.25+ uses `ELI-Server.exe` on frozen Windows, paints QRs as soon as the pair URL exists, and bundles `segno` |
-| Big GGUF “loaded” then aborts on first decode (ctx/batch ≫ VRAM) | 2.4.37+ checks **ctx and batch** too, not only GPU layers; since 2.5.18 the load plan simulates the load first (llama-cpp-python 0.3.35+) and keeps the largest settings that fit every device |
+| Big GGUF “loaded” then aborts on first decode (ctx/batch ≫ VRAM) | 2.4.37+ checks **ctx and batch** too, not only GPU layers; since 2.5.18 the load plan simulates the load first and keeps the largest settings that fit every device |
 | Log shows only `127.0.0.1` / phone cannot connect | Localhost mode is intentional — use **Start (phone / Wi‑Fi)** or `--lan` for QR + LAN |
 | Desktop / menu icon: Failed to change to directory `…/ELI_v2-*-linux-portable` | **Do not click the old icon** (GNOME dies on `Path=` before Exec). From the **NEW** folder: `bash scripts/fix_eli_desktop_icons.sh --install`. AppImage: `./ELI_v2-*-x86_64.AppImage --integrate`. |
 

@@ -8,13 +8,21 @@ installer can find.
 
     eli_env.py pick                 print the interpreter a new install should use
     eli_env.py versions             print the Python versions ELI declares, oldest first
-    eli_env.py torch-index KIND     print the PyTorch indexes with a KIND build (cuda, rocm, xpu, cpu)
-                                    for the Python running this, newest first
+    eli_env.py hardware             print what this computer has, as ELI itself reads it
+    eli_env.py torch ROOT [BUILD]   install PyTorch into ROOT/.venv, whose Python runs this: the newest
+                                    build that runs on the card here, or BUILD (cu126, cpu)
     eli_env.py status [ROOT]        exit 0 when ROOT/.venv is usable, 3 when it is not
     eli_env.py repair [ROOT]        mend ROOT/.venv if that can be done in place, else say how
     eli_env.py create [ROOT]        make ROOT/.venv on the Python running this, or say what is missing
     eli_env.py install-each ROOT FILE [pip options]
                                     install FILE's requirements one at a time; name the ones that fail
+    eli_env.py llama ROOT [--cpu-only] [--build] [pip options]
+                                    install ELI's own llama-cpp-python into ROOT/.venv and start it: the
+                                    build ELI publishes for this system, else the pinned, checked source
+                                    of packaging/llama_source.py compiled here. --build or $CMAKE_ARGS
+                                    compile at once; exit 9 when there is no engine at the end
+    eli_env.py extras ROOT [--without NAME ...]
+                                    print the extras of ELI's [full], comma-separated, less NAME
     eli_env.py verify [ROOT] [--strict]
                                     exit 0 when ELI and everything it cannot run without are installed;
                                     with --strict, exit 8 when packages there were built for one another
@@ -40,6 +48,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -373,15 +382,44 @@ _TORCH_BUILDS = "https://download.pytorch.org/whl/torch/"
 _TORCH_INDEX = "https://download.pytorch.org/whl/%s"
 
 
+def _gpu_packs():
+    """The finished app's own installer of the engine's builds: which there are for a computer, and where."""
+    import importlib.util
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+    spec = importlib.util.spec_from_file_location(
+        "eli_gpu_pack", os.path.join(ROOT, "packaging", "pyinstaller", "eli_gpu_pack.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)                                      # type: ignore[union-attr]
+    return module
+
+
+def _detected():
+    """This computer as ELI itself reads it (eli.core.hardware_profile); it needs no package installed."""
+    import logging
+    logging.disable(logging.WARNING)
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+    from eli.core.hardware_profile import detect_hardware
+    return detect_hardware()
+
+
+def hardware() -> List[str]:
+    """What this computer has, a line each."""
+    hw = _detected()
+    lines = ["CPU         %d threads      RAM %.0f GB" % (hw.cpu_threads, hw.ram_gb),
+             "Disk free   %.0f GB   (a model is ~2-5 GB)" % (shutil.disk_usage(ROOT).free / 1e9)]
+    if not hw.has_gpu:
+        return lines + ["GPU         none found: models run on the processor (slower)"]
+    memory = "shares the computer's memory" if hw.gpu_integrated else "%d MiB" % hw.total_vram_mb
+    return lines + ["GPU         %s   (%s)" % (hw.gpu_name, "its driver does not answer; restart after a driver update"
+                                              if hw.gpu_detection_uncertain else memory)]
+
+
 def _driver_cuda() -> Optional[Tuple[int, int]]:
-    """The CUDA version the NVIDIA driver supports, read by the frozen app's own GPU reader."""
+    """The CUDA version the NVIDIA driver supports."""
     try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location(
-            "eli_gpu_pack", os.path.join(ROOT, "packaging", "pyinstaller", "eli_gpu_pack.py"))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)                                  # type: ignore[union-attr]
-        return module._driver_cuda_version()
+        return _gpu_packs()._driver_cuda_version()
     except Exception:
         return None
 
@@ -415,6 +453,49 @@ def torch_indexes(kind: str) -> List[str]:
         if _TORCH_INDEX % local not in seen:
             seen.append(_TORCH_INDEX % local)
     return seen
+
+
+def torch_kind() -> str:
+    """Whose build of PyTorch the card here takes."""
+    if _driver_cuda():
+        return "cuda"
+    hw = _detected()
+    if hw.gpu_vendor == "amd" and (shutil.which("rocminfo") or shutil.which("rocm-smi") or os.path.exists("/dev/kfd")):
+        return "rocm"
+    return "xpu" if hw.gpu_vendor == "intel" and not hw.gpu_integrated else "cpu"
+
+
+_TORCH_RUNS = """
+import sys, torch
+where = "xpu" if getattr(torch, "xpu", None) and torch.xpu.is_available() else "cuda"
+sys.exit(0 if (torch.ones(1, device=where) + 1).item() == 2 else 1)
+"""
+
+
+def install_torch(root: str, build: str = "", options: Iterable[str] = ()) -> Dict[str, object]:
+    """PyTorch for the wake word, speech, natural voices and pictures; the language model does not use it. Newer builds
+    drop older cards, so where the newest does not run on the card here the oldest on offer is tried."""
+    python = venv_python(root)
+
+    def pip(*what: str) -> bool:
+        return subprocess.run([python, "-m", "pip", *what, "--quiet", "--disable-pip-version-check"]).returncode == 0
+
+    if sys.platform == "darwin":
+        ok = pip("install", *options, "torch", "torchvision", "torchaudio") or pip("install", *options, "torch")
+        return {"ok": ok, "say": "PyTorch installed." if ok else "PyTorch could not be installed (said above)."}
+    kind = build or torch_kind()
+    offered = [_TORCH_INDEX % build] if build else torch_indexes(kind) if kind != "cpu" else []
+    for index in [] if kind == "cpu" else list(dict.fromkeys(offered[:1] + offered[-1:])):
+        name = index.rsplit("/", 1)[-1]
+        print("[ELI] Installing PyTorch's %s build..." % name, flush=True)
+        if pip("install", *options, "torch", "--index-url", index, "--only-binary=:all:"):
+            if subprocess.run([python, "-c", _TORCH_RUNS], capture_output=True).returncode == 0:
+                return {"ok": True, "say": "PyTorch's %s build runs on the card." % name}
+            pip("uninstall", "-y", "torch")
+        print("[ELI] It does not run on this card.", flush=True)
+    ok = pip("install", *options, "torch", "--index-url", _TORCH_INDEX % "cpu") or pip("install", *options, "torch")
+    return {"ok": ok, "say": "PyTorch installed; what uses it runs on the processor." if ok else
+            "PyTorch could not be installed (said above)."}
 
 
 def find_python(minor: Tuple[int, int]) -> Optional[str]:
@@ -685,6 +766,182 @@ def install_each(root: str, path: str, options: Iterable[str] = ()) -> Dict[str,
     return {"installed": installed, "failed": failed, "older": older}
 
 
+def full_extras(root: str, without: Iterable[str] = ()) -> List[str]:
+    """The extras pyproject.toml's `full` brings (`full = ["<name>[llm,image]"]`), less `without`."""
+    found = re.search(r'^full\s*=\s*\[[^\]]*?\[([^\]]*)\]', _pyproject(root), re.M)
+    leave = set(without)
+    return [e.strip() for e in (found.group(1).split(",") if found else []) if e.strip() and e.strip() not in leave]
+
+
+LLAMA_SOURCE = os.path.join("packaging", "llama_source.py")
+
+
+def _last_line(text: Optional[str]) -> str:
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    return lines[-1] if lines else ""
+
+
+def llama_command(root: str) -> str:
+    """The command that installs the engine again, as it is typed on this system."""
+    cmake = os.environ.get("CMAKE_ARGS", "").strip()
+    command = '"%s" "%s" llama "%s"' % (sys.executable, os.path.join(root, "scripts", "eli_env.py"), root)
+    if WINDOWS:
+        return ("$env:CMAKE_ARGS = '%s'; " % cmake if cmake else "") + "& " + command
+    return ("CMAKE_ARGS='%s' " % cmake if cmake else "") + command
+
+
+def llama_pin(root: str, python: Optional[str] = None) -> Optional[str]:
+    """The llama-cpp-python version ROOT's packaging/llama_source.py builds."""
+    try:
+        got = subprocess.run([python or sys.executable, os.path.join(root, LLAMA_SOURCE), "--pin"],
+                             capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return got.stdout.strip() if got.returncode == 0 and got.stdout.strip() else None
+
+
+def _engine_fault(root: str) -> str:
+    """Why the engine in ROOT/.venv does not start on this computer, "" when it does."""
+    try:
+        got = subprocess.run([venv_python(root), "-m", "eli.core.llama_cpu_compat", "smoke"], cwd=ROOT,
+                             capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return str(exc)
+    return "" if got.returncode == 0 else _last_line(got.stderr) or "it ended with exit status %d" % got.returncode
+
+
+def _nvcc() -> Optional[str]:
+    """NVIDIA's compiler; its toolkit leaves it off the PATH."""
+    toolkits = [os.environ.get("CUDA_PATH") or "", *sorted(glob.glob("/usr/local/cuda*"), reverse=True)]
+    return shutil.which("nvcc") or next(
+        (f for d in toolkits if d for f in glob.glob(os.path.join(d, "bin", "nvcc*")) if os.access(f, os.X_OK)), None)
+
+
+def engine_builds(maker: str, nvcc: Optional[str], hip: bool, vulkan: bool) -> List[Dict[str, str]]:
+    """The settings to compile the engine with, the best first: for the card (its `maker`, "" for none) by whichever
+    compilers are installed for it, then for the processor alone."""
+    found: List[Dict[str, str]] = []
+    if maker == "nvidia" and nvcc:
+        found.append({"CMAKE_ARGS": "-DGGML_CUDA=on", "CUDACXX": nvcc})
+    if maker == "amd" and hip:
+        found.append({"CMAKE_ARGS": "-DGGML_HIP=on"})
+    if maker not in ("", "apple") and vulkan:
+        found.append({"CMAKE_ARGS": "-DGGML_VULKAN=on"})
+    found.append({"CMAKE_ARGS": "-DGGML_VULKAN=off"})
+    return [dict(settings, CMAKE_ARGS="-DGGML_NATIVE=ON " + settings["CMAKE_ARGS"]) for settings in found]
+
+
+_CARD_LIBRARY = """
+import importlib.util, pathlib, sys
+for f in (pathlib.Path(importlib.util.find_spec("llama_cpp").origin).parent / "lib").glob("*ggml-vulkan*"):
+    f.rename(f.with_name(f.name.replace(".off", "") + sys.argv[1]))
+"""
+
+
+def _use_card(root: str, wanted: bool) -> None:
+    """Keep the engine from the card for one who asked for the processor alone, or give it back."""
+    subprocess.run([venv_python(root), "-c", _CARD_LIBRARY, "" if wanted else ".off"], cwd=os.path.abspath(os.sep))
+
+
+def install_llama(root: str, options: Iterable[str] = ()) -> Dict[str, object]:
+    """Install ELI's own llama-cpp-python into ROOT/.venv and start it. The build ELI publishes for this system starts on
+    every processor of its kind and runs every maker's cards; an NVIDIA card gets the faster CUDA pack beside it. Where
+    there is none, or it does not start here, the same pinned, checked source is compiled for this computer. No other
+    llama-cpp-python is installed in its place."""
+    root, options = os.path.abspath(root), list(options)
+    python, again = venv_python(root), llama_command(root)
+    source = os.path.join(root, LLAMA_SOURCE)
+    cmake = os.environ.get("CMAKE_ARGS", "").strip()
+    cpu_only, build = "--cpu-only" in options, bool(cmake) or "--build" in options
+    options = [o for o in options if o not in ("--cpu-only", "--build")]
+    if not os.path.isfile(source):
+        return {"ok": False, "say": "%s is missing, and ELI's llama-cpp-python is made from it." % source,
+                "fix": "Install from a complete copy of ELI (a git checkout or a release package)."}
+    if not os.path.isfile(python):
+        return {"ok": False, "say": "%s has no Python to install llama-cpp-python for." % venv_dir(root),
+                "fix": "Make it first: \"%s\" \"%s\" create \"%s\"" % (sys.executable, os.path.abspath(__file__), root)}
+    pin = llama_pin(root, python)
+    if not pin:
+        return {"ok": False, "say": "%s did not name the llama-cpp-python it builds (packaging/llama_cpp_constraints.txt)." % source}
+    pip = [python, "-m", "pip", "install", "--disable-pip-version-check", *options]
+    had = _installed_version(python, "llama-cpp-python") == pin
+    if had:
+        _use_card(root, not cpu_only)
+    if had and not build and "--force-reinstall" not in options and not _engine_fault(root):
+        return {"ok": True, "pin": pin, "say": "llama-cpp-python %s, ELI's own build, is already installed." % pin}
+    work = tempfile.mkdtemp(prefix="eli-llama-")
+    try:
+        if not build:
+            why = _published_engine(root, pin, pip + (["--force-reinstall", "--no-deps"] if had else []), work, cpu_only)
+            if not why:
+                return {"ok": True, "pin": pin, "say": "llama-cpp-python %s installed: ELI's own build for this system." % pin}
+            print("[ELI] ELI's ready-made engine is not used here: %s" % why, flush=True)
+        try:
+            made = subprocess.run([python, source, work], capture_output=True, text=True)
+            prepared = _last_line(made.stdout) if made.returncode == 0 else ""
+            why = _last_line(made.stderr) or "it ended with exit status %d" % made.returncode
+        except (OSError, subprocess.SubprocessError) as exc:
+            prepared, why = "", str(exc)
+        if not prepared or not os.path.isdir(prepared):
+            return {"ok": False, "pin": pin,
+                    "say": "The source of llama-cpp-python %s could not be prepared: %s" % (pin, why),
+                    "fix": "It is downloaded from github.com and checked by its SHA-256 (%s). With a connection, run: %s"
+                           % (LLAMA_SOURCE, again)}
+        maker = "" if cpu_only or cmake else _detected().gpu_vendor
+        for settings in [{"CMAKE_ARGS": cmake}] if cmake else engine_builds(
+                maker, _nvcc(), bool(shutil.which("hipconfig")), bool(shutil.which("glslc"))):
+            built_with = "%s with %s" % (LLAMA_SOURCE, settings["CMAKE_ARGS"])
+            print("[ELI] Building llama-cpp-python %s from %s; this takes several minutes." % (pin, built_with), flush=True)
+            if subprocess.run(pip + [prepared], env=dict(os.environ, **settings)).returncode != 0:
+                why = "it did not build (pip's output above says why)"
+            else:
+                why = _engine_fault(root)
+            if not why:
+                return {"ok": True, "pin": pin, "say": "llama-cpp-python %s installed, built from %s." % (pin, built_with)}
+            print("[ELI] Built with %s: %s" % (settings["CMAKE_ARGS"], why), flush=True)
+        return {"ok": False, "pin": pin, "say": "llama-cpp-python %s does not run here: %s." % (pin, why),
+                "fix": "It is compiled here, which takes CMake and a C++ compiler (%s). Then run: %s" % (
+                    "Visual Studio's Build Tools, 'Desktop development with C++'" if WINDOWS else "xcode-select --install"
+                    if sys.platform == "darwin" else "your system's build-essential, base-devel or gcc-c++", again)}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _published_engine(root: str, pin: str, pip: List[str], work: str, cpu_only: bool) -> str:
+    """Install the build ELI publishes for this system, and an NVIDIA card's CUDA pack beside it: "" when the engine
+    starts, else why not."""
+    try:
+        packs = _gpu_packs()
+        name = packs.engine_wheel(pin)
+        if not name:
+            return "there is none for this system"
+        wheel = os.path.join(work, name.split("-", 1)[1])                 # pip reads what a wheel is from its name
+        carried = os.path.join(root, "gpu-packs", name)                   # a copy of ELI that brings its packs along
+        if os.path.isfile(carried):
+            shutil.copyfile(carried, wheel)
+        else:
+            print("[ELI] Downloading ELI's engine for this system (%s)..." % name, flush=True)
+            packs._download("%s/%s" % (packs.GPU_PACKS_DOWNLOAD, name), wheel)
+    except Exception as exc:
+        return "it could not be downloaded (%s)" % exc
+    if subprocess.run(pip + [wheel]).returncode != 0:
+        return "it could not be installed (pip's output above says why)"
+    _use_card(root, not cpu_only)
+    why = _engine_fault(root)
+    if why and not cpu_only:
+        _use_card(root, False)
+        if not _engine_fault(root):
+            print("[ELI] The engine does not start with this computer's graphics driver (%s), so ELI runs on the processor. "
+                  "After a driver update, run: %s" % (why, llama_command(root)), flush=True)
+            return ""
+    if not why and not cpu_only and "cuda" in packs._ways():
+        subprocess.run([venv_python(root), "-c", "import sys; sys.path[:0] = sys.argv[1:3]; import eli_gpu_pack; "
+                                                 "sys.exit(eli_gpu_pack.install(['--cuda']))",
+                        ROOT, os.path.join(ROOT, "packaging", "pyinstaller")],
+                       env=dict(os.environ, ELI_PROJECT_ROOT=root))
+    return why
+
+
 # Run by the environment's Python from outside the checkout, where `import eli` cannot
 # succeed off the source tree.
 _WHAT_IS_INSTALLED = r"""
@@ -792,9 +1049,12 @@ def verify(root: str) -> Dict[str, object]:
 
 
 def main(argv: List[str]) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")                          # a card's name in a console that lacks a letter
     command = argv[1] if len(argv) > 1 else "status"
     named = [a for a in argv[2:3] if not a.startswith("--")]
-    root = named[0] if named and command != "torch-index" else ROOT
+    root = named[0] if named else ROOT
     if command == "pick":
         python = pick_python(root)
         if not python:
@@ -806,14 +1066,8 @@ def main(argv: List[str]) -> int:
     if command == "versions":
         print("\n".join("%d.%d" % v for v in declared_versions(root)))
         return 0
-    if command == "torch-index" and len(argv) > 2:
-        found = torch_indexes(argv[2])
-        if not found:
-            print("PyTorch publishes no %s build for Python %d.%d on this machine%s." % (
-                argv[2], sys.version_info[0], sys.version_info[1],
-                " with this driver's CUDA" if argv[2] == "cuda" else ""), file=sys.stderr)
-            return 7
-        print("\n".join(found))
+    if command == "hardware":
+        print("\n".join(hardware()))
         return 0
     if command == "status":
         got = status(root)
@@ -843,6 +1097,21 @@ def main(argv: List[str]) -> int:
             print("[ELI] Not installed: %s" % ", ".join(done["failed"]))             # type: ignore[arg-type]
             print("[ELI] What uses them is unavailable until they are; the lines above say why each failed.")
         return 0 if not done["failed"] else 6
+    if command in ("llama", "torch"):
+        rest = argv[3:] if named else argv[2:]
+        build = rest[0] if command == "torch" and rest and not rest[0].startswith("-") else ""
+        got = install_llama(root, rest) if command == "llama" else install_torch(root, build, rest[1:] if build else rest)
+        print("[ELI] %s" % got["say"], flush=True)
+        if got.get("fix"):
+            print("[ELI] %s" % got["fix"])
+        if got["ok"] and command == "llama":                              # what it runs on here, a line per card
+            subprocess.run([venv_python(root), "-m", "eli.core.card_check"], cwd=ROOT,
+                           env=dict(os.environ, ELI_PROJECT_ROOT=os.path.abspath(root)))
+        return 0 if got["ok"] else 9
+    if command == "extras":
+        leave = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--without"]
+        print(",".join(full_extras(root, leave)))
+        return 0
     if command == "verify":
         got = verify(root)
         print(got["say"])

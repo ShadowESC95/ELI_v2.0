@@ -59,11 +59,6 @@ def test_release_workflow_builds_full_windows_portable():
     assert any("windows-portable-full.zip" in run for run in runs)
 
 
-def test_gpu_packs_refresh_on_version_tags():
-    gpu = (ROOT / ".github/workflows/gpu-packs.yml").read_text(encoding="utf-8")
-    assert 'tags: ["v*"]' in gpu or "tags: ['v*']" in gpu
-
-
 def _upload_patterns():
     _name, _job, step = _publish_step()
     return [line[len("dist/"):] for line in _lines(step["with"]["files"]) if line.startswith("dist/")]

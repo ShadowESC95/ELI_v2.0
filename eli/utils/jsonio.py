@@ -1,4 +1,4 @@
-"""Small tolerant JSON readers shared across the runtime."""
+"""Small JSON files: read tolerantly, written whole or not at all."""
 from __future__ import annotations
 
 import json
@@ -20,6 +20,17 @@ def read_json_dict(path: Path) -> Dict[str, Any]:
     except Exception:
         log.debug("could not read %s", path, exc_info=True)
     return {}
+
+
+def write_json(path: Path, data: Any) -> bool:
+    """`data` into ``path``, whole or not at all; False when it could not be kept."""
+    from eli.core.secure_io import secure_write_text
+    try:
+        secure_write_text(path, json.dumps(data, indent=1, ensure_ascii=False))
+        return True
+    except (OSError, TypeError, ValueError):
+        log.debug("could not write %s", path, exc_info=True)
+        return False
 
 
 def read_jsonl_dicts(path: Path) -> List[Dict[str, Any]]:

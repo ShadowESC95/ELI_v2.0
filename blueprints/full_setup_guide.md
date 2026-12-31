@@ -76,12 +76,11 @@ That one command does all of this for you:
    never interferes with the rest of your system. If you have more than one Python, it picks
    the one the most of ELI's packages come ready-made for on your machine (it says which and
    why); `PYTHON=python3.13 bash install.sh` chooses for it.
-4. **Installs the AI engine** built for *your* hardware — CUDA build for NVIDIA, ROCm
-   (or Vulkan) for AMD, Vulkan for Intel Arc, Metal for Mac, or a plain CPU build. On NVIDIA
-   this is usually compiled on your machine, which needs NVIDIA's CUDA toolkit; without it
-   you get the CPU build and the installer says so (`--install-cuda` below fixes that).
-5. **Verifies the GPU actually works** — and warns you loudly if you ended up with the
-   slow CPU version by accident.
+4. **Installs the AI engine** made for *your* hardware — CUDA for NVIDIA, Vulkan for AMD, Intel and
+   integrated graphics, Metal for a Mac with an Apple chip, Vulkan for an Intel Mac. It comes ready-made;
+   nothing has to be installed first.
+5. **Checks that the graphics card gives right answers** — and says so when models run on the
+   processor instead, and why.
 6. **Installs the helper tools** ELI uses to control your desktop — media playback,
    screenshots, clipboard, OCR (screen reading), microphone support.
 7. **Offers to download a model** sized to your graphics card.
@@ -99,7 +98,6 @@ You can add these to the end of `bash install.sh`:
 |---|---|
 | `--yes` | "Don't ask me questions, just use the sensible defaults." (That includes downloading a model sized to your graphics card, unless you also say `--no-model`.) |
 | `--cpu-only` | "Ignore my GPU, run on the processor." (slower, but always works) |
-| `--install-cuda` | "I have an NVIDIA card but no CUDA toolkit — install that for me too." |
 | `--model=qwen2.5-7b` | "Download this specific model while you're at it." |
 | `--auto-model` | "Pick the best model for my hardware and download it." |
 | `--no-model` | "Don't download a model or the memory embedder — I'll add them myself later." (The voice files are still fetched.) |
@@ -115,13 +113,12 @@ bash install.sh --yes --auto-model
 ### Windows
 
 Double-click **`install.bat`** — it launches the full PowerShell installer, which does
-the same job as the Linux one (CUDA install, dependency lock, GPU verification,
+the same job as the Linux one (engine, dependency lock, a check of the graphics card,
 database setup). Options:
 
 ```bat
-install.bat            (normal — NVIDIA CUDA build when it finds an NVIDIA card, CPU otherwise)
+install.bat            (normal — the engine for the graphics card it finds)
 install.bat /cpu       (no GPU / force CPU)
-install.bat /cuda      (also install the CUDA toolkit if missing)
 ```
 
 Then launch with **`eli.bat`**.
@@ -307,7 +304,7 @@ These are the promises the software makes, in plain terms:
 |---|---|
 | "No Python 3 found" or "No Python 3.10 or newer was found" | Install Python from python.org (Windows) or your package manager (`sudo apt install python3`), any version from 3.10 up. Run the installer again; it finds it by itself. |
 | ELI stopped starting after a system or Python upgrade | The workspace was built for the Python you had before. ELI says so when you start it and, if that Python is still installed somewhere, points the workspace back at it with nothing reinstalled. Otherwise run `bash install.sh` (`install.bat` on Windows) to rebuild it: your models, memory and settings are not touched. The release packages are not affected. |
-| ELI is painfully slow | Your AI engine is probably running on CPU. Re-run `bash install.sh --install-cuda` (NVIDIA). The installer tells you at the end whether GPU offload is on. |
+| ELI is painfully slow | Your AI engine is probably running on the processor. `.venv/bin/python -m eli.core.card_check` says what your graphics card did; update its driver and run `bash install.sh` again. |
 | `.venv not found — run install.sh first` | You skipped the install, or you're in the wrong folder. `cd` into the ELI folder and run `./scripts/eli_setup.sh` (GUI) or `bash install.sh` (terminal). |
 | No sound / voice doesn't work | ELI uses the Piper that was installed with it, not one that happens to be on your system. Run `.venv/bin/python -m eli.runtime.voice_assets`, and make sure `ffmpeg` and `portaudio` installed (the installer prints the exact command if it couldn't do it itself). |
 | First reply after launch is slow | Normal — the model loads into memory on first use. A big model can take a minute. |

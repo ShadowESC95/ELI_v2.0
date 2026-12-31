@@ -40,29 +40,7 @@ MODEL_PROVIDER_LABELS = {
 }
 
 
-def _import_eli_gpu_pack():
-    """Load eli_gpu_pack in AppImage/portable (hiddenimport) or dev tree."""
-    import sys
-    try:
-        import eli_gpu_pack
-        return eli_gpu_pack
-    except ImportError:
-        # Expected on portable/dev: module lives under packaging/pyinstaller/.
-        # Do not log exc_info — startup's DEBUG handler prints it as a scary
-        # traceback even though the path fallback below succeeds.
-        log.debug("eli_gpu_pack not on sys.path yet; resolving via packaging tree")
-    candidates = []
-    meipass = getattr(sys, "_MEIPASS", "")
-    if meipass:
-        candidates.append(Path(meipass) / "packaging" / "pyinstaller")
-    candidates.append(_PROJECT_ROOT / "packaging" / "pyinstaller")
-    candidates.append(Path(__file__).resolve().parents[3] / "packaging" / "pyinstaller")
-    for base in candidates:
-        if (base / "eli_gpu_pack.py").is_file():
-            sys.path.insert(0, str(base))
-            import eli_gpu_pack
-            return eli_gpu_pack
-    raise ImportError("eli_gpu_pack not found")
+from eli.core.gpu_pack_runtime import _import_gpu_pack_module as _import_eli_gpu_pack  # noqa: E402
 
 
 def _dialog_gpus() -> List[Dict[str, Any]]:
@@ -195,7 +173,7 @@ class _GpuPackInstallThread(QThread):
     def run(self):
         try:
             gp = _import_eli_gpu_pack()
-            rc = int(gp.install(self._argv, lambda text, _pct: self.progress_text.emit(text)) or 0)
+            rc = int(gp.install(self._argv, self.progress_text.emit) or 0)
             msg = ""
             if rc == 0:
                 dest = gp._eli_root() / "runtime" / "gpu"
@@ -249,13 +227,17 @@ def _pack_is_active() -> bool:
 def _gpu_pack_state() -> Dict[str, Any]:
     """What the GPU pack controls show, for the startup window and the first-run wizard alike.
     The cheap gpu_pack_looks_installed() check comes first: the live probe takes up to 180 s."""
-    from eli.core.hardware_profile import detect_hardware, _llama_gpu_offload_available
+    from eli.core.hardware_profile import _llama_gpu_offload_available
     gp = _import_eli_gpu_pack()
-    backend = gp.pack_backend_for(detect_hardware())
+    backend = gp.pack_backend_for()
     dest = gp._eli_root() / "runtime" / "gpu"
     old = gp.outdated_pack(dest)
+    from eli.core.llama_cpu_compat import gpu_pack_blocked
+    blocked = gpu_pack_blocked()
     if (gp.gpu_pack_looks_installed(dest) or gp.gpu_pack_operational(dest)) and _llama_gpu_offload_available():
         text, verb = f"Active ({gp._pack_backend(dest) or 'GPU'}) — layer offload available.", "Reinstall"
+    elif blocked:
+        return {"text": blocked, "verb": "Install", "cuda": False, "vulkan": False}
     elif gp.pack_switched_off_by_cpu_choice():
         text, verb = ("Installed, but switched off by an earlier \"Use CPU only\" choice. "
                       "Click Enable (no download), then restart ELI."), "Enable"

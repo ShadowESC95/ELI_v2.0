@@ -125,9 +125,8 @@ The least-friction way to feel the jump.
 
 1. **Rent the box.** On RunPod/Vast.ai, launch a **1x 80 GB H100 (or 48 GB A6000)** instance with a
    CUDA image and enough disk (~80 GB for a 70B Q4 file).
-2. **Install ELI.** Clone your repo, run `install.sh` (on NVIDIA it installs a CUDA build of
-   llama-cpp-python 0.3.35 or later — a wheel where the CPU can trust one, else built from source —
-   and checks GPU offload). Use the `.venv`.
+2. **Install ELI.** Clone your repo, run `install.sh` (it installs ELI's engine with CUDA for the
+   NVIDIA card and checks that the card answers rightly). Use the `.venv`.
 3. **Get the model.** Download a 70B GGUF (e.g. Llama-3.3-70B-Instruct Q4_K_M) into the models dir, or
    add it to `catalog.json` and use `model_download`.
 4. **Point ELI at it and put it fully on the GPU:**

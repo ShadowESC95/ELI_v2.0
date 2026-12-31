@@ -17,7 +17,6 @@ card ran on CPU. The kernel-signal rewrite made Linux robust and silently left
 Windows and macOS with nothing.
 """
 import inspect
-import re
 import sys
 from pathlib import Path
 
@@ -76,23 +75,6 @@ def test_macos_handles_unified_memory():
     """Apple Silicon reports no discrete VRAM; a 0 there must not mean 'no GPU'."""
     src = inspect.getsource(hp._detect_hardware_impl)
     assert "darwin" in src and '_vendor == "apple"' in src
-
-
-# ── the frozen-app path (what a downloaded exe actually runs) ──────────────
-def test_gpu_pack_resolves_nvidia_smi_by_path():
-    src = Path("packaging/pyinstaller/eli_gpu_pack.py").read_text(encoding="utf-8")
-    code = "\n".join(l for l in src.splitlines() if not l.strip().startswith("#"))
-    assert "def _smi(" in code, "gpu pack has no path resolver"
-    assert 'shutil.which("nvidia-smi")' in code, "resolver should still try PATH first"
-    assert code.count('smi = shutil.which("nvidia-smi")') == 0, \
-        "gpu pack still looks up nvidia-smi by bare name"
-
-
-def test_gpu_pack_can_read_a_driver_version_off_linux():
-    """/proc/driver/nvidia does not exist on Windows; without a registry read the
-    driver version was unknowable and no CUDA build could be selected."""
-    src = Path("packaging/pyinstaller/eli_gpu_pack.py").read_text(encoding="utf-8")
-    assert "DriverVersion" in src and "win32" in src
 
 
 # ── live sanity on whatever machine runs the suite ─────────────────────────

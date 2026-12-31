@@ -48,7 +48,7 @@ that you should ignore.
 | "Just make it work." | `./ELI_Setup.sh` |
 | `ELI_Setup.sh` says **PySide6 is not installed** | `bash install.sh --yes --auto-model` then `./RUN_ELI.sh` |
 | I want to install now and launch later, separately | `./INSTALL_ELI.sh` then `./RUN_ELI.sh` |
-| My computer has **no NVIDIA graphics card** | `./ELI_Setup.sh` — the hardware check picks the CPU build by itself; to force it: `ELI_INSTALL_CPU_ONLY=1 ./ELI_Setup.sh` |
+| My computer has an AMD or Intel card, or none | `./ELI_Setup.sh` — it takes the engine for what it finds; to leave the card alone: `ELI_INSTALL_CPU_ONLY=1 ./ELI_Setup.sh` |
 | I want ELI's starter models + voices too (big download) | `./RUN_ELI.sh --with-github-assets` (sets ELI up first if it is not yet) |
 | I want to use ELI from my **phone or tablet** | `./scripts/eli_serve.sh --lan --https` |
 | I'm on **Windows** | `install.bat` (or the `Setup.exe` from GitHub Releases) |
@@ -134,7 +134,7 @@ and adds the app-menu icons. It does **not** run the graphical wizard or launch 
 one-click scripts add those niceties on top.
 **Useful options:** `--yes` (no questions; also downloads a model sized to your GPU),
 `--cpu-only` (no GPU), `--skip-torch` (skip PyTorch), `--latest` (newest dependency versions
-instead of the frozen lock), `--install-cuda` (best-effort install of the NVIDIA CUDA toolkit),
+instead of the frozen lock),
 `--model=KEY` / `--no-model` (a specific model / no model and no embedder).
 **To you:** "the manual installer" — most people should use `ELI_Setup.sh` instead.
 
@@ -145,7 +145,7 @@ double-click file; it simply launches the more capable `install.ps1` (PowerShell
 **Command (in the folder):** `install.bat`  — or `install.bat /cpu` for no GPU.
 **What they do:** same idea as `install.sh` — build the environment, verify the GPU,
 initialise databases.
-**Useful options:** `/cpu` (CPU-only), `/cuda` (also install the CUDA toolkit via winget),
+**Useful options:** `/cpu` (CPU-only),
 `/latest` (newest versions instead of the frozen lock).
 **To you:** "the Windows installer." Non-technical Windows users may prefer the
 `Setup.exe` from the GitHub Releases page instead.
@@ -221,8 +221,8 @@ expanded, friendly version of it.
 
 - **"Virtual environment not found":** you launched before installing — run `./ELI_Setup.sh`
   (or `./INSTALL_ELI.sh`) first.
-- **No NVIDIA GPU / install fails on GPU bits:** reinstall the CPU build with
-  `ELI_INSTALL_CPU_ONLY=1 ./ELI_Setup.sh` (or `bash install.sh --cpu-only`).
+- **Trouble with the graphics card:** `.venv/bin/python -m eli.core.card_check` says what it did; to leave it
+  alone, `ELI_INSTALL_CPU_ONLY=1 ./ELI_Setup.sh` (or `bash install.sh --cpu-only`).
 - **ELI has no model / won't answer:** fetch one with `./RUN_ELI.sh --with-github-assets`
   (after `gh auth login`) or `.venv/bin/python -m eli.core.model_download --auto`.
 - **Odd behaviour at startup:** every start through `./RUN_ELI.sh` is logged under

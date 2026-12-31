@@ -69,7 +69,7 @@ package whose source it cannot find is not released.
 | Component | License | Notes |
 |---|---|---|
 | **PySide6** / **shiboken6** (Qt GUI) | LGPL-3.0 (also offered under GPL-2.0/3.0) | Canonical Qt binding for packaged ELI; see the note above |
-| **llama-cpp-python** | MIT | GGUF inference. Releases bundle 0.3.38.2: upstream's 0.3.38 with llama.cpp v1.1.1 (MIT) swapped in by `packaging/llama_source.py` |
+| **llama-cpp-python** | MIT | GGUF inference; built with llama.cpp (MIT) v1.1.1 by `packaging/llama_source.py` as 0.3.38.4, whose wheel carries llama.cpp's `LICENSE`, `AUTHORS` and the licences of what it compiles in. On an Intel Mac it holds **MoltenVK** (Apache-2.0) |
 | **faiss-cpu** | MIT (with BSD-3-Clause parts) | Vector memory index |
 | **faster-whisper** / **ctranslate2** | MIT | Local speech-to-text |
 | **Intel oneMKL**, **Intel OpenMP runtime** | Intel Simplified Software License; Intel End User License Agreement for Developer Tools (a redistributable) | Inside ctranslate2: oneMKL in its x86-64 builds, the OpenMP runtime on Windows and Intel Macs. Terms: `packaging/notices/` |

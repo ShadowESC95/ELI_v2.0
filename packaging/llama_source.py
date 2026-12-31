@@ -28,6 +28,7 @@ nothing and succeeds.
 from __future__ import annotations
 
 import hashlib
+import platform
 import re
 import shutil
 import sys
@@ -41,25 +42,15 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PIN = HERE / "llama_cpp_constraints.txt"
 
-# upstream's release v0.3.38 of the bindings, then the llama.cpp release named in LLAMA_CPP_TAG (rather than the
-# one 0.3.38 vendors, f5e6915c2: a model family newer than that fails with "unknown model architecture"). A moved
-# tag or a changed archive stops the build. `--propose TAG` moves LLAMA_CPP to another llama.cpp release, when the
-# owner chooses to: a release of ELI keeps the llama.cpp it was built with, on every machine.
 LLAMA_CPP_TAG = "v1.1.1"
 BINDINGS = ("https://github.com/abetlen/llama-cpp-python/archive/12b4de4141a7419080b451b8254a21abc99fb97f.tar.gz",
             "c36e3f5e18be4022ce4796b500964878a6440ebe57d0ffc366195c9115715f7e")
 LLAMA_CPP = ("https://github.com/ggml-org/llama.cpp/archive/1579b02545274244eb159d204218d8dfab37baf0.tar.gz",
              "4dbb399c78926173db017bf6305c2293193d6701def327ecb886790ec8016862")
+# Vulkan on macOS (Apache 2.0): what an Intel Mac's engine reaches its card through (_MAC_ENGINE).
+MOLTENVK = ("https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar",
+            "f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e")
 
-# What the bindings do first, once libllama is open: load the backends of a build that keeps them in
-# libraries of their own (GGML_BACKEND_DL). The packaged apps for Linux and Windows are such a build,
-# with one CPU backend for each level of x86 instructions (GGML_CPU_ALL_VARIANTS), and ggml loads the one
-# this processor runs best. llama.cpp looks for them only beside the program and in the current folder,
-# never in llama_cpp/lib, so the bindings load them from there. A packaged app holds copies of libggml
-# under several file names, and each copy has a registry of backends of its own: libllama's is reached
-# through libllama itself (dlsym searches the libraries it was linked with) or, on Windows, where a DLL
-# exports only its own functions, through ggml.dll, which Windows loads once by name. A build with its
-# backends linked in has them registered already, and nothing more is loaded.
 _LOAD_BACKENDS = '''
 
 # ELI (packaging/llama_source.py): a build whose backends are libraries of their own (GGML_BACKEND_DL)
@@ -86,12 +77,28 @@ def ggml_backend_load_all_from_path(dir_path: bytes, /):
 
 
 if ggml_backend_reg_count() == 0:
+    if os.name == "nt":  # Windows looks for what a backend needs beside the program, not beside the backend
+        for _needed in ("cudart64*.dll", "cublasLt64*.dll", "cublas64*.dll"):
+            for _found in _base_path.glob(_needed):
+                ctypes.CDLL(str(_found))
+    # MoltenVK, an Intel Mac's way to its card: quiet, and without the Metal feature that ends the program on some cards
+    os.environ.setdefault("MVK_CONFIG_LOG_LEVEL", "1")
+    os.environ.setdefault("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "0")
     ggml_backend_load_all_from_path(os.fsencode(_base_path))
 '''
 
-# Every backend library a GGML_BACKEND_DL build makes (one per CPU variant) goes beside libllama, where
-# the bindings load them from: llama.cpp installs them in bin/ under the install root, which for a wheel
-# is site-packages itself, and upstream's CMakeLists installs only the backends it names.
+# A graphics library can end the program as it is loaded (a broken driver): with ELI's switch on it is left alone. The
+# CUDA pack has Vulkan's too, for another maker's card beside the NVIDIA one; ELI names it here on every other computer.
+_LOAD_ONE = "bool silent, const char * user_search_path) {\n"
+_LOAD_ONE_OR_NOT = _LOAD_ONE + '''    // ELI (packaging/llama_source.py)
+    const char * processor_only = std::getenv("ELI_DISABLE_GPU_PACK");
+    const char * without = std::getenv("ELI_ENGINE_WITHOUT");
+    if ((processor_only && std::string(processor_only) == "1" && std::string(name) != "cpu" && std::string(name) != "blas") ||
+        (without && std::string(without) == name)) {
+        return nullptr;
+    }
+'''
+
 _INSTALL_BACKENDS = '''
     # ELI (packaging/llama_source.py): the backends of a GGML_BACKEND_DL build, beside libllama
     if (GGML_BACKEND_DL)
@@ -99,11 +106,68 @@ _INSTALL_BACKENDS = '''
             llama_cpp_python_install_target(${backend})
         endforeach()
     endif()
+    if (APPLE AND GGML_VULKAN AND TARGET ggml-vulkan)
+        # found beside the backend that needs it, never in the folder it was built from
+        set_target_properties(ggml-vulkan PROPERTIES INSTALL_RPATH_USE_LINK_PATH FALSE)
+        install(FILES ${Vulkan_LIBRARY} DESTINATION ${SKBUILD_PLATLIB_DIR}/llama_cpp/lib)
+    endif()
 '''
 
-# (file, text upstream has, text ELI's build needs), each found exactly once or the build stops: where
-# 0.3.38's llama_cpp.py disagrees with v1.1.1's include/llama.h and ggml/include/ggml.h (check_bindings
-# lists them; its mtmd_cpp.py agrees), and the loading of backends kept in libraries of their own.
+# One build for every computer of a kind: it carries a CPU backend per processor level and ggml loads the best this
+# processor runs, so nothing is compiled for one computer's processor and dies on another's.
+_APPLE = "    # Architecture detection and settings for Apple platforms\n"
+_EVERY_PROCESSOR = '''    # ELI (packaging/llama_source.py): what a build has unless told otherwise; -DGGML_NATIVE=ON is for this processor alone
+    if (APPLE AND NOT GGML_NATIVE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")  # every Apple chip runs the M1's instructions
+        set(GGML_NATIVE "OFF" CACHE BOOL "ggml: optimize for this processor")
+        string(APPEND CMAKE_C_FLAGS " -mcpu=apple-m1")
+        string(APPEND CMAKE_CXX_FLAGS " -mcpu=apple-m1")
+    elseif (NOT GGML_NATIVE AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|aarch64)$")
+        set(GGML_NATIVE "OFF" CACHE BOOL "ggml: optimize for this processor")
+        set(GGML_BACKEND_DL "ON" CACHE BOOL "ggml: backends as libraries of their own")
+        set(GGML_CPU_ALL_VARIANTS "ON" CACHE BOOL "ggml: a CPU backend per processor level")
+    endif()
+
+'''
+
+# One file per library. A wheel holds no links, so libllama.so, .so.0 and .so.0.0.1 were three copies in it, and
+# llama.cpp's own install folders held three more: the CUDA pack was 1.2 GB for a library of 0.7 GB.
+_TARGET = '''    if(NOT TARGET ${target})
+        return()
+    endif()
+'''
+_ONE_NAME = '''    # ELI (packaging/llama_source.py): one name per library
+    set_property(TARGET ${target} PROPERTY VERSION)
+    set_property(TARGET ${target} PROPERTY SOVERSION)
+'''
+
+# Upstream switches Metal on for every Mac, whatever was asked for. llama.cpp's Metal programs are written for Apple's
+# chips: on an Intel Mac's card they fail or give wrong text. Its card is used through Vulkan instead, which MoltenVK
+# passes to Metal.
+_UPSTREAM_MAC = '''            set(GGML_F16C "OFF" CACHE BOOL "ggml: enable F16C" FORCE)
+        endif()
+
+        # Metal settings (enable for both architectures)
+        set(GGML_METAL "ON" CACHE BOOL "ggml: enable Metal" FORCE)
+'''
+_MAC_ENGINE = '''            set(GGML_F16C "OFF" CACHE BOOL "ggml: enable F16C" FORCE)
+            # ELI (packaging/llama_source.py): a setting given to the build counts, these are what it has without one
+            set(GGML_METAL "OFF" CACHE BOOL "ggml: enable Metal")
+            set(GGML_VULKAN "ON" CACHE BOOL "ggml: use Vulkan")
+            set(Vulkan_LIBRARY "${CMAKE_CURRENT_SOURCE_DIR}/vendor/MoltenVK/libMoltenVK.dylib" CACHE FILEPATH "MoltenVK")
+        endif()
+
+        set(GGML_METAL "ON" CACHE BOOL "ggml: enable Metal")
+'''
+
+# The wheel carries llama.cpp's licence and the licences of what its libraries compile in (libmtmd: xxHash,
+# the SHA-256 and rotate-bits code), beside the bindings' own: upstream's wheel holds only its LICENSE.md,
+# scikit-build-core copies each match to the wheel's .dist-info/licenses/, under its path here.
+_LICENSE_FILES = (
+    'wheel.license-files = ["LICEN[CS]E*", "vendor/llama.cpp/LICENSE", "vendor/llama.cpp/AUTHORS", '
+    '"vendor/llama.cpp/licenses/*", "vendor/llama.cpp/vendor/**/LICEN[CS]E*", "vendor/MoltenVK/LICENSE"]\n'
+    'wheel.exclude = ["/bin", "/lib"]\n')
+
+# (file, upstream's text, what this build has there); each has to be found exactly once.
 BINDING_CHANGES = (
     ("llama_cpp/llama_cpp.py", "LLAMA_SESSION_VERSION = 10\n", "LLAMA_SESSION_VERSION = 11\n"),
     ("llama_cpp/llama_cpp.py", "LLAMA_STATE_SEQ_VERSION = 3\n", "LLAMA_STATE_SEQ_VERSION = 4\n"),
@@ -128,13 +192,14 @@ BINDING_CHANGES = (
      "ctypes_function = ctypes_function_for_shared_library(_lib)\n" + _LOAD_BACKENDS),
     ("CMakeLists.txt", "    llama_cpp_python_install_target(ggml-vulkan)\n",
      "    llama_cpp_python_install_target(ggml-vulkan)\n" + _INSTALL_BACKENDS),
+    ("vendor/llama.cpp/ggml/src/ggml-backend-reg.cpp", _LOAD_ONE, _LOAD_ONE_OR_NOT),
+    ("CMakeLists.txt", _TARGET, _TARGET + _ONE_NAME),
+    ("CMakeLists.txt", _APPLE, _EVERY_PROCESSOR + _APPLE),
+    ("CMakeLists.txt", _UPSTREAM_MAC, _MAC_ENGINE),
+    ("pyproject.toml", 'wheel.packages = ["llama_cpp"]\n', 'wheel.packages = ["llama_cpp"]\n' + _LICENSE_FILES),
 )
 
 
-# The llama.cpp log lines ELI's load planner reads (eli/core/load_plan.py, parse_footprint), as the
-# source writes them: (file, the format between its quotes, what llama.cpp fills it with; None: a name
-# the line is built with). A llama.cpp that writes one differently stops the build here, and
-# tests/test_load_plan.py holds the planner's reading to each line as filled in.
 LOG_FORMATS = (
     ("src/llama-model.cpp", r"load_tensors: layer %3d assigned to device %s, is_swa = %d\n", (3, "CUDA0", 0)),
     ("src/llama-kv-cache.cpp", r"%s: layer %3d: dev = %s\n", ("llama_kv_cache", 3, "CUDA0")),
@@ -153,11 +218,6 @@ LOG_FORMATS = (
 )
 
 
-# The llama.cpp build options ELI's installers and workflows pass (-D<name>=..., CMake's own CMAKE_* aside).
-# CMake takes an option it does not know without a word, so a renamed one builds the wrong engine:
-# llama.cpp renamed GGML_HIPBLAS to GGML_HIP, and install.sh's ROCm build went on succeeding as a
-# processor-only build, so its Vulkan fallback never ran. A llama.cpp that does not define one of these
-# stops the build here, and tests/test_llama_runtime_pin.py holds every such flag ELI passes to this list.
 BUILD_OPTIONS = ("GGML_BACKEND_DL", "GGML_CPU_ALL_VARIANTS", "GGML_CUDA", "GGML_HIP", "GGML_METAL", "GGML_NATIVE",
                  "GGML_VULKAN")
 
@@ -210,11 +270,25 @@ def _fetch(source: tuple, into: Path) -> None:
         raise SystemExit(f"{url}: sha256 is {found}, expected {sha256}")
     unpacked = into.parent / (sha256 + ".src")
     _unpack(archive, unpacked)
-    # an archive holds one folder, named after the repository and commit
     (top,) = unpacked.iterdir()
     top.rename(into)
     shutil.rmtree(unpacked)
     archive.unlink()
+
+
+def intel_mac() -> bool:
+    return sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+def add_moltenvk(root: Path) -> None:
+    """MoltenVK's library and licence into the source tree, where _MAC_ENGINE has the build look for them."""
+    whole = root / "vendor" / "MoltenVK.whole"
+    _fetch(MOLTENVK, whole)
+    into = root / "vendor" / "MoltenVK"
+    into.mkdir()
+    shutil.copy2(whole / "MoltenVK" / "dynamic" / "dylib" / "macOS" / "libMoltenVK.dylib", into)
+    shutil.copy2(whole / "LICENSE", into)
+    shutil.rmtree(whole)
 
 
 def _unpack(archive: Path, dest: Path) -> None:
@@ -222,8 +296,6 @@ def _unpack(archive: Path, dest: Path) -> None:
         if hasattr(tarfile, "data_filter"):
             tar.extractall(dest, filter="data")
             return
-        # A Python from before extraction filters (the last 3.10 with installers is one): the same
-        # rule by hand, every entry a file, folder or link that stays inside the folder.
         inside = dest.resolve()
         for entry in tar.getmembers():
             path = dest / entry.name
@@ -248,21 +320,10 @@ def apply_binding_changes(root: Path) -> None:
         path.write_text(text.replace(old, new), encoding="utf-8")
 
 
-# ── the bindings held to the headers of the llama.cpp they are built with ──────────────────────────
-# A structure field the bindings lack, add or place elsewhere moves every field after it (a crash, or
-# a setting written into its neighbour); a function the library does not have stops the import; a
-# function given another number of arguments, or a structure passed by value at another size, corrupts
-# the stack; a constant that differs is handed to the library (a saved model state carries
-# LLAMA_STATE_SEQ_VERSION). Upstream's own bindings are not always right for the llama.cpp they ship
-# (0.3.38's say LLAMA_STATE_SEQ_VERSION 3 where its llama.h says 4), so every build checks them, and the
-# test suite checks an installed llama-cpp-python against the headers it carries (site-packages/include).
 BOUND_MODULES = ("llama_cpp/llama_cpp.py", "llama_cpp/mtmd_cpp.py")
-# the decorators a bound function is declared with: upstream's for libllama, ELI's for libggml (_LOAD_BACKENDS)
 BINDING_DECORATORS = ("ctypes_function", "ggml_function")
-# where the headers are in the source tree (an installed llama-cpp-python has them all in one folder)
 SOURCE_HEADER_DIRS = ("vendor/llama.cpp/include", "vendor/llama.cpp/ggml/include", "vendor/llama.cpp/tools/mtmd")
 
-# what a C type takes in a structure: its size, or a pointer, or a structure by name
 _C_SCALARS = {"bool": "i1", "char": "i1", "int8_t": "i1", "uint8_t": "i1", "int16_t": "i2", "uint16_t": "i2",
               "int": "i4", "unsigned": "i4", "unsigned int": "i4", "int32_t": "i4", "uint32_t": "i4",
               "int64_t": "i8", "uint64_t": "i8", "size_t": "i8", "float": "f4", "double": "f8"}
@@ -374,7 +435,6 @@ def header_declarations(header_dirs) -> dict:
             v = _int(value, known)
             if v is not None:
                 known[name] = v
-    # without preprocessor lines, and strings emptied: a DEPRECATED message names the function to use instead
     code = "\n".join(re.sub(r'"(?:\\.|[^"\\\n])*"', '""', re.sub(r"^[ \t]*#[^\n]*$", " ", t, flags=re.M))
                      for t in texts)
     for m in re.finditer(r"\benum\s+\w*\s*\{", code):
@@ -387,7 +447,7 @@ def header_declarations(header_dirs) -> dict:
                 known[name.strip()] = v
             nxt = v + 1 if v is not None else None
     typedefs: dict = {}
-    for _ in range(3):           # a typedef of a typedef
+    for _ in range(3):
         for m in re.finditer(r"\btypedef\s+([^;{}()]+?)\s*\(\s*\*\s*(\w+)\s*\)", code):
             typedefs[m.group(2)] = "ptr"
         for m in re.finditer(r"\btypedef\s+([^;{}()]+?)\b(\w+)\s*;", code):
@@ -407,7 +467,7 @@ def header_declarations(header_dirs) -> dict:
             continue
         members = []
         for decl in _split_top(body, ";"):
-            if "{" in decl:                   # a union or structure inside: one member, of its own size
+            if "{" in decl:
                 after = decl[decl.rindex("}") + 1:].strip()
                 members.append((after or None, "agg"))
             else:
@@ -508,7 +568,7 @@ def binding_mismatches(bound: dict, headers: dict) -> list[str]:
     for name, members in bound["structs"].items():
         c = headers["structs"].get(name)
         if c is None:
-            continue                          # a helper of the bindings' own, not a C structure
+            continue
         if len(c) != len(members) or not all(_same_member(a, b) for a, b in zip(c, members)):
             problems.append(f"struct {name}: the header has {c}, the bindings {members}")
     for name, (restype, argtypes) in bound["functions"].items():
@@ -557,8 +617,10 @@ def prepare(dest: Path) -> Path:
     _fetch(BINDINGS, root)
     vendor = root / "vendor" / "llama.cpp"
     if vendor.exists():
-        shutil.rmtree(vendor)  # an empty submodule folder in the archive
+        shutil.rmtree(vendor)
     _fetch(LLAMA_CPP, vendor)
+    if intel_mac():
+        add_moltenvk(root)
     apply_binding_changes(root)
     problems = check_bindings(root, [root / d for d in SOURCE_HEADER_DIRS])
     problems += [f"the load planner reads a log line this llama.cpp does not write: {f}"
@@ -572,9 +634,6 @@ def prepare(dest: Path) -> Path:
     return root
 
 
-# ── moving to another llama.cpp release ─────────────────────────────────────────────────────────────────────
-# What a llama.cpp release can read, from its own source: the architecture names (src/llama-arch.cpp's
-# LLM_ARCH_NAMES) and the pre-tokenizer names its vocabulary loader accepts (src/llama-vocab.cpp).
 _ARCH_NAME = re.compile(r'\{\s*LLM_ARCH_[A-Z0-9_]+\s*,\s*"([^"]+)"\s*\}')
 _PRE_TOKENIZER = re.compile(r'tokenizer_pre\s*==\s*"([^"]+)"')
 _LLAMA_REPO = "ggml-org/llama.cpp"
@@ -599,7 +658,7 @@ def _github(url: str, accept: str = "application/vnd.github+json") -> bytes:
 def _tag_commit(tag: str) -> str:
     import json
     ref = json.loads(_github(f"https://api.github.com/repos/{_LLAMA_REPO}/git/ref/tags/{tag}"))["object"]
-    if ref["type"] == "tag":          # an annotated tag points at a tag object, which points at the commit
+    if ref["type"] == "tag":
         ref = json.loads(_github(f"https://api.github.com/repos/{_LLAMA_REPO}/git/tags/{ref['sha']}"))["object"]
     return ref["sha"]
 

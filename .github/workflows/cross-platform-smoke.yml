@@ -177,6 +177,10 @@ jobs:
           tests/test_device_names.py
           tests/test_install_script.py
           tests/test_env_repair.py
+          tests/test_llama_runtime_pin.py
+          tests/test_llama_cpu_compat.py
+          tests/test_gpu_pack.py
+          tests/test_card_check.py
           tests/test_linux_build_baseline.py
           tests/test_test_files_stay_sparse.py
           tests/test_gui_names_resolve.py

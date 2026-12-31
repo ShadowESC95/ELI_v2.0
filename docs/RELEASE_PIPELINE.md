@@ -35,20 +35,37 @@ produces on the Release page:
 | `RELEASE_NOTES.md` | Release summary stub |
 | `SHA256SUMS.txt` | checksums for all of the above |
 
-Pushing a version tag also runs the **`gpu-packs`** workflow (CUDA + Vulkan llama-cpp-python
-wheels used by `ELI --install-gpu-pack`), which builds only the packs this version does not
-have yet. A published pack is never replaced: installed apps download it at any moment, and
-2.5.31's tag rebuilt the Linux CUDA pack under apps that were updating (half a file, then a
-404). A different build is a different version.
+## The engines before the tag
 
-The bundles and the packs are built from one llama-cpp-python source,
-`packaging/llama_source.py`: upstream's release with a newer llama.cpp, under the
-version in `packaging/llama_cpp_constraints.txt`. To change it, change those two
-files, run the `gpu-packs` workflow, and tag once the packs are published. An app
-only takes a pack of its own version, so apps already installed keep the packs
-they have and the old assets stay on the release. At v2.5.45 that version is
-0.3.38.2 (llama.cpp v1.1.1). Installs from source (`install.sh`, `install.ps1`) still take upstream's
-release from PyPI, 0.3.35 or newer.
+`gpu-packs.yml` builds one engine per kind of computer from `packaging/llama_source.py` and publishes them to this
+repository's `gpu-packs` release, each at the version in `packaging/llama_cpp_constraints.txt`:
+
+| File | For |
+|---|---|
+| `vulkan-…linux_x86_64`, `…win_amd64` | AMD, Intel and Qualcomm cards, integrated graphics, and NVIDIA cards whose driver is too old for CUDA; the installers' ready-made engine |
+| `vulkan-…linux_aarch64` | ARM Linux |
+| `vulkan-…macosx_13_0_x86_64` | Intel Macs: Vulkan through MoltenVK, which is inside. llama.cpp's Metal code is written for Apple's chips |
+| `metal-…macosx_14_0_arm64` | Macs with an Apple chip |
+| `cuda-…linux_x86_64`, `…win_amd64` | NVIDIA cards. Vulkan is inside for another maker's card beside one, and is loaded only then |
+
+Installed apps, the installers and the Mac builds take theirs from there. When the pin moves, run
+`gh workflow run gpu-packs.yml --ref main` (a push to `main` that changes the pin or `llama_source.py` starts it too), wait
+for it (the CUDA builds take longest), then tag: the version guard stops a tag whose files are not all published. Run on
+another branch it builds and starts them all and publishes nothing. A published file is never replaced: installed apps
+download it at any moment, and 2.5.31's tag rebuilt the Linux CUDA pack under apps that were updating (half a file, then a
+404). A different build is a different version, and an app only takes a pack of its own.
+
+An engine built with nothing said has one CPU library per processor level (x86-64 and ARM Linux), and ggml loads the best
+this processor runs; on an Apple chip it is built for the M1, which every later one runs. `packaging/llama_source.py` sets
+this, installs the libraries into `llama_cpp/lib` and has the bindings load them.
+
+## A card is asked before it is used
+
+`eli/core/card_check.py` runs a small model on each graphics card and on the processor, in a process of its own, and compares
+the answers. A card that gives others, or ends the test, is left out and the rest are used; the verdict is kept in
+`artifacts/card_check.json` until the engine or a driver changes. `python -m eli.core.card_check` says what it found.
+
+## What every bundle holds
 
 All frozen bundles include the Piper voices of the project's `local-assets-v2.1`
 release (the voices cleared for redistribution, pulled at build time by
@@ -59,27 +76,18 @@ GGUF chat/vision/image model weights remain first-run downloads into the per-use
 
 ## GPU acceleration in frozen builds
 
-The bundles ship the **CPU** llama.cpp build (a CUDA build crashes on
-machines without NVIDIA drivers). macOS uses the Metal build — Apple GPUs
-work out of the box. NVIDIA machines add CUDA via the **GPU pack**:
+The Windows and Linux bundles run models on the processor until they have the **GPU pack** for the card found, which the
+app offers on its first start. The Mac apps carry their graphics library themselves and need none.
 
 ```
 ELI --install-gpu-pack        # AppImage: ./ELI_v2-*.AppImage --install-gpu-pack
 ```
 
-(the Windows Setup does not download it: on first start the app offers the pack
-for whichever GPU it finds, NVIDIA, AMD or Intel, with a progress window;
-`ELI-Server.exe --install-gpu-pack` shows console progress). The
-pack downloads the matching CUDA build (from the `gpu-packs` pre-release, or
-the official llama-cpp-python wheel index when it has that version) into `<ELI root>/runtime/gpu`, which shadows the bundled CPU
-copy on the next launch (`llama_cpp` is collected as on-disk files via
-`module_collection_mode` precisely so sys.path priority can do this).
+(`ELI-Server.exe --install-gpu-pack` shows console progress on Windows.) It downloads the pack for this computer from the
+`gpu-packs` release into `<ELI root>/runtime/gpu`, starts it, has the card answer beside the processor, and keeps it only when
+it does; otherwise it tries the next one for that card and in the end says why models stay on the processor. The pack is
+used from the next launch. `--vulkan` and `--cuda` ask for one kind.
 `ELI --remove-gpu-pack` takes it out again.
-AMD, Intel (Arc or integrated) and Qualcomm Adreno GPUs use CI-built **Vulkan** wheels (no official prebuilt
-ones exist): the `gpu-packs` workflow in ELI_v2.0 compiles llama-cpp-python
-with `-DGGML_VULKAN=on` and publishes to the `gpu-packs` pre-release;
-`--install-gpu-pack` picks them automatically on those GPUs (`--vulkan` forces
-Vulkan). Drivers already ship the Vulkan loader the wheel needs.
 
 ## Moving parts
 
@@ -95,6 +103,7 @@ Vulkan). Drivers already ship the Vulkan loader the wheel needs.
 | `packaging/linux/glibc_floor.py` | Reads the oldest glibc a built bundle starts on out of its binaries. |
 | `packaging/linux/trim_bundle.py` | Takes Qt's GTK theme and GLib network plug-ins, and every library only they need, out of the Linux bundle (see the end of this page). |
 | `packaging/llama_source.py` + `packaging/llama_cpp_constraints.txt` | The llama-cpp-python every bundle and GPU pack is built from, and its version. |
+| `.github/workflows/gpu-packs.yml` | The engine for each kind of computer, published to the `gpu-packs` release ("The engines before the tag"). |
 | `packaging/lock_constraints.py` | Turns `requirements.lock.txt` into the constraints every build job installs under (`PIP_CONSTRAINT`). |
 | `packaging/ci_linux_deps.sh` / `packaging/ci_fetch_assets.sh` | The Linux build's system libraries and Python stack (CPU torch first); the voices and the embedder every build bundles. |
 | `requirements-build.txt` | Pinned build tooling (PyInstaller etc.) for reproducible builds. |

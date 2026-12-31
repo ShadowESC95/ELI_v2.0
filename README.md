@@ -239,7 +239,7 @@ cd ELI_v2.0
 bash install.sh                 # interactive: report → plan → install → pick model(s)
 ./scripts/eli_launch.sh         # launch the desktop app (first run shows a quick setup)
 ```
-Flags: `--yes` (no prompts) · `--install-cuda` (auto-install CUDA toolkit) · `--cpu-only` ·
+Flags: `--yes` (no prompts) · `--cpu-only` (leave the graphics card alone) ·
 `--model=qwen2.5-7b` / `--no-model`.
 With several Pythons installed, the installer uses the one the most of ELI's packages come
 ready-made for on your machine, and the newest PyTorch build your GPU and driver can run.
@@ -249,7 +249,7 @@ no password, and otherwise prints the one `sudo apt-get install …` command to 
 
 **Windows** (double-click `install.bat`, or PowerShell):
 ```powershell
-.\install.bat            # CUDA + frozen lock + GPU verify
+.\install.bat            # the engine for your graphics card, frozen lock
 .\eli.bat                # launch
 ```
 
@@ -265,7 +265,7 @@ builds, and future families, as long as:
 
 - The file is a **chat/instruct** GGUF. Embedder-only weights (kept under `models/embeddings/`),
   vision projectors and draft heads are recognised and left out of the chat picker.
-- **llama-cpp-python** (0.3.35 or newer) on your hardware can load it — ELI's smart-fit scales
+- ELI's engine (llama.cpp v1.1.1 at this version) can load it — ELI's smart-fit scales
   layers, context, and batch to the VRAM/RAM you have.
 - For best reply quality, the GGUF should carry an embedded **`tokenizer.chat_template`** (most
   modern instruct quants do). ELI uses that template first; for a file without one it picks a

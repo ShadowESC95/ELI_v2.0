@@ -38,7 +38,7 @@ Markdown is present.
 | `test_readme_counts.py` | README's capability count equals the manifest total and is stated consistently, its "N+" floors still hold, and it names no document format the reader cannot open | 4 |
 | `test_symbol_inventory.py` | every public function, class and method in every safely importable `eli` module is callable with a usable signature (one case per symbol; GUI, image-engine and other side-effecting modules skipped), and the inventory has not collapsed | 2 |
 | `test_agents_contract.py` | every bus agent has a name and a callable `run()`, and on an irrelevant input returns an `AgentResult` that self-gates rather than inventing evidence (one case per agent for each) | 2 |
-| `test_release_assets.py` | the release workflow builds and publishes the source artifacts (wheel, deb, wheelhouse, release notes, the full Windows portable), and GPU packs refresh on version tags | 8 |
+| `test_release_assets.py` | the release workflow builds and publishes the source artifacts (wheel, deb, wheelhouse, release notes, the full Windows portable) | 7 |
 | `test_repo_parity.py` | `tools/repo_parity.py` exists and, when a v3 checkout is on the machine, finds no unexplained v2/v3 divergence and no prompt guard missing from v3 (skips otherwise) | 3 |
 | `test_no_silent_swallow.py` | Ratchet: the silent `except: pass` count (`CEILING`) and the log-only catch-all count (`LOG_ONLY_CEILING`) in `eli/` must not grow (observability) | 1 |
 

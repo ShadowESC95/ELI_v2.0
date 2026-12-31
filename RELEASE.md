@@ -39,7 +39,7 @@ AppImage CI publishes is the PyInstaller build instead (`packaging/linux/build-a
 | `SHA256SUMS.txt`, `RELEASE_NOTES.md` | Checksums and notes for the release |
 
 **Source installs:** `./ELI_Setup.sh` (portable tarball) / `ELI_Setup.bat` (Windows portable zip)
-→ GUI wizard → `eli.setup.hardware_policy` → one `install.sh` / `install.ps1` run. Core stages
+→ GUI wizard → one `install.sh` / `install.ps1` run, whose `scripts/eli_env.py` picks the engine for the card. Core stages
 (env, DB, nomic, voice, chat GGUF) hard-fail until present. OS tools (mpv, tesseract, …)
 best-effort. The frozen builds (`.exe`, `.zip`, `.dmg`, AppImage) need none of this: they offer
 the GPU pack and a model on first start.

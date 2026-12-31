@@ -588,11 +588,10 @@ def _macos_accelerators() -> Optional[List[Dict[str, Any]]]:
         free_b, used_b = _stat("vramFreeBytes"), _stat("vramUsedBytes", "In use system memory")
         name = item.get("model") or item.get("IOGLBundleName") or item.get("IOClass") or "GPU"
         name = (name.decode("utf-8", "replace") if isinstance(name, bytes) else str(name)).strip("\x00 ")
-        apple = "apple" in name.lower() or "AGX" in str(item.get("IOClass") or "")
+        driver = str(item.get("IOClass") or "")
+        vendor = "apple" if "AGX" in driver else _vendor_of(f"{name} {driver}") or "unknown"
         cards.append({
-            "index": len(cards), "name": name, "vendor": "apple" if apple else (
-                "amd" if "amd" in str(item.get("IOClass") or "").lower() else "unknown"),
-            "integrated": apple,
+            "index": len(cards), "name": name, "vendor": vendor, "integrated": vendor in ("apple", "intel"),
             "total_mb": None if free_b is None or used_b is None else (free_b + used_b) / 1_048_576,
             "free_mb": None if free_b is None else free_b / 1_048_576,
             "used_mb": None if used_b is None else used_b / 1_048_576,
@@ -953,9 +952,7 @@ def _is_integrated_gpu_name(name: str, vendor: str = "") -> bool:
         return False
     low = (name or "").lower()
     v = (vendor or "").lower()
-    if v == "apple" or any(k in low for k in ("apple m1", "apple m2", "apple m3", "apple m4")):
-        return True
-    if sys.platform == "darwin" and any(k in low for k in ("apple", "m1", "m2", "m3", "m4")):
+    if v == "apple" or "apple" in low:
         return True
     if v == "intel" or any(k in low for k in ("intel", "iris", "uhd")):
         return "arc" not in low
@@ -1425,6 +1422,13 @@ def _llama_cpp_cards() -> Optional[List[Dict[str, Any]]]:
              "backend": d.name} for d in found] or None
 
 
+def a_separate_card_beside_nvidia() -> bool:
+    """A card of another maker with memory of its own, which an engine for NVIDIA's cards alone leaves idle."""
+    cards = _windows_dxgi_adapters() or _amd_cards() or []
+    return any(c["vendor"] != "nvidia" and not c["integrated"] for c in cards) or any(
+        arc for _name, arc in _linux_intel_display_adapters())
+
+
 def _cards_in_use(cards: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The cards llama.cpp loads onto: the discrete ones, or the integrated ones when there is no
     discrete one."""
@@ -1576,50 +1580,6 @@ def describe_gpus(telemetry: Optional[Dict[str, Any]] = None) -> str:
     used = f", {t['used_mb']} MiB used" if t.get("used_mb") is not None else ""
     free = f", {t['free_mb']} MiB free" if t.get("free_mb") is not None else ""
     return f"{t.get('name') or 'GPU'}{note}: {t.get('total_mb')} MiB total{used}{free}{driver}"
-
-
-def gpu_offload_unavailable_message(
-    *,
-    gpu_vendor: str = "",
-    gpu_integrated: bool = False,
-    vulkan_available: bool = False,
-) -> str:
-    """User-facing hint when llama.cpp reports no active GPU backend."""
-    vendor = (gpu_vendor or "").lower()
-    if gpu_integrated:
-        kind = integrated_gpu_label("", vendor)
-        if vendor == "qualcomm":
-            return (
-                f"⚠️ GPU offload unavailable; running CPU-only. "
-                f"{kind} detected — install the Vulkan GPU pack "
-                f"(ELI --install-gpu-pack --vulkan) and keep batch ≤ 32."
-            )
-        if vendor in ("intel", "amd", "apple"):
-            hint = (
-                "install the Vulkan GPU pack (ELI --install-gpu-pack --vulkan)"
-                if vulkan_available or vendor != "apple"
-                else "install GPU drivers / vulkan-icd, then the Vulkan GPU pack"
-            )
-            return (
-                f"⚠️ GPU offload unavailable; running CPU-only. "
-                f"{kind} budget is still used for layer sizing — {hint} to offload."
-            )
-    if vendor == "nvidia":
-        return (
-            "⚠️ GPU offload unavailable; running CPU-only. "
-            "Check NVIDIA driver/CUDA runtime or reinstall the GPU pack "
-            "(ELI --install-gpu-pack --force)."
-        )
-    if vendor == "amd":
-        return (
-            "⚠️ GPU offload unavailable; running CPU-only. "
-            "Install AMD GPU drivers or the Vulkan GPU pack "
-            "(ELI --install-gpu-pack --vulkan)."
-        )
-    return (
-        "⚠️ GPU offload unavailable; running CPU-only. "
-        "Install the GPU pack for your vendor (ELI --install-gpu-pack)."
-    )
 
 
 def _detect_hardware_impl() -> HardwareProfile:
@@ -2536,31 +2496,9 @@ def recommend(hw: Optional[HardwareProfile] = None,
                 f"GPU: {hw.gpu_name} — {_igpu_kind} using shared system RAM "
                 f"(~{hw.free_vram_mb/1024.0:.1f}GB budgeted, not dedicated VRAM)"
             )
-            if hw.gpu_vendor == "apple":
-                rec.reasoning.append(
-                    "Apple unified memory — Metal backend when available; "
-                    "layer count reflects shared-memory fit"
-                )
-            elif hw.gpu_vendor == "qualcomm":
-                rec.reasoning.append(
-                    "Snapdragon / Adreno unified memory — Vulkan offload is "
-                    "experimental; batch capped at 32 for driver stability"
-                )
-            elif hw.vulkan_available:
-                rec.reasoning.append(
-                    "Vulkan loader present — optional GPU offload via "
-                    "ELI --install-gpu-pack --vulkan (experimental on shared-memory GPUs)"
-                )
-            else:
-                rec.reasoning.append(
-                    "Vulkan loader not found — CPU mode until GPU drivers / "
-                    "vulkan-icd are installed"
-                )
             if not _llama_gpu_offload_available():
-                rec.reasoning.append(
-                    "llama-cpp has no active GPU backend — CPU inference for now "
-                    f"(reliable on {_igpu_kind}; install the GPU pack to try offload)"
-                )
+                from eli.core.card_check import how_to_get_it
+                rec.reasoning.append(f"ELI's engine has no way to it yet, so models run on the processor: {how_to_get_it()}")
         else:
             rec.reasoning.append(
                 f"GPU: {hw.gpu_name} — {hw.free_vram_mb/1024.0:.2f}GB free / "

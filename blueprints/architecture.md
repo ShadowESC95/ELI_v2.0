@@ -11,7 +11,7 @@ source tree on 2026-11-20; where something is only true at runtime it is marked 
 > ELI is a **local-first, offline-by-default, model-agnostic** cognitive runtime and
 > assistant GUI, and also a self-hosted web app (`api/server.py`, described in
 > `ELI_USER_MANUAL.md`). No cloud on the inference path, no hardcoded model.
-> **211,123 lines across 451 Python files in `eli/`**, plus `api/server.py` (2,400 lines).
+> **211,693 lines across 454 Python files in `eli/`**, plus `api/server.py` (2,423 lines).
 > 232 capabilities in `capability_manifest.json`, 193 of them routable and 208 in the
 > executor's supported list.
 
@@ -61,11 +61,11 @@ source tree on 2026-11-20; where something is only true at runtime it is marked 
 | `eli/cli`, `eli/scripts`, top level | 444 | 5 | Headless REPL, package entry, vector-index rebuild script |
 | **total** | **209,211** | **451** | |
 
-The largest files: `eli/kernel/engine.py` (17,507 lines), `eli/execution/executor_enhanced.py`
-(15,750), `eli/gui/eli_pro_audio_gui_v2_0.py` (12,434), `eli/execution/router_enhanced.py`
-(9,680), `eli/memory/memory.py` (6,029), `eli/gui/labs_tab.py` (5,776),
-`eli/cognition/agent_bus.py` (3,684), `eli/runtime/deterministic_grounding_gate.py` (3,303),
-`eli/core/hardware_profile.py` (3,261), `eli/cognition/gguf_inference.py` (2,810).
+The largest files: `eli/kernel/engine.py` (17,593 lines), `eli/execution/executor_enhanced.py`
+(15,783), `eli/gui/eli_pro_audio_gui_v2_0.py` (11,751), `eli/execution/router_enhanced.py`
+(9,704), `eli/memory/memory.py` (6,029), `eli/gui/labs_tab.py` (5,774),
+`eli/cognition/agent_bus.py` (3,684), `eli/runtime/deterministic_grounding_gate.py` (3,292),
+`eli/core/hardware_profile.py` (3,222), `eli/cognition/gguf_inference.py` (3,277).
 
 ---
 
@@ -523,7 +523,7 @@ tts_piper/  Piper voice settings (.onnx.json); the voices themselves are fetched
 ## 20. Known seams and weak points
 
 1. **Large files.** `engine.py`, `executor_enhanced.py`, the main GUI file and the router
-   hold about a quarter of the code in `eli/` (55,371 of 211,123 lines). The executor is an
+   hold about a quarter of the code in `eli/` (55,371 of 211,693 lines). The executor is an
    action ladder with a high regression surface.
 2. **Internal state → spoken output.** The recurring failure class. The grounding gate and
    escalation defend it; they do not close it on the plain CHAT path.

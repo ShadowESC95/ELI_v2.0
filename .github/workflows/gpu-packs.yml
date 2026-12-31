@@ -1,36 +1,29 @@
-# Build Vulkan llama-cpp-python wheels for the ELI GPU pack (AMD / Intel / Qualcomm).
+# ELI v2's engine, one build for every computer of a kind: every processor (a CPU library per processor level) and, through
+# Vulkan or Metal, every maker's card; and the faster CUDA pack for NVIDIA cards. Published to this repository's
+# `gpu-packs` pre-release. The installers take the engine from there (scripts/eli_env.py llama), the Mac apps carry it
+# (release.yml), and the Linux and Windows apps install the one for the card they find (packaging/pyinstaller/eli_gpu_pack.py).
 #
-# No official prebuilt Vulkan wheels exist upstream, so this compiles them:
-#   windows-latest + ubuntu-24.04, the frozen app's python (release.yml PYTHON_VERSION),
-#   CMAKE_ARGS=-DGGML_VULKAN=on, and publishes them (renamed vulkan-*.whl) to
-#   the `gpu-packs` pre-release. eli_gpu_pack.py downloads from there when it
-#   detects an AMD, Intel (Arc or integrated) or Qualcomm Adreno GPU (or with --vulkan).
+# A pack loads only into the build of its exact version (two builds in one process end it), so all are built from
+# packaging/llama_source.py at the version in packaging/llama_cpp_constraints.txt. A published one is never replaced: an
+# installed app may be downloading it. A different build is a different version, which is also what makes apps take it.
 #
-# Runtime needs only the Vulkan loader, which AMD/Intel/NVIDIA drivers ship;
-# glslc/the SDK are build-time-only.
-#
-# Only a pack this version does not have yet is built. A published one is never replaced: an
-# installed app is downloading it at any moment (2.5.31's tag rebuilt the Linux CUDA pack while
-# apps were updating, and they got half a file, then a 404). A different build is a different
-# version (packaging/llama_cpp_constraints.txt), which is also what makes installed apps take it.
-#
-# Linux packs: ubuntu-24.04 by name, the same image as release.yml. A pack loads into
-# that app; built on a newer image it would not load in apps already installed.
+# It runs when a push to main changes the source or the pin, and has to finish before that version's release tag
+# (release.yml stops one whose packs are not published). By hand: gh workflow run gpu-packs.yml --ref <branch>; a branch
+# other than main builds and starts everything and publishes nothing.
 
 name: gpu-packs
-
-# The packs built here are what NVIDIA falls back to when the abetlen CUDA index is too old (it
-# stops at 0.3.19), so an old source here caps what the shipped app can load. What is built, and
-# its version, comes from packaging/llama_source.py and packaging/llama_cpp_constraints.txt.
 
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths:
+      - packaging/llama_source.py
+      - packaging/llama_cpp_constraints.txt
+      - .github/workflows/gpu-packs.yml
 
 permissions:
   contents: write
-  actions: read   # SignPath reads the uploaded build to sign it (docs/CODE_SIGNING.md)
 
 # one at a time: a second run plans after the first has published, so it never builds the same pack twice
 concurrency:
@@ -39,379 +32,185 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.12"   # must match the frozen app's interpreter (release.yml)
-  # set once the project is accepted for code signing (docs/CODE_SIGNING.md); without it packs are unsigned
-  SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+  # The oldest systems each is for. Linux: ubuntu-22.04's glibc 2.35 (Debian 12, Mint 21, Fedora 36 and later); ARM's
+  # processor levels need gcc 14, which only the newer image has. CUDA 12.6 refuses the compiler on windows-latest.
+  # The Macs' floors are the apps' own (release.yml).
+  PACKS: |
+    [{"way": "vulkan", "tag": "linux_x86_64", "runner": "ubuntu-22.04"},
+     {"way": "vulkan", "tag": "linux_aarch64", "runner": "ubuntu-24.04-arm"},
+     {"way": "vulkan", "tag": "win_amd64", "runner": "windows-latest"},
+     {"way": "vulkan", "tag": "macosx_13_0_x86_64", "runner": "macos-15-intel", "oldest": "13.5"},
+     {"way": "metal", "tag": "macosx_14_0_arm64", "runner": "macos-latest", "oldest": "14.0"},
+     {"way": "cuda", "tag": "linux_x86_64", "runner": "ubuntu-22.04"},
+     {"way": "cuda", "tag": "win_amd64", "runner": "windows-2022"}]
 
 jobs:
   plan:
     runs-on: ubuntu-24.04
     outputs:
-      vulkan: ${{ steps.missing.outputs.vulkan }}
-      cuda: ${{ steps.missing.outputs.cuda }}
+      version: ${{ steps.missing.outputs.version }}
+      packs: ${{ steps.missing.outputs.packs }}
     steps:
       - uses: actions/checkout@v5
-
       - name: The packs this version does not have yet
         id: missing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          v=$(python3 -c 'import re; print(re.findall(r"^llama-cpp-python==(\S+)\s*$", open("packaging/llama_cpp_constraints.txt").read(), re.M)[0])')
+          v=$(python3 packaging/llama_source.py --pin)
+          echo "version=$v" | tee -a "$GITHUB_OUTPUT"
           if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/gpu-packs" --jq '.assets[].name' > have.txt 2> err.txt; then
             grep -q "HTTP 404" err.txt || { cat err.txt; exit 1; }
-            : > have.txt   # no gpu-packs release yet: every pack is missing
           fi
-          # backend, then runner=platform pairs: the runners whose pack is not published
-          missing() {
-            local backend=$1 pair out=(); shift
-            for pair in "$@"; do
-              grep -qx "$backend-llama_cpp_python-$v-py3-none-${pair#*=}.whl" have.txt || out+=("\"${pair%%=*}\"")
-            done
-            local IFS=,; echo "[${out[*]}]"
-          }
-          echo "vulkan=$(missing vulkan ubuntu-24.04=linux_x86_64 windows-latest=win_amd64)" | tee -a "$GITHUB_OUTPUT"
-          echo "cuda=$(missing cuda ubuntu-24.04=linux_x86_64 windows-2022=win_amd64)" | tee -a "$GITHUB_OUTPUT"
+          echo "packs=$(jq -c --arg v "$v" --rawfile have have.txt \
+            'map(select("\(.way)-llama_cpp_python-\($v)-py3-none-\(.tag).whl" as $n | $have | split("\n") | index($n) | not))' \
+            <<< "$PACKS")" | tee -a "$GITHUB_OUTPUT"
 
   build:
     needs: plan
-    if: needs.plan.outputs.vulkan != '[]'
+    if: needs.plan.outputs.packs != '[]'
+    name: ${{ matrix.way }} ${{ matrix.tag }}
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
-        os: ${{ fromJSON(needs.plan.outputs.vulkan) }}
-    runs-on: ${{ matrix.os }}
+        include: ${{ fromJSON(needs.plan.outputs.packs) }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      LLAMA_VERSION: ${{ needs.plan.outputs.version }}
+      WHEEL: ${{ matrix.way }}-llama_cpp_python-${{ needs.plan.outputs.version }}-py3-none-${{ matrix.tag }}.whl
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.oldest }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Vulkan SDK (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          # spirv-headers/glslang-tools became REQUIRED by llama.cpp's Vulkan
-          # backend after 0.3.19 (cmake fails with: Could not find a package
-          # configuration file provided by "SPIRV-Headers"). The old pin hid
-          # that, so bumping the version broke this step.
-          sudo apt-get install -y libvulkan-dev glslc spirv-headers spirv-tools glslang-tools || {
-            echo "::error::Vulkan build deps unavailable - Vulkan build cannot proceed"; exit 1; }
-          glslc --version
-
-      - name: Vulkan SDK (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          curl.exe -fsSL -o vulkan_sdk.exe https://sdk.lunarg.com/sdk/download/latest/windows/vulkan_sdk.exe
-          Start-Process -Wait -FilePath .\vulkan_sdk.exe -ArgumentList "--accept-licenses","--default-answer","--confirm-command","install"
-          $sdk = (Get-ChildItem C:\VulkanSDK | Sort-Object Name -Descending | Select-Object -First 1).FullName
-          if (-not $sdk) { Write-Error "Vulkan SDK install failed"; exit 1 }
-          echo "VULKAN_SDK=$sdk" >> $env:GITHUB_ENV
-          echo "$sdk\Bin" >> $env:GITHUB_PATH
-
-      - name: Build Vulkan wheel
-        shell: bash
+      # At run time a card needs only the Vulkan loader its driver brings (a Mac's engine carries MoltenVK).
+      - name: Vulkan's headers and shader compiler
+        if: matrix.way != 'metal'
         run: |
           set -euo pipefail
-          # -march=x86-64-v3 (AVX2/FMA, no VNNI) on Linux, /arch:AVX2 on
-          # Windows — the same portable CPU baseline install.sh already picks
-          # for its own from-source builds (_llama_safe_cpu_cmake_flags).
-          # Leaving this unset lets cmake's GGML_NATIVE default tune the build
-          # to whatever the CI runner's own CPU supports, which is newer/
-          # narrower than most end-user machines and SIGILLs them the moment
-          # ggml's CPU code path runs — confirmed in the field on an RTX 2060
-          # paired with a pre-AVX-VNNI CPU.
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            export CMAKE_ARGS="-DGGML_VULKAN=on -DGGML_NATIVE=OFF -DCMAKE_C_FLAGS=/arch:AVX2 -DCMAKE_CXX_FLAGS=/arch:AVX2"
-          else
-            export CMAKE_ARGS="-DGGML_VULKAN=on -DGGML_NATIVE=OFF -DCMAKE_C_FLAGS=-march=x86-64-v3 -DCMAKE_CXX_FLAGS=-march=x86-64-v3"
+          if [ "$RUNNER_OS" = Linux ]; then   # LunarG's kit has no loader to link, and is for x86 alone
+            sudo apt-get update
+            sudo apt-get install -y libvulkan-dev
           fi
-          python -m pip install --upgrade pip wheel cmake ninja
-          llama_src="$(python packaging/llama_source.py)"
-          python -m pip wheel "$llama_src" --no-deps -w wheelhouse
-          ls -lh wheelhouse
-          for f in wheelhouse/llama_cpp_python-*.whl; do
-            mv "$f" "wheelhouse/vulkan-$(basename "$f")"
-          done
-          ls -lh wheelhouse
+          if [ "${{ matrix.tag }}" = linux_aarch64 ]; then
+            sudo apt-get install -y glslc spirv-headers spirv-tools glslang-tools
+            exit 0
+          fi
+          sdk="https://sdk.lunarg.com/sdk/download/latest"
+          cd "$RUNNER_TEMP"
+          case "$RUNNER_OS" in
+            Linux)
+              curl -fsSL --retry 5 -o sdk.tar.xz "$sdk/linux/vulkan_sdk.tar.xz"
+              mkdir sdk && tar -xf sdk.tar.xz -C sdk
+              root="$(echo "$PWD"/sdk/*/x86_64)" ;;
+            Windows)
+              curl -fsSL --retry 5 -o sdk.exe "$sdk/windows/vulkan_sdk.exe"
+              ./sdk.exe --accept-licenses --default-answer --confirm-command install
+              root="$(cygpath -m "$(ls -d /c/VulkanSDK/* | sort -V | tail -1)")" ;;
+            macOS)
+              curl -fsSL --retry 5 -o sdk.zip "$sdk/mac/vulkan_sdk.zip"
+              unzip -q sdk.zip
+              ./*.app/Contents/MacOS/* --root "$PWD/sdk" --accept-licenses --default-answer --confirm-command install
+              root="$PWD/sdk/macOS" ;;
+          esac
+          bin="$root/bin"; [ -d "$bin" ] || bin="$root/Bin"
+          { echo "VULKAN_SDK=$root"; echo "CMAKE_PREFIX_PATH=$root"; } >> "$GITHUB_ENV"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/glslc" --version
 
-      - name: Sanity — wheel contains the Vulkan backend
-        shell: bash
-        run: |
-          python - <<'EOF'
-          import glob, sys, zipfile
-          whl = glob.glob("wheelhouse/vulkan-*.whl")[0]
-          names = zipfile.ZipFile(whl).namelist()
-          # the backend library, not any name with "vulkan" in it: every build carries include/ggml-vulkan.h
-          hits = [n for n in names if "vulkan" in n.lower() and n.lower().endswith((".so", ".dll"))]
-          print("vulkan backend in wheel:", hits or "NONE")
-          sys.exit(0 if hits else 1)
-          EOF
-
-      # A Windows pack is libraries Smart App Control checks like the app's own: signed through SignPath when
-      # the project has it (docs/CODE_SIGNING.md, packaging/windows/signpath/gpu-pack.xml), else as before.
-      - name: Upload the Windows pack for signing
-        id: unsigned-pack
-        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: vulkan-pack-unsigned
-          path: wheelhouse/vulkan-*.whl
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Sign the Windows pack's libraries (SignPath)
-        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
-          artifact-configuration-slug: gpu-pack
-          github-artifact-id: ${{ steps.unsigned-pack.outputs.artifact-id }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: wheelhouse-signed
-
-      - name: The signed pack replaces the unsigned one
-        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
-        shell: bash
-        run: mv -f wheelhouse-signed/vulkan-*.whl wheelhouse/ && rm -rf wheelhouse-signed
-
-      - name: Publish to the gpu-packs pre-release
-        id: publish
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: gpu-packs
-          name: "ELI GPU packs (Vulkan llama.cpp builds)"
-          prerelease: true
-          body: >
-            CI-built Vulkan wheels of llama-cpp-python for the ELI GPU pack
-            (AMD / Intel Arc). Installed automatically by
-            `ELI --install-gpu-pack`; not meant for manual pip use.
-          files: wheelhouse/vulkan-*.whl
-          fail_on_unmatched_files: true
-
-      # uploads.github.com is flaky on ~1-2GB files; retry the plain upload
-      # against the release softprops already created rather than rerun the
-      # whole build.
-      - name: Retry upload if the release step failed
-        if: steps.publish.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          f=$(ls wheelhouse/vulkan-*.whl)
-          attempt=1
-          until gh release upload gpu-packs "$f" --clobber; do
-            if [ "$attempt" -ge 4 ]; then
-              echo "::error::upload of $f failed after $attempt attempts"
-              exit 1
-            fi
-            echo "upload failed (attempt $attempt), retrying in $((attempt * 20))s..."
-            sleep $((attempt * 20))
-            attempt=$((attempt + 1))
-          done
-
-  build-cuda:
-    needs: plan
-    if: needs.plan.outputs.cuda != '[]'
-    # NVIDIA packs. Previously NVIDIA relied entirely on the abetlen wheel
-    # index, which stops at 0.3.19 for several interpreters -- so a machine
-    # with a perfectly good GPU ended up on a runtime that cannot read hybrid
-    # attention+SSM GGUFs (qwen35, nemotron-h). Building here removes that
-    # ceiling; the Vulkan pack stays as the fallback for AMD/Intel Arc.
-    strategy:
-      fail-fast: false
-      matrix:
-        # windows-2022, NOT windows-latest: the latest image ships Visual
-        # Studio 2025, and CUDA 12.6's host_config.h hard-errors on it --
-        # "unsupported Microsoft Visual Studio version! Only the versions
-        # between 2017 and 2022 (inclusive) are supported". Pinning the runner
-        # keeps a supported host compiler instead of forcing nvcc past its own
-        # check with -allow-unsupported-compiler, which would build a wheel
-        # nobody has validated.
-        # (the runners below are planned in `plan`: ubuntu-24.04, windows-2022)
-        os: ${{ fromJSON(needs.plan.outputs.cuda) }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      # The sub-package names differ per OS and the action does not normalise
-      # them: on Linux cuBLAS ships as libcublas/libcublas-dev with no "cuda-"
-      # prefix (hence non-cuda-sub-packages), and visual_studio_integration
-      # exists only on Windows. A single shared list fails with
-      # "Unable to locate package cuda-cublas-12-6".
-      # NVML's header (nvml-dev / nvml_dev) is needed since llama.cpp v1.1.0: ggml-cuda.cu includes
-      # <nvml.h> and opens the driver's libnvidia-ml.so.1 / nvml.dll at run time, so nothing links it.
+      # The parts' names differ between the systems. NVML's header is only included, nothing links the library.
       - name: CUDA toolkit (Linux)
-        if: runner.os == 'Linux'
+        if: matrix.way == 'cuda' && runner.os == 'Linux'
         uses: Jimver/cuda-toolkit@v0.2.29
         with:
           cuda: '12.6.3'
           method: 'network'
           sub-packages: '["nvcc", "cudart", "thrust", "nvtx", "nvml-dev"]'
           non-cuda-sub-packages: '["libcublas", "libcublas-dev"]'
-
       - name: CUDA toolkit (Windows)
-        if: runner.os == 'Windows'
+        if: matrix.way == 'cuda' && runner.os == 'Windows'
         uses: Jimver/cuda-toolkit@v0.2.29
         with:
           cuda: '12.6.3'
           method: 'network'
           sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "thrust", "nvml_dev", "visual_studio_integration"]'
-
-      # CMake's default Windows generator is MSBuild, which needs CUDA's
-      # .props/.targets copied into the Visual Studio BuildCustomizations
-      # folder; the toolkit action does not do that, so the build dies with
-      # "No CUDA toolset found" even though it just reported "CUDA Toolkit
-      # found". Using Ninja with the MSVC environment loaded sidesteps the
-      # MSBuild integration entirely (and builds faster).
-      - name: MSVC environment (Windows)
-        if: runner.os == 'Windows'
+      # Ninja with the compiler's environment: MSBuild wants CUDA's files in Visual Studio's own folder.
+      - name: The compiler's environment (Windows)
+        if: matrix.way == 'cuda' && runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
+      - name: Room on the disk (Linux)
+        if: matrix.way == 'cuda' && runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
 
-      - name: Free disk space (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
-          df -h /
-
-      - name: Build CUDA wheel
-        shell: bash
+      - name: Build
         env:
+          # The source has every other setting. CUDA: Maxwell to Ada built or compiled by the driver at first use, and
+          # every later card by the driver from the last one's code. Vulkan is in it for another maker's card beside it.
+          CMAKE_ARGS: ${{ matrix.way == 'vulkan' && '-DGGML_VULKAN=on' || matrix.way == 'cuda' && '-DGGML_VULKAN=on -DGGML_CUDA=on -DCMAKE_CUDA_ARCHITECTURES=50-virtual;61-real;70-virtual;75-real;80-virtual;86-real;89-real;89-virtual' || '' }}
+          CMAKE_GENERATOR: ${{ matrix.way == 'cuda' && 'Ninja' || '' }}
           CMAKE_BUILD_PARALLEL_LEVEL: "4"
-          CMAKE_GENERATOR: "Ninja"
         run: |
           set -euo pipefail
-          # The 7-architecture list built fine but produced a wheel over 2 GB,
-          # which GitHub refuses as a release asset ("size must be less than
-          # 2147483648"). Two changes bring it under: drop the datacenter-only
-          # architectures (70=V100, 80=A100, 90=Hopper) that ELI's desktop
-          # audience does not run, and use `-real` so each kept architecture
-          # embeds cubin only rather than cubin PLUS PTX. One trailing
-          # `-virtual` keeps forward compatibility: a future card with no cubin
-          # JITs from that PTX instead of failing outright.
-          #   61=Pascal (GTX 10xx)  75=Turing (RTX 20xx/GTX 16xx)
-          #   86=Ampere (RTX 30xx)  89=Ada (RTX 40xx)
-          #
-          # CPU-side flags: same portable AVX2/FMA-only baseline as the Vulkan
-          # build above, and for the same reason — a CUDA GPU says nothing
-          # about the host CPU's instruction set, and ggml's CPU code path
-          # still runs on it. Without this, a wheel built on the CI runner's
-          # own (newer) CPU SIGILLs on an end user's older one the moment it
-          # runs — confirmed in the field on an RTX 2060 + pre-AVX-VNNI CPU.
-          ARCHES="-DCMAKE_CUDA_ARCHITECTURES=61-real;75-real;86-real;89-real;89-virtual"
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            export CMAKE_ARGS="-DGGML_CUDA=on $ARCHES -DGGML_NATIVE=OFF -DCMAKE_C_FLAGS=/arch:AVX2 -DCMAKE_CXX_FLAGS=/arch:AVX2"
-          else
-            export CMAKE_ARGS="-DGGML_CUDA=on $ARCHES -DGGML_NATIVE=OFF -DCMAKE_C_FLAGS=-march=x86-64-v3 -DCMAKE_CXX_FLAGS=-march=x86-64-v3"
-          fi
-          nvcc --version
+          case "${{ matrix.tag }}" in
+            linux_aarch64) export CC=gcc-14 CXX=g++-14 ;;
+            linux_x86_64) export CC=gcc-12 CXX=g++-12 ;;
+          esac
+          [ -n "$CMAKE_GENERATOR" ] || unset CMAKE_GENERATOR
           python -m pip install --upgrade pip wheel cmake ninja
           llama_src="$(python packaging/llama_source.py)"
           python -m pip wheel "$llama_src" --no-deps -w wheelhouse
-          for f in wheelhouse/llama_cpp_python-*.whl; do
-            mv "$f" "wheelhouse/cuda-$(basename "$f")"
-          done
-          ls -lh wheelhouse
+          ls -l wheelhouse
 
-      - name: Sanity - wheel contains the CUDA backend and fits the asset limit
-        shell: bash
+      - name: It is this version, whole, with its licences, and starts here
         run: |
-          python - <<'EOF'
+          set -euo pipefail
+          python - "${{ matrix.way }}" <<'P'
           import glob, os, sys, zipfile
-          whl = glob.glob("wheelhouse/cuda-*.whl")[0]
-          size = os.path.getsize(whl)
-          print(f"wheel size: {size/1e9:.2f} GB")
-          # GitHub rejects release assets >= 2 GiB. Catching it here names the
-          # cause; catching it at publish just says "Validation Failed".
-          if size >= 2_147_483_648:
-              print("::error::wheel exceeds the 2 GiB GitHub release-asset limit "
-                    "- trim CMAKE_CUDA_ARCHITECTURES")
-              sys.exit(1)
-          names = zipfile.ZipFile(whl).namelist()
-          hits = [n for n in names if "cuda" in n.lower() and n.lower().endswith((".so", ".dll"))]
-          print("cuda artifacts in wheel:", hits or "NONE")
-          # A wheel without the CUDA backend library is a CPU build wearing a
-          # cuda- prefix; publishing it would silently disable acceleration.
-          sys.exit(0 if hits else 1)
-          EOF
+          (wheel,) = glob.glob("wheelhouse/*.whl")
+          has = [n for n in zipfile.ZipFile(wheel).namelist() if n.endswith((".so", ".dll", ".dylib"))]
+          print("\n".join([wheel, *has]))
+          named = f"wheelhouse/{os.environ['WHEEL'].split('-', 1)[1]}"
+          if wheel.replace(os.sep, "/") != named:
+              sys.exit(f"::error::{wheel} is not {named}: nothing would ever take it")
+          for way in {sys.argv[1], "metal" if sys.argv[1] == "metal" else "vulkan"}:
+              if not any("ggml-" + way in n for n in has):
+                  sys.exit(f"::error::the {way} library is not in it")
+          if not any(n.endswith("licenses/LICENSE.md") or n.endswith("licenses/LICENSE") for n in zipfile.ZipFile(wheel).namelist()):
+              sys.exit("::error::llama.cpp's licence is not in it")
+          if os.path.getsize(wheel) >= 2 ** 31:
+              sys.exit("::error::over GitHub's 2 GiB for a release file")
+          P
+          python -m pip install wheelhouse/*.whl psutil
+          python -m eli.core.llama_cpu_compat smoke
+          python -m eli.core.card_check
+          mv wheelhouse/*.whl "wheelhouse/$WHEEL"
 
-      # A Windows pack is libraries Smart App Control checks like the app's own: signed through SignPath when
-      # the project has it (docs/CODE_SIGNING.md, packaging/windows/signpath/gpu-pack.xml), else as before.
-      - name: Upload the Windows pack for signing
-        id: unsigned-pack
-        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
         with:
-          name: cuda-pack-unsigned
-          path: wheelhouse/cuda-*.whl
-          retention-days: 1
-          if-no-files-found: error
+          name: ${{ matrix.way }}-${{ matrix.tag }}
+          path: wheelhouse/*.whl
+          compression-level: 0
 
-      - name: Sign the Windows pack's libraries (SignPath)
-        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
-          artifact-configuration-slug: gpu-pack
-          github-artifact-id: ${{ steps.unsigned-pack.outputs.artifact-id }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: wheelhouse-signed
-
-      - name: The signed pack replaces the unsigned one
-        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != ''
-        shell: bash
-        run: mv -f wheelhouse-signed/cuda-*.whl wheelhouse/ && rm -rf wheelhouse-signed
-
-      - name: Publish to the gpu-packs pre-release
-        id: publish
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: gpu-packs
-          name: "ELI GPU packs (llama.cpp GPU builds)"
-          prerelease: true
-          body: >
-            CI-built GPU wheels of llama-cpp-python for the ELI GPU pack:
-            cuda-* for NVIDIA, vulkan-* for AMD / Intel Arc. Installed
-            automatically by `ELI --install-gpu-pack`; not meant for manual
-            pip use.
-          files: wheelhouse/cuda-*.whl
-          fail_on_unmatched_files: true
-
-      # uploads.github.com is flaky on ~1-2GB files; retry the plain upload
-      # against the release softprops already created rather than rerun the
-      # whole build.
-      - name: Retry upload if the release step failed
-        if: steps.publish.outcome == 'failure'
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          f=$(ls wheelhouse/cuda-*.whl)
-          attempt=1
-          until gh release upload gpu-packs "$f" --clobber; do
-            if [ "$attempt" -ge 4 ]; then
-              echo "::error::upload of $f failed after $attempt attempts"
-              exit 1
-            fi
-            echo "upload failed (attempt $attempt), retrying in $((attempt * 20))s..."
-            sleep $((attempt * 20))
-            attempt=$((attempt + 1))
+          gh release view gpu-packs > /dev/null 2>&1 || gh release create gpu-packs --prerelease \
+            --title "ELI v2 GPU packs (llama.cpp GPU builds)" --notes "ELI v2's engine for each kind of computer, and its CUDA pack for NVIDIA cards. ELI and its installers take the one they need." || true
+          # uploads of a gigabyte fail now and then
+          for wait in 20 40 60 0; do
+            gh release upload gpu-packs "wheelhouse/$WHEEL" --clobber && exit 0
+            sleep "$wait"
           done
+          echo "::error::$WHEEL could not be uploaded"; exit 1

@@ -9529,18 +9529,8 @@ class EliMainWindow(QMainWindow):
                             _effective_gpu = int(getattr(model_manager, "n_gpu_layers", 0) or 0)
                             _gpu_supported = getattr(model_manager, "gpu_offload_supported", None)
                             if _requested_gpu > 0 and (_gpu_supported is False or _effective_gpu <= 0):
-                                from eli.core.hardware_profile import (
-                                    detect_hardware as _gpu_hw,
-                                    gpu_offload_unavailable_message as _gpu_msg,
-                                )
-                                _hw_now = _gpu_hw()
-                                self.status_signal.emit(
-                                    _gpu_msg(
-                                        gpu_vendor=str(_hw_now.gpu_vendor or ""),
-                                        gpu_integrated=bool(_hw_now.gpu_integrated),
-                                        vulkan_available=bool(_hw_now.vulkan_available),
-                                    )
-                                )
+                                from eli.core.card_check import why_on_the_processor
+                                self.status_signal.emit(why_on_the_processor())
                     except Exception:
                         log.debug("suppressed exception", exc_info=True)
                     self.status_signal.emit("Send enabled")

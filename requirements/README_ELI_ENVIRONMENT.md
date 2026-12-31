@@ -17,12 +17,13 @@ from the frozen lock and checks the result. By hand, from the ELI project root:
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip wheel 'setuptools>=68,<82'   # the cap install.sh applies for PyTorch
+python scripts/eli_env.py torch .            # PyTorch for the card here
+python scripts/eli_env.py llama .            # ELI's own inference engine
 python -m pip install -r requirements-full.txt
 python -m pip install -e .[full]
 ```
 
-That gives the CPU build of llama-cpp-python (0.3.35 or newer, compiled from PyPI's source) and
-PyPI's default PyTorch; for a GPU build use `install.sh`.
+The engine is ELI's own build of llama-cpp-python, which PyPI does not have: installed first, it is what `[full]` asks for.
 
 ## Maintained launch path
 

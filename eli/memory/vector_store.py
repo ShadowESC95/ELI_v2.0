@@ -98,8 +98,10 @@ def embedder_placement(Llama) -> Dict[str, Any]:
     the plan sees what it holds: discrete cards and shared-memory GPUs alike. In RAM with no GPU, or
     once the language model is loaded: its plan left the cards only what its replies need."""
     from eli.cognition import gguf_inference
+    from eli.core import card_check
     from eli.core.load_plan import devices
-    cards = [] if gguf_inference.is_loaded() else devices()
+    card_check.ensure()
+    cards = [] if gguf_inference.is_loaded() else [d for d in devices() if d.right]
     if not cards:
         return embedder_in_ram(Llama)
     best = max(cards, key=lambda d: d.free_mb)

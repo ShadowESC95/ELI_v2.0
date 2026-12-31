@@ -107,21 +107,9 @@ if [ ! -x "$PY" ]; then
 fi
 eli_env_ready "$ROOT" || exit 1
 
-# llama-cpp: import succeeding is NOT enough — prebuilt wheels SIGILL in
-# ggml_cpu_init on CPUs without AVX-VNNI. Same probe policy as GPU offload.
-if ! "$PY" -c "from llama_cpp import llama_cpp as _lc; _lc.llama_backend_init()" >/dev/null 2>&1; then
-  echo "[startup] llama-cpp runtime probe failed (Illegal instruction?) — repairing CPU backend…" >&2
-  _REPAIR_LOG_DIR="$ROOT/artifacts/startup/logs"
-  mkdir -p "$_REPAIR_LOG_DIR"
-  if [ -x "$ROOT/install.sh" ]; then
-    # Prefer CPU repair — Vulkan/CUDA source rebuilds are the wrong fix for SIGILL.
-    bash "$ROOT/install.sh" --yes --cpu-only --auto-model >>"$_REPAIR_LOG_DIR/llama_repair.log" 2>&1 \
-      || echo "[startup] automatic llama-cpp repair failed — see $_REPAIR_LOG_DIR/llama_repair.log" >&2
-  fi
-  if ! "$PY" -c "from llama_cpp import llama_cpp as _lc; _lc.llama_backend_init()" >/dev/null 2>&1; then
-    echo "[startup] llama-cpp still cannot initialize on this CPU — run: bash scripts/eli_setup.sh" >&2
-    exit 132
-  fi
+# An engine that does not start on this computer is installed again: ELI's own build, or its source compiled here.
+if ! "$PY" -m eli.core.llama_cpu_compat smoke >/dev/null 2>&1 && ! "$PY" "$ROOT/scripts/eli_env.py" llama "$ROOT"; then
+  echo "[startup] no inference engine runs here (see above): ELI starts without a local model" >&2
 fi
 
 # After any setup this run did: on a fresh extract setup is what makes the Python the restore runs on.

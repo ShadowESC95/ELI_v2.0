@@ -22,11 +22,7 @@ def _import_gpu_pack_module():
     meipass = getattr(sys, "_MEIPASS", "")
     if meipass:
         candidates.append(Path(meipass) / "packaging" / "pyinstaller")
-    try:
-        from eli.core.paths import project_root
-        candidates.append(Path(project_root()) / "packaging" / "pyinstaller")
-    except Exception:
-        log.debug("project_root unavailable for gpu pack import path", exc_info=True)
+    candidates.append(Path(__file__).resolve().parents[2] / "packaging" / "pyinstaller")   # beside the code that runs
     for base in candidates:
         if (base / "eli_gpu_pack.py").is_file():
             sys.path.insert(0, str(base))
@@ -62,24 +58,4 @@ def try_activate_gpu_pack(*, verify: bool = True) -> bool:
         return ok
     except Exception:
         log.debug("GPU pack activation skipped", exc_info=True)
-        return False
-
-
-def trust_vulkan_igpu_offload() -> bool:
-    """True when a verified Vulkan pack is present on a shared-memory iGPU.
-
-    ``llama_supports_gpu_offload()`` often returns False in AppImage on Iris Xe
-    even after a successful pack install; callers may still attempt a few GPU
-    layers instead of forcing CPU-only.
-    """
-    try:
-        from eli.core.paths import project_root
-        root = Path(project_root())
-        dest = root / "runtime" / "gpu"
-        if not (dest / ".gpu_pack_ok").is_file():
-            return False
-        gp = _import_gpu_pack_module()
-        return bool(gp._relax_offload_verify(dest))
-    except Exception:
-        log.debug("trust_vulkan_igpu_offload probe failed", exc_info=True)
         return False

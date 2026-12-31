@@ -510,15 +510,20 @@ def _load_vl(settings: Dict[str, Any], fast: bool = False):
         _Handler, _hname = _resolve_handler_class(model, settings.get("chat_handler", ""))
 
     log.debug(f"[VISION] handler={_hname} model={os.path.basename(model)} (model-agnostic resolve)")
+    from eli.core import card_check
+    from eli.core.load_plan import devices
+    from eli.memory.vector_store import embedder_in_ram
+    card_check.ensure()
+    where = {"n_gpu_layers": n_gpu_layers} if devices() else embedder_in_ram(Llama)
     handler = _Handler(clip_model_path=mmproj, verbose=False)
     llm = Llama(
         model_path=model,
         chat_handler=handler,
         n_ctx=n_ctx,
-        n_gpu_layers=n_gpu_layers,
         n_batch=int(settings["n_batch"]),
         logits_all=False,
         verbose=False,
+        **where,
     )
     return llm
 

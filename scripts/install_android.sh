@@ -44,8 +44,8 @@ PYV="$VENV/bin/python"
 # CPU llama-cpp (Termux/arm64 — build from source via clang).
 echo "[..] Installing llama-cpp-python (CPU, source build — may take a while)..."
 eli_progress llama 35 "Building llama-cpp-python (CPU)"
-"$PIP" install llama-cpp-python --quiet || \
-    echo "[WARN] llama-cpp-python build failed — install build deps and retry."
+"$PYV" "$SCRIPT_DIR/scripts/eli_env.py" llama "$SCRIPT_DIR" --build --cpu-only --quiet || \
+    echo "[WARN] llama-cpp-python was not installed (why is said above) — fix that and run: $PYV $SCRIPT_DIR/scripts/eli_env.py llama $SCRIPT_DIR"
 eli_progress llama 55 "Inference engine ready"
 
 # Android profile deps (no torch/PySide6/CUDA).

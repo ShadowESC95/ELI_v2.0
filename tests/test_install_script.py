@@ -10,13 +10,15 @@ from pathlib import Path
 
 import pytest
 
+_ROOT = Path(__file__).resolve().parents[1]
+
 
 def test_install_sh_does_not_use_set_e_unsafe_wheel_lookup():
     text = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
     assert "WHEEL=$(ls" not in text, (
         "install.sh must not use WHEEL=$(ls ...) under set -e — ls fails when no wheel exists and aborts the installer"
     )
-    assert 'install -e ".[full]"' in text or "install -e '.[full]'" in text
+    assert '_ELI_TARGET=".[full]"' in text and 'install -e "$_ELI_TARGET"' in text
 
 
 def _wheel_lookup_line() -> str:
@@ -115,7 +117,7 @@ def test_shell_scripts_use_nothing_newer_than_the_bash_on_a_mac():
 def test_install_ps1_uses_editable_dot_full_not_scriptdir_subscript():
     text = (Path(__file__).resolve().parents[1] / "install.ps1").read_text(encoding="utf-8")
     assert '$ScriptDir[full]' not in text, "PowerShell treats $ScriptDir[full] as indexing, not pip extras syntax"
-    assert '.[full]' in text
+    assert '.[$EliExtras]' in text and '$EliExtras = "full"' in text
 
 
 # ── shipped PowerShell must survive Windows PowerShell 5.1 ─────────────────
@@ -299,7 +301,7 @@ def test_both_installers_install_eli_within_the_lock_and_fall_back_the_same_way(
     that could not be met ended the installer, where install.sh went on to the ranges."""
     sh = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
     locked = '_LOCKED=(-c "$SCRIPT_DIR/requirements.lock.txt")'
-    assert sh.index(locked) < sh.index('_pip install -e ".[full]"') < sh.index("--ignore-installed")
+    assert sh.index(locked) < sh.index('_pip install -e "$_ELI_TARGET"') < sh.index("--ignore-installed")
     # a Mac's file names ranges, and an Intel Mac was given packages with no build for one
     assert any('_LOCKED[@]' in l and "-r " in l for l in sh.splitlines() if "--ignore-installed" in l)
     ps = _ps1_code()
@@ -307,36 +309,6 @@ def test_both_installers_install_eli_within_the_lock_and_fall_back_the_same_way(
     assert ps.index("@EliTarget @Locked") < ps.index("-r $RequirementsFile --quiet")
     for installer in (sh, ps):
         assert "install-each" in installer and "one at a time" in installer
-
-
-@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="runs the installer's own shell function")
-def test_the_dependency_install_keeps_the_inference_engine_built_for_this_gpu(tmp_path):
-    """requirements.txt (--latest) and requirements-macos.txt list llama-cpp-python, and the set is
-    installed over what is there (--ignore-installed): pip put a plain PyPI build, made again without
-    the GPU flags, over the one the installer had just built for this machine's GPU."""
-    sh = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
-    start = sh.index("_ENGINE_LINE=")
-    end = sh.index("\n}\n", sh.index("_requirements_but_the_installed_engine() {")) + 3
-    req = tmp_path / "requirements.txt"
-    req.write_text("PySide6>=6.5\nllama-cpp-python>=0.3.35  # the engine\nLlama_CPP_Python==0.3.36\n"
-                   "llama-cpp-python-extras\nnumpy\n", encoding="utf-8")
-    pythons = {}
-    for name, code in (("with-engine", 0), ("without-engine", 1)):
-        pythons[name] = tmp_path / name
-        pythons[name].write_text("#!/bin/sh\nexit %d\n" % code, encoding="utf-8")
-        pythons[name].chmod(0o755)
-    script = 'set -euo pipefail\nPYTHON_VENV="$1"\n%s\n_requirements_but_the_installed_engine "$2"\n' % sh[start:end]
-
-    def install_from(python):
-        ran = subprocess.run(["bash", "-c", script, "_", str(python), str(req)], capture_output=True, text=True)
-        assert ran.returncode == 0, ran.stderr
-        return Path(ran.stdout.strip())
-
-    copy = install_from(pythons["with-engine"])
-    assert copy != req and copy.parent == req.parent              # beside it: its -r/-c lines still read
-    assert copy.read_text(encoding="utf-8").splitlines() == ["PySide6>=6.5", "llama-cpp-python-extras", "numpy"]
-    assert install_from(pythons["without-engine"]) == req          # no engine yet: the file as it is
-    assert '-r "$REQ_INSTALL" --quiet --ignore-installed' in sh and 'rm -f "$REQ_INSTALL"' in sh
 
 
 # ── the Windows GPU path ───────────────────────────────────────────────────
@@ -366,207 +338,9 @@ def test_declining_the_model_prompt_on_windows_skips_only_the_chat_model():
     assert "if (-not $NoModel)" in embedder and "ChooseModel" not in embedder
 
 
-def test_windows_installer_detects_more_than_nvidia():
-    """nvidia-smi was the only detector, so AMD and Intel Arc machines were
-    told they had no GPU at all and silently got a CPU-only build."""
-    text = _ps1_text()
-    assert "Win32_VideoController" in text, "no vendor-neutral GPU enumeration"
-    for vendor in ("amd|radeon", "intel|arc"):
-        assert vendor in text, f"installer never recognises {vendor}"
-
-
-def test_windows_installer_cannot_fall_into_a_source_build():
-    """--prefer-binary lets pip build from source when no wheel matches, unannounced. That
-    needs MSVC, and its failure aborted the installer right after the GPU
-    accelerator step. The CUDA step takes a wheel or nothing; the build that follows
-    is said first and does not end the install (the test after the next)."""
-    code = _ps1_code()
-    llama = code[code.index("llama-cpp-python (CUDA"):]
-    assert "--only-binary=:all:" in llama, "source build is still reachable"
-    assert "--prefer-binary" not in llama, "--prefer-binary re-enables the source build"
-
-
-def test_windows_installer_falls_back_to_cpu_wheel():
-    llama = _ps1_code()
-    llama = llama[llama.index("llama-cpp-python (CUDA"):]
-    assert "$llamaCudaOk" in llama, "no fallback path when the CUDA wheel is missing"
-    # After falling back it must stop claiming a GPU build.
-    assert "$CpuOnly = $true" in llama, "fallback does not correct the build label"
-
-
-def test_with_no_ready_made_engine_the_windows_installer_builds_one_and_goes_on():
-    """PyPI publishes llama-cpp-python as source only. When the CUDA index had nothing new enough,
-    install.ps1 fell back to --only-binary from PyPI, which cannot succeed, and Invoke-Pip's error
-    ended the installer; the CPU path and the older-CPU repair counted on a PyPI wheel the same way."""
-    code = _ps1_code()
-    llama = code[code.index("Eli-Progress -Phase llama"):code.index("Eli-Progress -Phase eli")]
-    for call in re.findall(r"Invoke-Pip[^\n]*", llama):
-        assert "--extra-index-url" in call, f"a pip step that can only fail stops the installer: {call}"
-    build = llama[llama.index("function Build-LlamaHere"):]
-    build = build[:build.index("\n}\n")]
-    assert "--no-binary llama-cpp-python" in build and "Invoke-Pip" not in build and "throw" not in build
-    assert "BuildTools" in build, "a failed build does not say what it needs"
-    # the CPU path, the CUDA wheel missing, the older-CPU repair and the -InstallCuda rebuild
-    assert llama.count("Build-LlamaHere -Reason") == 4
-    assert '-CmakeArgs "-DGGML_NATIVE=ON"' in llama, "the repair is not built for this CPU"
-    # a check of an engine that may be missing never goes through PowerShell's error stream: each one
-    # is Test-VenvPython, which runs it through Invoke-Native
-    probes = [line for line in llama.splitlines() if "$PythonVenv -c" in line]
-    assert probes == [], probes
-    check = code[code.index("function Test-VenvPython"):]
-    assert 'return ((Invoke-Native $PythonVenv @("-c", $Code)).ExitCode -eq 0)' in check[:check.index("\n}\n")]
-    assert code.index("function Test-VenvPython") < code.index("Test-VenvPython \"import sys, torch"), \
-        "the PyTorch check runs before the function is defined"
-    assert "if ($BuildWarn)" in code and "llama-cpp $BuildLabel" in code
-
-
-def test_windows_installer_explains_the_fallback():
-    """A silent downgrade to CPU is how 0 GPU layers became a mystery."""
-    text = _ps1_text()
-    assert "No prebuilt CUDA" in text
-    assert "-InstallCuda" in text and "cu124" in text, "no remedy offered"
-
-
 # ── the CUDA wheel index is stale; installers must not silently take it ────
 def _sh_text() -> str:
     return (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
-
-
-LLAMA_MIN_FOR_MODERN_GGUF = "0.3.35"   # hybrid GGUFs need 0.3.30; load planning needs 0.3.35
-
-
-def test_requirements_demand_a_runtime_that_reads_current_ggufs():
-    """Below 0.3.30 a hybrid attention+SSM GGUF (qwen35, nemotron-h) fails with
-    a missing ssm_conv1d tensor, which surfaced to the user as a bogus 'llama
-    sampler' error."""
-    root = Path(__file__).resolve().parents[1]
-    seen = 0
-    for name in ("requirements-full.txt", "requirements-macos.txt", "requirements-windows.txt"):
-        p = root / name
-        if not p.exists():
-            continue
-        text = p.read_text(encoding="utf-8")
-        if "llama-cpp-python" not in text:
-            continue
-        seen += 1
-        assert LLAMA_MIN_FOR_MODERN_GGUF in text, f"{name} allows a runtime too old for current GGUFs"
-    assert seen, "no requirements file pins llama-cpp-python at all"
-
-
-def test_linux_nvidia_path_does_not_take_a_stale_cuda_wheel():
-    """The abetlen CUDA index stops at 0.3.19 for cp312. Installing from it with
-    --prefer-binary is what left NVIDIA users unable to load modern models."""
-    text = _sh_text()
-    nvidia = text[text.index("# NVIDIA."):]
-    assert LLAMA_MIN_FOR_MODERN_GGUF in nvidia, "no minimum enforced on the CUDA path"
-    assert "--prefer-binary \\\n        --extra-index-url" not in nvidia, \
-        "the unbounded --prefer-binary CUDA install is back"
-    assert "GGML_CUDA=on" in nvidia, "no CUDA source-build fallback when no wheel qualifies"
-
-
-def _choose_build(**given):
-    """install.sh's build decision, run by itself: (CPU_ONLY, BUILD_LABEL) for this hardware and these flags."""
-    text = _sh_text()
-    start = text.index("_choose_build() {")
-    body = text[start:text.index("\n}\n", start) + 3]
-    names = dict(BUILD_FLAG="", CPU_ONLY=0, FORCE_GPU=0, HAS_NVIDIA=0, HAS_AMD=0, HAS_INTEL_IGPU=0,
-                 HAS_INTEL_ARC=0, HAS_QUALCOMM_IGPU=0, OS="Linux", ASSUME_YES=0, _RAMGB=32)
-    env = {k: v for k, v in __import__("os").environ.items() if k not in ("ELI_INSTALL_CPU_ONLY", "ELI_FORCE_GPU")}
-    for name in ("ELI_INSTALL_CPU_ONLY", "ELI_FORCE_GPU"):
-        if name in given:
-            env[name] = str(given.pop(name))
-    names.update(given)
-    script = ("set -euo pipefail\n" + "".join(f"{k}={shlex.quote(str(v))}\n" for k, v in names.items())
-              + body + '_choose_build >/dev/null\necho "$CPU_ONLY|$BUILD_LABEL"\n')
-    ran = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env)
-    assert ran.returncode == 0, ran.stderr
-    cpu, label = ran.stdout.strip().split("|")
-    return int(cpu), label
-
-
-@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="runs the installer's own shell function")
-def test_asking_for_the_gpu_build_gets_it_where_the_cpu_build_would_be_chosen():
-    """--gpu set CPU_ONLY=0, which it already was, so it changed nothing: with no GPU found, on an
-    Intel iGPU laptop or a low-RAM non-interactive install the build was the CPU one all the same."""
-    assert "--gpu)         BUILD_FLAG=gpu ;;" in _sh_text()
-    assert _choose_build() == (1, "CPU-only")                                  # nothing found
-    assert _choose_build(BUILD_FLAG="gpu") == (0, "GPU (CUDA)")                # as -Gpu on Windows
-    assert _choose_build(ELI_FORCE_GPU=1) == (0, "GPU (CUDA)")
-    igpu = dict(HAS_INTEL_IGPU=1, ASSUME_YES=1)
-    assert _choose_build(**igpu) == (1, "CPU-only (Intel iGPU laptop)")
-    assert _choose_build(BUILD_FLAG="gpu", **igpu) == (0, "GPU (Intel Vulkan)")
-    small = dict(HAS_QUALCOMM_IGPU=1, ASSUME_YES=1, _RAMGB=8)
-    assert _choose_build(**small) == (1, "CPU-only (low RAM)")
-    assert _choose_build(BUILD_FLAG="gpu", **small) == (0, "GPU (Qualcomm Vulkan)")
-    # The CPU build is still the CPU build, however it is asked for, and the line beats the environment.
-    assert _choose_build(BUILD_FLAG="cpu", HAS_NVIDIA=1) == (1, "CPU-only")
-    assert _choose_build(ELI_INSTALL_CPU_ONLY=1, HAS_NVIDIA=1) == (1, "CPU-only")
-    assert _choose_build(ELI_INSTALL_CPU_ONLY=1, ELI_FORCE_GPU=1) == (1, "CPU-only")   # as the hardware policy
-    assert _choose_build(BUILD_FLAG="gpu", ELI_INSTALL_CPU_ONLY=1) == (0, "GPU (CUDA)")
-    assert _choose_build(HAS_NVIDIA=1) == (0, "GPU (CUDA)")
-    assert _choose_build(OS="Darwin") == (0, "GPU (Metal)")
-
-
-def _setup_hands_install_sh(**given):
-    """What scripts/eli_setup.sh (ELI_Setup.sh) exports for install.sh after its hardware-policy step,
-    with these variables in its environment; the policy itself answers "gpu" here."""
-    text = (Path(__file__).resolve().parents[1] / "scripts" / "eli_setup.sh").read_text(encoding="utf-8")
-    start = text.index("_eli_apply_hw_policy() {")
-    body = text[start:text.index("\n}\n", start) + 3]
-    env = {k: v for k, v in __import__("os").environ.items() if k not in ("ELI_INSTALL_CPU_ONLY", "ELI_FORCE_GPU")}
-    env.update({k: str(v) for k, v in given.items()})
-    script = ("set -euo pipefail\npython3() { echo gpu; }\n" + body
-              + '_eli_apply_hw_policy\necho "${ELI_INSTALL_CPU_ONLY:-}|${ELI_FORCE_GPU:-}"\n')
-    ran = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env)
-    assert ran.returncode == 0, ran.stderr
-    cpu, gpu = ran.stdout.strip().split("|")
-    return {name: value for name, value in (("ELI_INSTALL_CPU_ONLY", cpu), ("ELI_FORCE_GPU", gpu)) if value}
-
-
-@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="runs the installers' own shell functions")
-def test_the_documented_gpu_override_for_eli_setup_builds_for_the_gpu():
-    """`ELI_INSTALL_CPU_ONLY=0 ./ELI_Setup.sh` is the documented way to ask for the GPU build, and on an
-    Intel iGPU laptop or a low-RAM machine install.sh built for the CPU all the same: only --gpu and
-    ELI_FORCE_GPU=1 reach its switch. ELI_Setup.sh hands the 0 on as ELI_FORCE_GPU=1."""
-    igpu = dict(HAS_INTEL_IGPU=1, ASSUME_YES=1)
-    small = dict(HAS_QUALCOMM_IGPU=1, ASSUME_YES=1, _RAMGB=8)
-    asked = _setup_hands_install_sh(ELI_INSTALL_CPU_ONLY=0)
-    assert asked == {"ELI_INSTALL_CPU_ONLY": "0", "ELI_FORCE_GPU": "1"}
-    assert _choose_build(**asked, **igpu) == (0, "GPU (Intel Vulkan)")
-    assert _choose_build(**asked, **small) == (0, "GPU (Qualcomm Vulkan)")
-    assert _choose_build(BUILD_FLAG="cpu", **asked, **igpu) == (1, "CPU-only")   # its CPU retry still is one
-    # The policy's own answer is not an override: install.sh still prefers the CPU build there.
-    decided = _setup_hands_install_sh()
-    assert decided == {"ELI_INSTALL_CPU_ONLY": "0"}
-    assert _choose_build(**decided, **igpu) == (1, "CPU-only (Intel iGPU laptop)")
-    for value in ("1", "yes"):
-        cpu = _setup_hands_install_sh(ELI_INSTALL_CPU_ONLY=value)
-        assert cpu == {"ELI_INSTALL_CPU_ONLY": "1"} and _choose_build(**cpu, HAS_NVIDIA=1) == (1, "CPU-only")
-    assert _setup_hands_install_sh(ELI_FORCE_GPU=1) == {"ELI_INSTALL_CPU_ONLY": "0", "ELI_FORCE_GPU": "1"}
-
-
-def test_linux_nvidia_build_finds_nvcc_off_path():
-    """The CUDA toolkit is routinely installed without being on PATH."""
-    text = _sh_text()
-    nvidia = text[text.index("# NVIDIA."):]
-    assert "/usr/local/cuda" in nvidia, "does not look for nvcc where the toolkit installs it"
-    assert "CUDACXX" in nvidia
-
-
-def test_the_pytorch_build_is_read_from_the_machine_and_never_decides_the_engine_build():
-    """cu121 and rocm6.2 were fixed in both installers; neither has a build past Python 3.12. On 3.13
-    and later an NVIDIA machine got CPU PyTorch, blamed on the network, and on Linux CPU_ONLY=1 then
-    built the inference engine without CUDA as well. Intel Arc was sent CUDA PyTorch."""
-    sh, ps = _sh_text(), _ps1_code()
-    assert "torch-index" in sh and "torch-index" in ps
-    for text in (sh, ps):
-        assert "pytorch.org/whl/cu121" not in text and "pytorch.org/whl/rocm6.2" not in text, "a fixed PyTorch build is back"
-    gpu = sh[sh.index("_install_pytorch_gpu() {"):]
-    gpu = gpu[:gpu.index("\n}\n")]
-    assert "CPU_ONLY" not in gpu and "SKIP_TORCH" not in gpu
-    assert "_torch_runs_on" in gpu, "a build that installs is not proof it runs on this GPU"
-    assert '[ "$SKIP_TORCH" -eq 0 ] && [ "$CPU_ONLY" -eq 0 ]' not in sh, "the engine's GPU check waits on PyTorch"
-    assert "_TORCH_KIND=xpu" in sh
 
 
 def test_no_installer_advises_a_python_version_for_ready_made_engine_builds():
@@ -576,13 +350,6 @@ def test_no_installer_advises_a_python_version_for_ready_made_engine_builds():
     assert "PYTHON=python3." not in sh
     assert "sys.version_info[:2] <= (3, 12)" not in sh
     assert "use Python 3." not in ps
-
-
-def test_windows_cuda_wheel_is_version_bounded():
-    text = _ps1_text()
-    llama = text[text.index("llama-cpp-python (CUDA"):]
-    assert f"llama-cpp-python>={LLAMA_MIN_FOR_MODERN_GGUF}" in llama, \
-        "Windows still accepts any CUDA wheel version"
 
 
 def test_ddgs_replaces_the_deprecated_package_name():
@@ -608,16 +375,6 @@ def test_yt_dlp_is_declared():
     assert "yt-dlp" in text, "yt-dlp is still undeclared; playback would be browser-only"
 
 
-def test_linux_installer_smoke_tests_llama_runtime_not_just_import():
-    """CUDA wheels import fine then SIGILL in ggml_cpu_init on CPUs without VNNI."""
-    text = _sh_text()
-    assert "_llama_runtime_smoke" in text
-    assert "llama_backend_init" in text
-    assert "_llama_rebuild_for_this_cpu" in text
-    assert "_cpu_trusts_prebuilt_llama_wheel" in text
-    assert "x86-64-v3" in text
-
-
 # Invented flag sets: one CPU with AVX2, one with AVX but no AVX2 / FMA / F16C / BMI2, one with neither.
 _CPU_AVX2 = ("fpu tsc msr pae cx8 apic sep cmov clflush mmx fxsr sse sse2 syscall nx lm pni pclmulqdq ssse3 fma "
              "cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c lahf_lm abm bmi1 avx2 bmi2")
@@ -628,44 +385,6 @@ _CPU_SSSE3 = "fpu tsc msr pae cx8 apic sep cmov clflush mmx fxsr sse sse2 syscal
 
 def _cpuinfo(*cores: str) -> str:
     return "".join(f"processor\t: {n}\nmodel name\t: Example CPU\nflags\t\t: {flags}\n\n" for n, flags in enumerate(cores))
-
-
-@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="runs the installer's own shell function")
-def test_a_cpu_build_holds_no_instruction_set_the_cpu_lacks(tmp_path, monkeypatch):
-    """With native tuning off, ggml compiles SSE4.2, AVX, AVX2, BMI2, FMA and F16C into its CPU backend by
-    default (llama.cpp's ggml/CMakeLists.txt: GGML_NATIVE=OFF turns INS_ENB on), whatever -march says, so
-    the "CPU-safe" build for a CPU without AVX2 still held AVX2 code and died on it. Each one the CPU's
-    flags lack is now switched off, and eli.core.llama_cpu_compat gives the same flags."""
-    import eli.core.llama_cpu_compat as lcc
-    sh = _sh_text()
-    start = sh.index("_cpu_has_flag() {")
-    end = sh.index("\n}\n", sh.index("_llama_safe_cpu_cmake_flags() {")) + 3
-    expect = {
-        (_CPU_AVX2,): "-march=x86-64-v3",
-        (_CPU_AVX,): "-march=x86-64-v2 -DGGML_AVX2=OFF -DGGML_BMI2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF",
-        (_CPU_SSSE3,): "-march=x86-64 -DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_BMI2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF",
-        (_CPU_AVX2, _CPU_AVX): "-march=x86-64-v2 -DGGML_AVX2=OFF -DGGML_BMI2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF",  # on every core
-    }
-    for cores, tail in expect.items():
-        info = tmp_path / "cpuinfo"
-        info.write_text(_cpuinfo(*cores), encoding="utf-8")
-        body = sh[start:end].replace("/proc/cpuinfo", str(info))
-        script = 'set -euo pipefail\nuname() { case "$1" in -m) echo x86_64 ;; *) echo Linux ;; esac; }\n' + body + "_llama_safe_cpu_cmake_flags\n"
-        ran = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
-        assert ran.returncode == 0, ran.stderr
-        march, _, off = tail.partition(" ")
-        flags = f"-DGGML_NATIVE=OFF -DCMAKE_C_FLAGS={march} -DCMAKE_CXX_FLAGS={march}" + (f" {off}" if off else "")
-        assert ran.stdout.strip() == flags, (cores, ran.stdout)
-
-        class _Info:
-            def read_text(self, **_kw):
-                return _cpuinfo(*cores)
-        monkeypatch.setattr(lcc, "Path", lambda *_a, **_k: _Info())
-        monkeypatch.setattr(lcc.platform, "machine", lambda: "x86_64")
-        monkeypatch.setattr(lcc.sys, "platform", "linux")
-        assert lcc.safe_source_cmake_flags() == flags, cores
-    assert [opt for opt, _flag in lcc.GGML_X86_DEFAULT_ISA] == ["SSE42", "AVX", "AVX2", "BMI2", "FMA", "F16C"]
-    assert sh.count('_GGML_X86_DEFAULT_ISA="SSE42:sse4_2 AVX:avx AVX2:avx2 BMI2:bmi2 FMA:fma F16C:f16c"') == 1
 
 
 def test_install_sh_emits_gui_progress_markers():
@@ -718,9 +437,97 @@ def test_appimage_syncs_when_bundled_version_changes():
     assert "touch \"$MARKER\"" not in apprun, "marker must store version, not just exist"
 
 
-def test_source_builds_ask_llama_cpp_for_its_backends_by_the_names_it_reads():
-    """llama.cpp renamed GGML_HIPBLAS to GGML_HIP and LLAMA_METAL to GGML_METAL and takes an old name
-    silently: an AMD machine's ROCm build came out processor-only, so its Vulkan fallback never ran."""
-    text = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
-    assert "GGML_HIPBLAS" not in text and "LLAMA_METAL" not in text
-    assert 'CMAKE_ARGS="-DGGML_HIP=on' in text and 'CMAKE_ARGS="-DGGML_METAL=on' in text
+def test_both_installers_leave_the_hardware_pytorch_and_the_engine_to_the_one_helper():
+    """Each had its own card detection, build settings and PyTorch indexes, and each went wrong in its own way: an AMD
+    card was not seen on Windows, a broken NVIDIA driver was a card on Linux, and ARM was handed x86 settings."""
+    sh, ps = "\n".join(line for line in _sh_text().splitlines() if not line.lstrip().startswith("#")), _ps1_code()
+    for text, call in ((sh, 'eli_env.py" %s "$SCRIPT_DIR"'), (ps, "$EnvHelper %s $ScriptDir")):
+        assert call % "torch" in text and call % "llama" in text and "hardware" in text
+        assert not re.search(r"nvidia-smi|GGML_|CMAKE_ARGS|pytorch\.org|abetlen|llama_backend_init|-march=", text)
+    assert "--cpu-only" in sh and '"--cpu-only"' in ps
+
+
+@pytest.mark.parametrize("asked,given", [("1", True), ("0", False), ("", False)])
+def test_the_setup_window_passes_on_a_choice_of_the_processor_alone(tmp_path, monkeypatch, asked, given):
+    from eli.setup.platform_profile import InstallProfile, install_script_for_profile
+    for name in ("install.sh", "install.ps1"):
+        (tmp_path / name).write_text("")
+    monkeypatch.setenv("ELI_INSTALL_CPU_ONLY", asked)
+    _script, argv = install_script_for_profile(tmp_path, InstallProfile.DESKTOP)
+    assert any(o in argv for o in ("--cpu-only", "-CpuOnly")) is given
+    assert any(o in argv for o in ("--auto-model", "-AutoModel"))
+
+
+def test_without_the_engine_eli_is_installed_with_every_extra_but_llm():
+    """[full] includes the llm extra, which asks for exactly ELI's llama-cpp-python: with that build
+    missing pip finds no such version and installs nothing of the set. Both installers then ask
+    eli_env.py for the rest of [full]."""
+    ps, sh = _ps1_code(), _sh_text()
+    assert "$Rest = & $Python $EnvHelper extras $ScriptDir --without llm" in ps
+    assert ps.index("$Rest = & $Python $EnvHelper extras") < ps.index("@EliTarget @Locked")
+    assert 'eli_env.py" extras "$SCRIPT_DIR" --without llm' in sh
+    assert sh.index('if [ "$LLAMA_OK" -eq 0 ]; then') \
+        < sh.index('eli_env.py" extras "$SCRIPT_DIR" --without llm') < sh.index('_pip install -e "$_ELI_TARGET"')
+
+
+def _install_routes():
+    """Every script that installs ELI from source, or tells someone how: the installers, the
+    portable package's and the .deb's (which run install.sh), Android's, the safe install."""
+    found = [_ROOT / n for n in ("install.sh", "install.ps1", "install.bat", "build_packages.sh")]
+    for folder, patterns in (("scripts", ("*.sh", "*.ps1", "*.bat")), ("packaging", ("**/*.sh", "**/*.ps1"))):
+        for pattern in patterns:
+            found += sorted((_ROOT / folder).glob(pattern))
+    return [p for p in found if p.is_file()]
+
+
+def test_no_install_route_asks_pip_for_another_llama_cpp_python():
+    """The source installers installed "llama-cpp-python>=0.3.30" from PyPI (and from upstream's
+    prebuilt wheel indexes): upstream's newest release, whose bindings the pin corrects, for which no
+    GPU pack exists. Only packaging/llama_source.py's build is installed now, by eli_env.py llama."""
+    wrong = []
+    for path in _install_routes():
+        for number, line in enumerate(path.read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
+            code = line.split(" #", 1)[0] if not line.lstrip().startswith("#") else ""
+            if re.search(r"\bpip\b", code) and re.search(r"llama[-_]cpp[-_]python(?!-)", code, re.I) \
+                    and "llama_source.py" not in code:
+                wrong.append(f"{path.relative_to(_ROOT).as_posix()}:{number}: {line.strip()}")
+            if "abetlen.github.io" in code or "llama-cpp-python>=" in line or "LLAMA_MIN" in code:
+                wrong.append(f"{path.relative_to(_ROOT).as_posix()}:{number}: {line.strip()}")
+    assert not wrong, "a route to a llama-cpp-python that is not ELI's own build:\n  " + "\n  ".join(wrong)
+    for name in ("install.sh", "install.ps1", "scripts/install_android.sh", "scripts/safe_install_linux.sh"):
+        text = (_ROOT / name).read_text(encoding="utf-8-sig")
+        assert re.search(r"eli_env\.py\"? llama |\$EnvHelper llama ", text), f"{name} never installs the engine"
+
+
+def test_the_requirements_leave_the_engine_to_its_own_step():
+    """requirements.txt pinned 0.3.20 and the others asked for >=0.3.30; install.sh installs
+    requirements.txt and requirements-macos.txt with --ignore-installed, which replaced the engine
+    with PyPI's. (pyproject's llm extra: tests/test_llama_runtime_pin.py.)"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("eli_env_for_install", _ROOT / "scripts" / "eli_env.py")
+    env = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(env)
+    for path in sorted(_ROOT.glob("requirements*.txt")):
+        named = [r for r in env.requirement_lines(str(path)) if re.match(r"llama[-_]cpp[-_]python\b", r, re.I)]
+        assert not named, f"{path.name} asks pip for {named}"
+        assert "llama-cpp-python>=" not in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(not shutil.which("git") or not (_ROOT / ".git").exists(), reason="reads the git tree the packages are made from")
+def test_the_source_packages_carry_what_the_engine_is_built_from():
+    """The linux-portable tarball (and the .deb and source AppImage made from it) and the Windows
+    portable zips are `git archive`s of the tree, less what their pathspecs leave out."""
+    needed = {"packaging/llama_source.py", "packaging/llama_cpp_constraints.txt", "scripts/eli_env.py",
+              "packaging/pyinstaller/eli_gpu_pack.py", "eli/core/card_check.py", "eli/core/hardware_profile.py",
+              "eli/core/llama_cpu_compat.py"}
+    for script in ("scripts/package_desktop_app.sh", "build_packages.sh"):
+        lines = [line for line in (_ROOT / script).read_text(encoding="utf-8").splitlines() if "git archive" in line]
+        assert lines, f"{script} no longer makes its package with git archive: check what it carries"
+        for line in lines:
+            specs = re.findall(r"'(:![^']*)'", line)
+            listed = subprocess.run(["git", "-C", str(_ROOT), "ls-files", "--", *(specs or ["."])],
+                                    capture_output=True, text=True, check=True).stdout.split()
+            assert needed <= set(listed), f"{script}: {sorted(needed - set(listed))}"
+    attrs = subprocess.run(["git", "-C", str(_ROOT), "check-attr", "export-ignore", "--", *sorted(needed)],
+                           capture_output=True, text=True, check=True).stdout
+    assert ": export-ignore: set" not in attrs, attrs

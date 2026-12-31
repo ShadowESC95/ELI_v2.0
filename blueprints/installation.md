@@ -29,11 +29,11 @@ slate — schema only, no personal data), the **nomic embedder**, and the defaul
 
 | Platform | Command | GPU |
 |---|---|---|
-| Linux | `bash install.sh --yes` (`--cpu-only` on Iris Xe / ≤8 GB; `--yes` also fetches a model) | CUDA / ROCm / Vulkan / CPU |
-| macOS | `bash install.sh --yes` | Metal (no CUDA) |
-| Windows | `ELI-Setup-*.exe` (frozen) or `install.bat` (source) | GPU pack optional (CUDA on NVIDIA, Vulkan on AMD / Intel) |
+| Linux | `bash install.sh --yes` (also fetches a model) | CUDA, or Vulkan for AMD, Intel, Qualcomm and integrated graphics |
+| macOS | `bash install.sh --yes` | Metal on Apple chips, Vulkan on Intel Macs |
+| Windows | `ELI-Setup-*.exe` (frozen) or `install.bat` (source) | CUDA or Vulkan |
 | Android | `bash scripts/install_android.sh` | CPU only (headless) |
-| Portable tarball | `./ELI_Setup.sh` then `./RUN_ELI.sh` | **hardware_policy** (CPU on Iris Xe / ≤8 GB; GPU on NVIDIA/AMD/Arc) |
+| Portable tarball | `./ELI_Setup.sh` then `./RUN_ELI.sh` | as from a git clone |
 
 ## Which download should I get? (GitHub Releases)
 
@@ -125,20 +125,6 @@ and **source** installs create their own menu entries (ELI, ELI Server, ELI Setu
 **Windows** the Setup.exe adds Start-menu shortcuts, and on **macOS** the app is the `.app` bundle
 you drag to Applications.
 
-## CUDA toolkit option (`--install-cuda` / `/cuda`)
-For non-technical users with an NVIDIA GPU but no toolkit. Best-effort, never fatal, and it acts
-only when the installed inference engine turned out to have no GPU offload:
-- **Linux:** tries no-sudo `pip nvidia-cuda-nvcc-cu12` (exposes nvcc via `CUDACXX`),
-  then the system package manager (`apt`/`dnf`/`pacman`/`zypper`, if sudo needs no password), then
-  prints the manual step — then source-rebuilds llama-cpp with `-DGGML_CUDA=on`.
-- **Windows:** `winget install Nvidia.CUDA`, then rebuilds llama-cpp.
-- **macOS/Android:** N/A (Metal / CPU).
-A source install on NVIDIA usually needs the toolkit anyway: the prebuilt CUDA wheel index is
-used only when it has llama-cpp-python 0.3.35 or newer for this Python, and it has stopped at
-older versions, so `install.sh` builds the engine with CUDA from source when it finds `nvcc`
-and otherwise builds a CPU version and says so. The release packages need no toolkit: their
-GPU pack is prebuilt.
-
 ## What `bash install.sh` does
 1. Picks the Python: of those installed at or above the floor `pyproject.toml` declares, the one
    the most locked packages have ready-made builds for on this machine (asked of PyPI, kept a
@@ -150,16 +136,13 @@ GPU pack is prebuilt.
    upgrades pip/setuptools/wheel. The `.deb` declares the same packages as dependencies.
 2. Installs **PyTorch**: for NVIDIA the newest CUDA build PyTorch publishes for this Python that the
    driver supports, for AMD the newest ROCm build, for Intel Arc the XPU build (all read from
-   PyTorch's own list, `eli_env.py torch-index`), then checks it runs on the GPU and otherwise
+   PyTorch's own list, `eli_env.py torch`), then checks it runs on the GPU and otherwise
    takes the oldest one on offer, which keeps older cards; CPU when none runs. macOS uses MPS.
    PyTorch's outcome never changes how the inference engine is built.
-3. Installs **llama-cpp-python** 0.3.35 or newer with GPU acceleration (NVIDIA: the CUDA
-   wheel index when it has a new enough build, else a CUDA source build; AMD: ROCm, then
-   Vulkan; Intel Arc / iGPU and Qualcomm Adreno: Vulkan; Metal; CPU), checks that it starts
-   on this CPU (rebuilding with portable CPU flags if it dies with an illegal instruction: a baseline
-   for the architecture, with each instruction set ggml would compile in that this CPU lacks switched off),
-   then **verifies `llama_supports_gpu_offload()`** and, if it landed CPU-only,
-   prints the exact CUDA-rebuild command (closes the silent-CPU-wheel trap).
+3. Installs the **inference engine** (`eli_env.py llama`): ELI's own build of llama-cpp-python for this system, with
+   CUDA, Vulkan or Metal, checked against its SHA-256 and started. Where none is published for the system, or it does not
+   start here, the same pinned source is compiled on the machine. The card is then asked (`eli.core.card_check`) and used
+   when it answers as the processor does.
 4. Installs the ELI package (`[full]`, editable) + all remaining dependencies from the
    **frozen `requirements.lock.txt`** (exact known-good versions; reproducible;
    `requirements-macos.txt` on macOS). Where the lock cannot be met it falls back to the

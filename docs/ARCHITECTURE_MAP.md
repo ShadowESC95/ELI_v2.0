@@ -14,7 +14,7 @@ Regenerate them with the commands in [Keeping this honest](#keeping-this-honest)
 | | |
 |---|---|
 | Tracked Python (excl. tests/build) | **230,448 lines** across **543 modules** |
-| `eli/` Python | **211,123 lines** across **451 modules** |
+| `eli/` Python | **211,693 lines** across **454 modules** |
 | Test files | **593** (`test_*.py` under `tests/`, 572 of them at its top level) |
 | Actions in `capability_manifest.json` | **232** (193 router-routable; 215 routable or in the supported list; 208 `SUPPORTED_ACTIONS`) |
 | SQLite stores | **8** under `artifacts/db/`, every table of each built on the first run and shipped blank in `config/templates/db/` (`user` 32 tables + 3 FTS5 indexes · `agent` 29 + 1 · `system_index` 4 · `coding_memory` 1 · `documents` 2 + 1 · `orchestrator_audit`, `capability_state`, `agenda` 1 each) |

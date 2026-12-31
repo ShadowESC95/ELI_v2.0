@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import pytest
 
@@ -77,14 +76,6 @@ def test_detect_hardware_falls_back_to_intel_igpu(monkeypatch, quiet_gpu_sources
     assert "iris" in hw.gpu_name.lower()
 
 
-def test_install_script_reports_intel_integrated():
-    text = Path("install.sh").read_text(encoding="utf-8")
-    assert "HAS_INTEL_IGPU" in text
-    assert "Intel integrated" in text
-    assert "GGML_VULKAN=on" in text
-    assert "_gpu_pipeline" in text
-
-
 def test_qualcomm_integrated_profile_fields():
     hw = hp.HardwareProfile(ram_gb=32.0, available_ram_gb=24.0)
     hp._apply_integrated_gpu_profile(hw, "Qualcomm Adreno X1-85 GPU", "qualcomm")
@@ -116,12 +107,6 @@ def test_detect_hardware_falls_back_to_qualcomm_adreno(monkeypatch, quiet_gpu_so
     assert hw.gpu_integrated is True
     assert hw.gpu_vendor == "qualcomm"
     assert "adreno" in hw.gpu_name.lower()
-
-
-def test_install_script_reports_qualcomm_integrated():
-    text = Path("install.sh").read_text(encoding="utf-8")
-    assert "HAS_QUALCOMM_IGPU" in text
-    assert "Qualcomm Adreno" in text
 
 
 def test_detect_hardware_is_cached(monkeypatch):
@@ -194,9 +179,3 @@ def test_runtime_cpu_only_honours_load_mode_and_offload_flag():
     assert hp.runtime_cpu_only({"n_gpu_layers": 4, "load_mode": "GPU"}) is False
 
 
-def test_gpu_offload_unavailable_message_intel():
-    msg = hp.gpu_offload_unavailable_message(
-        gpu_vendor="intel", gpu_integrated=True, vulkan_available=True,
-    )
-    assert "Vulkan GPU pack" in msg
-    assert "NVIDIA" not in msg

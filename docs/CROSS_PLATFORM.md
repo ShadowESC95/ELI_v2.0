@@ -187,7 +187,7 @@ OS-level binaries; the installers handle these best-effort:
 | Voice input (mic) | PortAudio + ranked auto-resolve (`mic_resolver.py`) | apt/dnf/pacman | brew | bundled in PyAudio wheel; tries the system's chosen input first, then ranks USB/headset/Bluetooth before built-in |
 | Media playback / Whisper | `ffmpeg`, `mpv` | apt/dnf/pacman | brew | winget (FFmpeg, mpv) |
 | Desktop control | xdotool, wmctrl, scrot, xclip/wl-clipboard, libnotify | apt/dnf/pacman | native APIs | native APIs |
-| GPU offload | CUDA / **AMD ROCm** / Vulkan / Metal | CUDA `--install-cuda`; **AMD auto-detected → ROCm/hipBLAS build, then Vulkan**; Intel Arc / iGPU, Qualcomm → Vulkan | Metal (built in) | CUDA `/cuda` (winget); packaged app: CUDA or Vulkan GPU pack |
+| GPU offload | The card's own driver | ELI's own engine: CUDA for NVIDIA, Vulkan for AMD, Intel, Qualcomm, integrated graphics and older NVIDIA cards | Metal on Apple chips, Vulkan (through MoltenVK) on Intel Macs | CUDA or Vulkan, as on Linux |
 | Web automation | playwright browsers | `playwright install` | `playwright install` | `playwright install` |
 | Volume / clipboard / notifications | — | system tools above | native (osascript/pbcopy) | native (pycaw/clip/plyer) |
 

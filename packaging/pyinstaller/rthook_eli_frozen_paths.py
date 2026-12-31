@@ -315,13 +315,9 @@ def _pin_frozen_root() -> None:
             f"{seed_errors[0]}\n"
         )
 
-    # GPU pack (see eli_gpu_pack.py): a downloaded CUDA/Vulkan build of
-    # llama_cpp in the user root shadows the bundled CPU build. llama_cpp is
-    # collected as on-disk source (module_collection_mode in ELI.spec), so
-    # plain sys.path priority decides which copy imports. Activation REQUIRES
-    # the install-time verification marker: an unverified/broken pack must
-    # never brick the app (v2.1.4 crashed at every boot when a CUDA pack
-    # missing its runtime libs shadowed the working CPU copy).
+    # A GPU pack (eli_gpu_pack.py) in the user root is imported before the bundled CPU build: llama_cpp is
+    # collected as files on disk (module_collection_mode in ELI.spec), so sys.path order decides. Only a pack
+    # that was tested here when it was installed is taken: v2.1.4 ended at every start on a broken one.
     gpu_dir = root / "runtime" / "gpu"
     # A helper ELI starts with itself (-c / -m: probes, sandboxes, tests) never installs or verifies a
     # pack: verifying starts a -c helper of its own, which ran this hook, which started another --
@@ -333,18 +329,12 @@ def _pin_frozen_root() -> None:
             eli_gpu_pack.ensure_gpu_pack_for_hardware(bundle_only=True)
         except Exception:
             pass
-    # The pack is CUDA-accelerated but comes from an index that stops at
-    # 0.3.19, while the BUNDLED copy is current. A model whose architecture
-    # only the newer runtime understands (hybrid attention+SSM: qwen35,
-    # nemotron-h) therefore cannot load while the pack is active, even though
-    # the AppImage ships a runtime that could read it. This switch lets the
-    # user take the bundled runtime instead -- slower, but it loads the model.
+    # ELI_DISABLE_GPU_PACK=1 runs models on the processor alone, with the bundled runtime.
     _pack_off = str(os.environ.get("ELI_DISABLE_GPU_PACK", "")).strip().lower() \
         in {"1", "true", "yes", "on"}
     if _pack_off and (gpu_dir / "llama_cpp").is_dir():
         _warn(
-            "[ELI] GPU pack disabled by ELI_DISABLE_GPU_PACK - using the bundled "
-            "runtime (CPU, but supports newer model architectures).\n"
+            "[ELI] GPU pack switched off by ELI_DISABLE_GPU_PACK - models run on the processor.\n"
         )
     _gpu_choice = ""
     try:

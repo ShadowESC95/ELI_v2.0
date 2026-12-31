@@ -32,11 +32,11 @@ internals), with live counts for each layer.
 |---|---:|---|
 | `memory.py` | 6,008 | the `Memory` class (87 public methods), schema, `DBPaths`, upkeep, module facade |
 | `policy.py` | 128 | pure storage-policy functions (origin, dedupe key, strength, archive, merge) |
-| `retrieval.py` | 327 | shared turn retrieval (`retrieve_for_turn`), turn cache, time window (turns and executed actions) |
+| `retrieval.py` | 335 | shared turn retrieval (`retrieve_for_turn`), turn cache, time window (turns and executed actions) |
 | `claims.py` | 406 | dated claims about the user: valid-from and valid-to, learned-at, supersession |
-| `unified_retrieval.py` | 373 | the orchestrator stages consume `retrieve_for_turn` through it; formats the verified-memory block and the period log |
+| `unified_retrieval.py` | 388 | the orchestrator stages consume `retrieve_for_turn` through it; formats the verified-memory block and the period log |
 | `document_index.py` | 916 | every document ELI has read, stored whole and searched by passage |
-| `vector_store.py` | 789 | FAISS index, embedder, tombstones and their compaction |
+| `vector_store.py` | 791 | FAISS index, embedder, tombstones and their compaction |
 | `knowledge_graph.py` | 758 | entity and relation graph |
 | `system_index.py` | 283 | indexed apps, executables, files |
 | `memory_truth.py` | 188 | read-only inspection used by status surfaces |

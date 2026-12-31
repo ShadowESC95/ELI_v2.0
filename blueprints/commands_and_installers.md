@@ -9,7 +9,7 @@
 inside the ELI folder unless noted.*
 
 Canonical version: **2.5.57**. Best-tested platform: **Linux x86_64 + NVIDIA**. Windows,
-macOS, AMD, Intel Arc, and Apple Silicon ship supported paths; Iris Xe / ≤8 GB use CPU policy.
+macOS, AMD, Intel Arc, and Apple Silicon ship supported paths, integrated graphics included.
 
 ---
 
@@ -27,9 +27,8 @@ chmod +x ELI_Setup.sh
 `ELI_Setup.sh` → `scripts/eli_setup.sh`:
 
 1. Minimal `.venv` + PySide6 (when a display is available)
-2. **`eli.setup.hardware_policy`** decides CPU vs GPU (`ELI_INSTALL_CPU_ONLY=1` or `=0` overrides it; `=0` reaches `install.sh` as `ELI_FORCE_GPU=1`, so the GPU build is made even on an Intel iGPU or with 8 GB of RAM or less)
-3. **Unified Install Wizard** streams `install.sh` / `install.ps1` **once**
-4. Hard-fail stages until nomic + voice + chat model succeed
+2. **Unified Install Wizard** streams `install.sh` / `install.ps1` **once**; `scripts/eli_env.py` picks the engine for the card (`ELI_INSTALL_CPU_ONLY=1` leaves the card alone)
+3. Hard-fail stages until nomic + voice + chat model succeed
 
 The wizard does not start ELI by itself: its **Launch** button does, or `./RUN_ELI.sh` afterwards.
 `ELI_Setup.sh` takes no options; what it installs is decided by the hardware check.
@@ -77,16 +76,13 @@ bash install.sh                 # interactive: system report → plan → instal
 ./scripts/eli_launch.sh         # launch the desktop app
 ```
 
-On Iris Xe / ≤8 GB prefer `./scripts/eli_setup.sh` or `bash install.sh --yes --cpu-only --auto-model`.
-
 **`install.sh` flags** (combine as needed):
 
 | Flag | Effect |
 |---|---|
 | `--yes` / `-y` | No prompts — use detected defaults (CI / piped installs). With no model flag it also downloads one chat model sized to your VRAM (as `--auto-model`) unless `--no-model` is given. A run without a terminal behaves the same |
-| `--cpu-only` | Force the CPU build (ignore GPU); `ELI_INSTALL_CPU_ONLY=1` does the same |
-| `--gpu` | Build for the GPU found even where the installer would pick the CPU build (an Intel iGPU, ≤8 GB RAM with `--yes`); with no GPU found, build for CUDA, as the Windows `-Gpu` does (an NVIDIA card whose driver cannot answer right now). Of `--cpu-only` and `--gpu` the last on the line wins, and either beats `ELI_INSTALL_CPU_ONLY` / `ELI_FORCE_GPU=1` (which does the same as `--gpu`) |
-| `--install-cuda` / `--cuda` | When the installed engine turns out to have no GPU offload: best-effort install the CUDA toolkit (nvcc), then rebuild llama-cpp-python with CUDA |
+| `--cpu-only` | Leave the graphics card alone; `ELI_INSTALL_CPU_ONLY=1` does the same |
+| `--gpu`, `--install-cuda`, `--cuda` | Kept for older instructions: the engine for the card here is what an install takes anyway, and no toolkit is needed |
 | `--auto-model` / `--auto` | Download one model sized to your VRAM after install |
 | `--choose-model` / `--choose` | Pick any number of models from the catalog menu |
 | `--model=KEY` | Download a specific model (e.g. `--model=qwen2.5-7b`) |
@@ -94,33 +90,31 @@ On Iris Xe / ≤8 GB prefer `./scripts/eli_setup.sh` or `bash install.sh --yes
 | `--latest` | Use version ranges instead of the frozen reproducible lock |
 | `--skip-torch` | Skip the PyTorch step (smaller install; self-training and the other PyTorch features are unavailable until it is installed) |
 
-The inference engine is llama-cpp-python 0.3.35 or newer from PyPI (the release packages bundle
-0.3.38.2, with llama.cpp v1.1.1). On NVIDIA the prebuilt CUDA wheel index is used only when it has a new enough build for
-your Python; otherwise `install.sh` builds it with CUDA from source, which needs the CUDA toolkit
-(`nvcc`), and without one builds it for the CPU and says so.
+The inference engine is ELI's own build of llama-cpp-python (0.3.38.4, with llama.cpp v1.1.1), the same one the release
+packages use: CUDA for NVIDIA, Vulkan for AMD, Intel, Qualcomm, integrated graphics and Intel Macs, Metal for Apple chips. Where
+none is published for a system it is compiled there from the same source.
 
 **Examples:**
 
 ```bash
 bash install.sh --yes --auto-model          # hands-off, with a model
 bash install.sh --cpu-only --no-model        # minimal, no GPU, add a model later
-bash install.sh --install-cuda --model=phi-4 # CUDA toolkit + a specific model
+bash install.sh --model=phi-4                # a specific model
 ```
 
 ### Windows
 
 ```bat
-install.bat            :: normal — CUDA build when an NVIDIA GPU is found (CPU otherwise), frozen lock, GPU verify
+install.bat            :: normal — the engine for the graphics card found, frozen lock
 install.bat /cpu       :: CPU-only (also --cpu-only)
-install.bat /cuda      :: if the engine has no GPU offload: install the CUDA toolkit (winget) and rebuild (also --install-cuda)
 install.bat /latest    :: version ranges instead of the frozen lock
 ```
 
 Or call the PowerShell installer directly:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File install.ps1 [-CpuOnly] [-Gpu] `
-  [-InstallCuda] [-Yes] [-AutoModel] [-NoModel] [-Model qwen2.5-7b] [-Latest] [-CudaVersion cu124]
+powershell -ExecutionPolicy Bypass -File install.ps1 [-CpuOnly] `
+  [-Yes] [-AutoModel] [-NoModel] [-Model qwen2.5-7b] [-Latest] [-CudaVersion cu126]
 ```
 
 Unlike `install.sh --yes`, `install.ps1 -Yes` downloads a chat model only with `-AutoModel` or
@@ -376,13 +370,13 @@ when ELI's own environment cannot start.
   counts too). The one with the fewest wins, the newest on a tie, and the installer prints what
   it found per version. Offline with no wheelhouse, the newest. `install.sh` calls it unless
   `PYTHON` is set; `install.ps1` always calls it.
-- `torch-index cuda|rocm|xpu|cpu`: the PyTorch indexes with that kind of build for the Python
-  running it, newest first, read from PyTorch's own list of builds. CUDA builds newer than the
-  NVIDIA driver supports are left out (the driver is read by `eli_gpu_pack.py`, the same reader
-  the frozen app uses). The installers take the first, check it runs on the GPU, and fall back
-  to the oldest on offer, then CPU. They used to fix cu121 and rocm6.2, which stop at Python
-  3.12: a 3.13 or 3.14 install with an NVIDIA card got CPU PyTorch, and on Linux the inference
-  engine was then built without CUDA too.
+- `hardware`: what this computer has (processor, memory, disk, graphics cards), read by ELI's own reader.
+- `torch ROOT [BUILD]`: installs the newest PyTorch build that runs on the card here, from PyTorch's own list of builds for
+  this Python. CUDA builds newer than the NVIDIA driver supports are left out; each is checked on the card, and the oldest on
+  offer, then the processor's, are the ones after it.
+- `llama ROOT [--cpu-only] [--build]`: installs ELI's engine and starts it: the published build for this system, else the
+  pinned source compiled here. Then the card is asked (`eli.core.card_check`). Exit `9` when there is no engine at the end.
+- `extras ROOT [--without NAME]`: the extras of ELI's `[full]`.
 - `versions`: the Python versions `pyproject.toml` lists, oldest first. The Windows installer
   reads its floor from it and the release packages bundle wheels for each one.
 - `status`: whether `.venv` can run ELI, and in plain words why not. A system upgrade that
