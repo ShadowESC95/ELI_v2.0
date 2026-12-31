@@ -600,7 +600,7 @@ listed. `tools/refresh_doc_metrics.py` keeps the counts.
 | `evidence_format.py` | 239 | Dates on evidence lines, from each row's own timestamp; `time_facts` (clock times in the user's message worked out against now); `this_conversation` (the dialogue block holds this conversation, not turns from days ago). |
 | `exact_recall_value.py` | 52 | A single value asked for by name ("reply with only the code"), served from what the person said earlier only when the records agree on one. |
 | `explicit_output_contract.py` | 85 | Enforces an answer format the user explicitly asked for when the model's text already holds a verifiable candidate; never infers a missing answer or changes a tool result. |
-| `expression_state.py` | 63 | Live avatar/expression state — the thin bridge that lets ELI's face react in real time to what he is doing (speaking, amplitude, thinking). |
+| `expression_state.py` | 63 | Live avatar/expression state — the thin bridge that lets ELI's face react in real time to what it is doing (speaking, amplitude, thinking). |
 | `memory_diag.py` | 86 | What memory retrieval actually did this turn, from telemetry, so ELI never has to guess why. States facts only: an absence is said only for a scope that gave nothing (the "Only say nothing is stored" instruction is gone), and a reply claiming the search never ran is corrected (`drop_false_diagnosis`). |
 | `model_identity.py` | 240 | Model-agnostic identity: chat family + thinking from GGUF metadata. |
 | `model_load_diagnostics.py` | 795 | Say why a GGUF would not load — for ANY model, not a known list of them. Failures no setting can fix ("invalid value for main_gpu" — a GPU the machine does not have, a file this runtime cannot read) stop the retry ladder. |

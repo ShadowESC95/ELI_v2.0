@@ -43,8 +43,8 @@ def test_license_is_the_agpl_3_0_with_the_notice_terms():
     assert "version 3 only" in notice and "Additional terms (section 7" in notice
     for term in ("7(b)", "7(c)", "7(e)"):
         assert term in notice, term
-    import tomllib
-    assert tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["license"] == "AGPL-3.0-only"
+    from eli.core.toml_util import load_toml
+    assert load_toml(REPO / "pyproject.toml")["project"]["license"] == "AGPL-3.0-only"
 
 
 @pytest.mark.parametrize("name", DOCS + ("models/MODEL_LICENSES.md",))

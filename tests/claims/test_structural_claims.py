@@ -5,7 +5,13 @@ grounding gate, etc.) all actually exist and are wired.
 """
 from __future__ import annotations
 
+import ast
 import importlib
+import io
+import re
+import subprocess
+import tokenize
+from pathlib import Path
 
 import pytest
 
@@ -155,3 +161,33 @@ def test_evidence_planner_channels_are_known():
 def test_report_pipeline_default_enabled():
     from eli.runtime.report_pipeline import enabled
     assert enabled() is True
+
+_SPOKEN_OF_AS_A_PERSON = re.compile(r"\b(?:he|him|his|himself)\b", re.I)
+_QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)", re.S)
+
+
+def _prose(path: Path):
+    """What a document says, or the comments and docstrings of a Python file, without what is quoted in it."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if not _SPOKEN_OF_AS_A_PERSON.search(text):
+        return
+    if path.suffix != ".py":
+        yield _QUOTED.sub("", text)
+        return
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.COMMENT:
+            yield _QUOTED.sub("", token.string)
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield _QUOTED.sub("", ast.get_docstring(node, clean=False) or "")
+
+
+def test_eli_is_software_and_never_he():
+    """ELI is "it" and a user is "they": no document, comment or docstring says "he", "him" or "his" of either."""
+    names = subprocess.run(["git", "ls-files", "-z", "--", "*.md", "*.py"], cwd=H.REPO, capture_output=True,
+                           text=True, check=True).stdout.split("\0")
+    ours = [p for p in (H.REPO / n for n in names if n) if p.is_file()
+            and not p.is_relative_to(H.REPO / "models") and not p.is_relative_to(H.REPO / "blueprints" / "records")]
+    said = {str(p.relative_to(H.REPO)): found.group() for p in ours for prose in _prose(p)
+            if (found := _SPOKEN_OF_AS_A_PERSON.search(prose))}
+    assert ours and not said, said

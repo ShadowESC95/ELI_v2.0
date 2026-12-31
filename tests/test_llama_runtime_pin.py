@@ -161,7 +161,7 @@ def test_the_source_unpacks_with_or_without_extraction_filters(tmp_path, monkeyp
     import tarfile
     source = _source_module()
     if not filters:
-        monkeypatch.delattr(tarfile, "data_filter")
+        monkeypatch.delattr(tarfile, "data_filter", raising=False)
 
     def archive(name, *entries):
         path = tmp_path / name
@@ -197,8 +197,8 @@ def test_the_version_is_stamped_on_the_source(tmp_path):
 def test_the_project_asks_for_the_pin_itself_and_nothing_else_of_llama_cpp_python():
     """The llm extra took "llama-cpp-python>=0.2": every pip route that had not installed ELI's own
     build first (an editable install's [full], the release wheel's [full]) took PyPI's newest."""
-    import tomllib
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    from eli.core.toml_util import load_toml
+    project = load_toml(ROOT / "pyproject.toml")["project"]
     asked = [r for reqs in [project["dependencies"], *project["optional-dependencies"].values()] for r in reqs
              if re.match(r"llama[-_]cpp[-_]python\b", r, re.I)]
     assert asked == [f"llama-cpp-python=={_pinned()}"] == project["optional-dependencies"]["llm"]

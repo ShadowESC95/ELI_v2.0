@@ -967,8 +967,8 @@ def test_the_engine_is_compiled_for_the_card_by_what_is_installed_for_it_and_for
 
 
 def test_the_extras_of_full_are_read_from_pyproject():
-    import tomllib
-    full = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]["full"]
+    from eli.core.toml_util import load_toml
+    full = load_toml(ROOT / "pyproject.toml")["project"]["optional-dependencies"]["full"]
     extras = full[0].split("[", 1)[1].rstrip("]").split(",")
     assert "llm" in extras and eli_env.full_extras(str(ROOT)) == extras
     assert eli_env.full_extras(str(ROOT), ["llm"]) == [e for e in extras if e != "llm"]

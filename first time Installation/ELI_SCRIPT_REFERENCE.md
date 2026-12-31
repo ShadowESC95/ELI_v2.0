@@ -675,7 +675,7 @@ The `eli/` package: **454 Python modules** in **22 packages**, each with what it
 - `cognition/evidence_format.py`: Dates on evidence lines, from each row's own timestamp.
 - `cognition/exact_recall_value.py`: A single value asked for by name, read from what the person said earlier.
 - `cognition/explicit_output_contract.py`: Conservative, model-output-based exact-answer formatting for ELI.
-- `cognition/expression_state.py`: Live avatar/expression state — the thin bridge that lets ELI's face react in real time to what he's *doing*, not just what he's feeling.
+- `cognition/expression_state.py`: Live avatar/expression state — the thin bridge that lets ELI's face react in real time to what it is *doing*, not only to its tone.
 - `cognition/gguf_inference.py`: GGUF inference for ELI — model-agnostic.
 - `cognition/grounded_status.py`: `format_user_identity`, `format_memory_inventory`, `direct_grounded_answer`
 - `cognition/hyde.py`: HyDE — Hypothetical Document Embeddings for ELI.

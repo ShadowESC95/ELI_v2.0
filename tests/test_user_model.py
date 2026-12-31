@@ -113,7 +113,7 @@ def test_onboarding_skip_clears(db):
 def test_user_model_row_is_user_scoped(db):
     _seed(db, "identity.role", "User is a physicist.")
     um.synthesize_user_model(user_id="alice", db_path=db, broker=None)
-    # the synthesized ROW for alice exists; bob has no row of his own
+    # the synthesized ROW for alice exists; bob has no row of their own
     assert um._read_row("alice", db_path=db) is not None
     assert um._read_row("bob", db_path=db) is None
 
