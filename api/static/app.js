@@ -141,7 +141,8 @@
         }
         // Behavioural firewall detection: has any LAN device actually reached us yet?
         const fw=d.firewall||{}, cmds=(fw.commands||[]);
-        const cmdHtml=cmds.map(c=>'<div class="connecturl" style="margin:6px 0"><code>'+esc(c)+'</code></div>').join('');
+        const cmdHtml=cmds.map(c=>'<div class="connecturl" style="margin:6px 0"><code>'+esc(c)+'</code></div>').join('')+
+          (fw.note?'<div class="rnote" style="margin-top:6px">'+esc(fw.note)+'</div>':'');
         if(!d.lan_clients_seen){
           h+='<div class="jhead">Phone can&#39;t connect?</div>'+
             '<div class="syscard"><div class="row" style="gap:8px"><span class="ld warn" style="width:9px;height:9px;border-radius:50%;background:#e0a72e;box-shadow:0 0 8px #e0a72e"></span><b>No device has reached the server yet.</b></div>'+

@@ -14,6 +14,7 @@ Auth model under test (see api/server.py):
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 
@@ -466,3 +467,56 @@ def test_an_unknown_role_is_refused_not_turned_into_member(tmp_path, monkeypatch
     assert res["ok"] is False and "viewer" in res["error"]
     assert api_users.list_users() == []
     assert api_users.add_user("reader", "Viewer")["role"] == "viewer"
+
+
+def test_the_firewall_hint_names_the_program_that_runs_this_server(monkeypatch):
+    """Run for real on each OS CI runs (cross-platform-smoke): the hint names this Python."""
+    import os
+    import sys
+    monkeypatch.setenv("ELI_API_PORT", "18081")
+    monkeypatch.setattr(srv, "_lan_subnet", lambda: "10.20.30.0/24")
+    hint = srv._firewall_hint()
+    real = os.path.realpath(sys.executable)
+    assert hint["programs"] == [real]
+    assert real in hint["note"]
+    if sys.platform == "darwin":
+        assert all(real in cmd for cmd in hint["commands"]) and hint["commands"]
+    elif sys.platform == "win32" or sys.platform.startswith("linux"):
+        assert any("18081" in cmd for cmd in hint["commands"])
+
+
+def _packaged(monkeypatch, tmp_path, platform_name: str, executable: Path) -> None:
+    import platform
+    import sys
+    executable.parent.mkdir(parents=True, exist_ok=True)
+    executable.write_bytes(b"")
+    from eli.runtime.server_util import server_executable
+    executable.with_name(f"{executable.stem}-Server{executable.suffix}").write_bytes(b"")
+    assert server_executable(executable) is not None
+    monkeypatch.setenv("ELI_API_PORT", "18081")
+    monkeypatch.setattr(srv, "_lan_subnet", lambda: "10.20.30.0/24")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(executable))
+    monkeypatch.setattr(sys, "platform", {"Darwin": "darwin", "Windows": "win32"}[platform_name])
+    monkeypatch.setattr(platform, "system", lambda: platform_name)
+
+
+def test_the_packaged_mac_apps_firewall_hint_names_the_app_not_python(monkeypatch, tmp_path):
+    app = tmp_path / "Applications" / "ELI.app"
+    window = app / "Contents" / "MacOS" / "ELI"
+    _packaged(monkeypatch, tmp_path, "Darwin", window)
+    hint = srv._firewall_hint()
+    assert hint["programs"] == [str(app), str(window), str(window.with_name("ELI-Server"))]
+    assert str(app) in hint["note"]
+    assert [cmd.count("socketfilterfw") for cmd in hint["commands"]] == [2, 2]
+    assert str(window) in hint["commands"][0] and str(window.with_name("ELI-Server")) in hint["commands"][1]
+    assert "python" not in " ".join(hint["commands"] + [hint["note"]])
+
+
+def test_the_packaged_windows_apps_firewall_hint_names_its_programs(monkeypatch, tmp_path):
+    window = tmp_path / "Programs" / "ELI" / "ELI.exe"
+    _packaged(monkeypatch, tmp_path, "Windows", window)
+    hint = srv._firewall_hint()
+    assert hint["programs"] == [str(window), str(window.with_name("ELI-Server.exe"))]
+    assert str(window) in hint["note"] and "ELI-Server.exe" in hint["note"]
+    assert "localport=18081" in hint["commands"][0]

@@ -258,3 +258,57 @@ def test_windows_has_its_desktop_on_record():
     from pathlib import Path
     found = pc._windows_user_dir("desktop")
     assert found and Path(found).is_dir(), found
+
+
+# --------------------------------------------------------------------------
+# macOS: an app opened from the Finder has a short PATH, and LibreOffice is an app
+# --------------------------------------------------------------------------
+
+def _runs(path, body="exit 0"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+    return path
+
+
+@pytest.fixture
+def a_mac_opened_from_the_finder(tmp_path, monkeypatch):
+    from eli.utils import programs
+    brew = tmp_path / "opt" / "homebrew" / "bin"
+    brew.mkdir(parents=True)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setattr(programs, "_path_folders", lambda: [str(brew)])
+    return tmp_path
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX programs")
+def test_programs_from_homebrew_run_by_name_in_an_app_opened_from_the_finder(a_mac_opened_from_the_finder):
+    import os
+    import shutil
+    from eli.utils import programs
+    tool = _runs(a_mac_opened_from_the_finder / "opt" / "homebrew" / "bin" / "zz-orbit-tool")
+    assert shutil.which("zz-orbit-tool") is None
+    programs.put_on_path()
+    programs.put_on_path()
+    assert shutil.which("zz-orbit-tool") == str(tool)
+    assert os.environ["PATH"].split(os.pathsep) == ["/usr/bin", "/bin", str(tool.parent)]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX programs")
+def test_a_document_is_converted_with_the_libreoffice_inside_its_mac_app(a_mac_opened_from_the_finder, monkeypatch):
+    """Conversion looked for a program named libreoffice on PATH, which a Mac with LibreOffice does not have."""
+    from eli.execution.executor_enhanced import execute
+    from eli.utils import programs
+    home = a_mac_opened_from_the_finder / "home"
+    _runs(home / "Applications" / "LibreOffice.app" / "Contents" / "MacOS" / "soffice",
+          'while [ "$1" != --outdir ]; do shift; done; /bin/cp "$3" "$2/tides.pdf"')
+    monkeypatch.setattr(programs, "program_dirs", lambda: [])
+    monkeypatch.setenv("PATH", str(home))
+    monkeypatch.setattr("shutil.which", lambda name, *a, **k: None)
+    note = home / "tides.txt"
+    note.write_text("high water 06:12")
+    done = execute("CONVERT_DOCUMENT", {"source": str(note), "format": "pdf"})
+    assert done["ok"], done
+    assert (home / "tides.pdf").read_text() == "high water 06:12" and "LibreOffice" in done["response"]

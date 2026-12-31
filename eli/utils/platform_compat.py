@@ -1705,24 +1705,6 @@ def play_wav_with_player(path: str | Path, *, post_play_tail: float | None = Non
     return ""
 
 
-def find_executable(name: str, extra_paths: list[str] | None = None) -> str | None:
-    """Find an executable on PATH, with optional extra search directories."""
-    result = shutil.which(name)
-    if result:
-        return result
-    if extra_paths:
-        for p in extra_paths:
-            candidate = Path(p) / name
-            if candidate.exists() and os.access(candidate, os.X_OK):
-                return str(candidate)
-            # Windows: try with .exe
-            if WINDOWS:
-                candidate = Path(p) / f"{name}.exe"
-                if candidate.exists():
-                    return str(candidate)
-    return None
-
-
 def user_documents_dir() -> Path:
     """Cross-platform user documents directory."""
     if ANDROID:

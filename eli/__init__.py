@@ -56,3 +56,13 @@ def _gpus_in_bus_order() -> None:
 
 
 _gpus_in_bus_order()
+
+
+def _installed_programs_on_path() -> None:
+    """An app opened from the Finder or the Start Menu gets the system's short PATH: Homebrew's and MacPorts'
+    folders and WinGet's links are added, so what the user installed there is found."""
+    from eli.utils.programs import put_on_path
+    put_on_path()
+
+
+_installed_programs_on_path()

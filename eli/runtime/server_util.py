@@ -7,6 +7,7 @@ import os
 import socket
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 log = logging.getLogger("eli.runtime.server_util")
@@ -51,6 +52,35 @@ def effective_api_port() -> int:
     except Exception:
         pass
     return 8081
+
+
+def server_executable(exe: Path | str) -> Optional[Path]:
+    """The packaged app's console server beside its executable `exe` (ELI.spec's second executable,
+    named for the first with "-Server"), when the bundle has one."""
+    exe = Path(exe)
+    sibling = exe.with_name(f"{exe.stem.removesuffix('-Server')}-Server{exe.suffix}")
+    return sibling if sibling.is_file() else None
+
+
+def server_programs() -> list:
+    """The programs that may be the one listening for ELI's server, as a firewall names a program:
+    the packaged app's executables (the window serves in its own process, or starts its server
+    executable beside it), and the packaged macOS app's bundle, which macOS's firewall lists; from
+    source, the Python that runs ELI (its real file: a virtual environment's python is a link).
+    The macOS hint named "python3" for every install, the packaged app included."""
+    import sys
+    exe = Path(sys.executable)
+    if not getattr(sys, "frozen", False):
+        return [os.path.realpath(exe)]
+    programs = [str(exe)]
+    sibling = server_executable(exe)
+    if sibling is not None and sibling != exe:
+        programs.append(str(sibling))
+    if sys.platform == "darwin":
+        bundle = next((p for p in exe.parents if p.suffix == ".app"), None)
+        if bundle is not None:
+            programs.insert(0, str(bundle))
+    return programs
 
 
 # What this server is, in its /api answer.
@@ -125,7 +155,8 @@ def firewall_hint() -> Dict[str, Any]:
         from api.server import _firewall_hint
         return _firewall_hint()
     except Exception:
-        return {"tool": "firewall", "commands": [], "subnet": ""}
+        log.debug("the firewall hint is unavailable", exc_info=True)
+        return {"tool": "firewall", "commands": [], "subnet": "", "programs": server_programs(), "note": ""}
 
 
 def resolve_lan_ip() -> str:

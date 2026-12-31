@@ -7401,9 +7401,11 @@ def _execute_impl(action: str, args: Optional[Dict[str, Any]] = None) -> Dict[st
                 return {"ok": False, "action": a, "error": f"Source file not found: {src_path}",
                         "content": f"Source not found: {src_path}", "response": f"Source not found: {src_path}"}
             out_path = src_path.with_suffix(f".{fmt if fmt != 'markdown' else 'md'}")
-            # Try pandoc first
-            if shutil.which("pandoc"):
-                cmd = ["pandoc", str(src_path), "-o", str(out_path)]
+            from eli.utils.programs import find_program
+            pandoc = find_program("pandoc")
+            office = find_program("libreoffice") or find_program("soffice")
+            if pandoc:
+                cmd = [pandoc, str(src_path), "-o", str(out_path)]
                 if engine:
                     cmd += ["--pdf-engine", engine]
                 result = _sp.run(cmd, capture_output=True, text=True, timeout=120)
@@ -7414,8 +7416,8 @@ def _execute_impl(action: str, args: Optional[Dict[str, Any]] = None) -> Dict[st
                 else:
                     err = result.stderr.strip()
                     # Fallback: libreoffice headless
-                    if shutil.which("libreoffice"):
-                        lo_cmd = ["libreoffice", "--headless", "--convert-to", fmt,
+                    if office:
+                        lo_cmd = [office, "--headless", "--convert-to", fmt,
                                   "--outdir", str(src_path.parent), str(src_path)]
                         lo = _sp.run(lo_cmd, capture_output=True, text=True, timeout=180)
                         if lo.returncode == 0:
@@ -7425,8 +7427,8 @@ def _execute_impl(action: str, args: Optional[Dict[str, Any]] = None) -> Dict[st
                     return {"ok": False, "action": a, "error": f"pandoc failed: {err}",
                             "content": f"Conversion failed: {err}", "response": f"Conversion failed: {err}"}
             # No pandoc — try libreoffice directly
-            elif shutil.which("libreoffice"):
-                lo_cmd = ["libreoffice", "--headless", "--convert-to", fmt,
+            elif office:
+                lo_cmd = [office, "--headless", "--convert-to", fmt,
                           "--outdir", str(src_path.parent), str(src_path)]
                 lo = _sp.run(lo_cmd, capture_output=True, text=True, timeout=180)
                 if lo.returncode == 0:
@@ -7437,8 +7439,9 @@ def _execute_impl(action: str, args: Optional[Dict[str, Any]] = None) -> Dict[st
                         "content": "LibreOffice conversion failed.", "response": "LibreOffice conversion failed."}
             else:
                 return {"ok": False, "action": a,
-                        "error": "Neither pandoc nor libreoffice found. Install one: apt install pandoc or libreoffice",
-                        "content": "No conversion tool available.", "response": "No conversion tool available."}
+                        "error": "neither pandoc nor LibreOffice is installed",
+                        "content": "I can't convert documents here: neither pandoc nor LibreOffice is installed.",
+                        "response": "I can't convert documents here: neither pandoc nor LibreOffice is installed."}
         except Exception as e:
             return {"ok": False, "action": a, "error": str(e), "content": str(e), "response": str(e)}
 

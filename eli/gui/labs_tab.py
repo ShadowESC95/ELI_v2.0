@@ -4265,12 +4265,8 @@ class _ReportTab(QWidget):
 
     @staticmethod
     def _find_executable(names: List[str]) -> Optional[str]:
-        import shutil
-        for n in names:
-            p = shutil.which(n)
-            if p:
-                return p
-        return None
+        from eli.utils.programs import find_program
+        return next((p for p in map(find_program, names) if p), None)
 
     @staticmethod
     def _cleanup_latex_aux(tex_path: Path):
@@ -4323,11 +4319,13 @@ class _ReportTab(QWidget):
         """Convert Markdown → LuaLaTeX (article class). Pandoc-quality if pandoc
         is on PATH; otherwise lightweight regex conversion good enough for
         Overleaf import."""
-        import shutil, subprocess as _sp
-        if shutil.which("pandoc"):
+        import subprocess as _sp
+        from eli.utils.programs import find_program
+        pandoc = find_program("pandoc")
+        if pandoc:
             try:
                 proc = _sp.run(
-                    ["pandoc", "-f", "markdown", "-t", "latex",
+                    [pandoc, "-f", "markdown", "-t", "latex",
                      "--standalone", "--pdf-engine=lualatex",
                      "-V", f"title={title}", "-V", f"author={author}",
                      "-V", "documentclass=article",

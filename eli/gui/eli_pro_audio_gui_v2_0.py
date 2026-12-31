@@ -7573,18 +7573,20 @@ class EliMainWindow(QMainWindow):
             fw = firewall_hint()
             cmds = fw.get("commands") or []
             tool = fw.get("tool") or "firewall"
+            note = str(fw.get("note") or "")
             if cmds:
                 self._srv_fw_cmd.setText(cmds[0])
                 self._srv_fw_note.setText(
                     f"If your phone cannot connect, allow ELI through {tool} on your home network. "
                     "A tech-savvy person can run the command below once in Terminal "
-                    "(it will ask for your computer password)."
+                    "(it will ask for your computer password)." + (f" {note}" if note else "")
                 )
             else:
                 self._srv_fw_cmd.clear()
+                programs = " or ".join(fw.get("programs") or []) or "ELI"
                 self._srv_fw_note.setText(
                     "If your phone cannot connect, check your computer's firewall settings "
-                    "and allow incoming connections for Python / ELI on port 8081."
+                    f"and allow incoming connections for {programs}." + (f" {note}" if note else "")
                 )
         except Exception:
             log.debug("suppressed exception", exc_info=True)
@@ -8043,8 +8045,9 @@ class EliMainWindow(QMainWindow):
         use_console_sibling = False
         if getattr(sys, "frozen", False):
             # Prefer the console sibling so bind errors are visible / loggable.
-            sibling = exe.with_name("ELI-Server.exe" if sys.platform == "win32" else "ELI-Server")
-            if sibling.is_file():
+            from eli.runtime.server_util import server_executable
+            sibling = server_executable(exe)
+            if sibling is not None and sibling != exe:
                 args = [str(sibling)]
                 use_console_sibling = True
             else:
