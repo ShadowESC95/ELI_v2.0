@@ -63,8 +63,8 @@ if not (ROOT / "eli" / "gui" / "app.py").is_file():
     _fail(f"eli package not found under {ROOT} — run PyInstaller from the repo root.")
 
 ICON_ICO = ROOT / "packaging" / "desktop" / "Eli_Icon.ico"
-ICON_PNG = ROOT / "packaging" / "desktop" / "eli-256.png"  # 256px master; Eli_Icon.png is only 175px and renders fuzzy
-for icon in (ICON_ICO, ICON_PNG):
+ICON_ICNS = ROOT / "packaging" / "desktop" / "Eli_Icon.icns"
+for icon in (ICON_ICO, ICON_ICNS):
     if not icon.is_file():
         _fail(f"application icon missing: {icon}")
 
@@ -451,7 +451,7 @@ exe = EXE(
     strip=False,
     upx=False,               # UPX corrupts Qt/CUDA DLLs — never enable
     console=False,           # GUI app; use ELI_PROJECT_ROOT + a terminal run for debugging
-    icon=str(ICON_ICO if sys.platform == "win32" else ICON_PNG),
+    icon=str(ICON_ICO if sys.platform == "win32" else ICON_ICNS),
     version=version_rc,
 )
 
@@ -469,7 +469,7 @@ exe_server = EXE(
     strip=False,
     upx=False,
     console=True,
-    icon=str(ICON_ICO if sys.platform == "win32" else ICON_PNG),
+    icon=str(ICON_ICO if sys.platform == "win32" else ICON_ICNS),
     version=version_rc,
 )
 
@@ -487,7 +487,7 @@ if sys.platform == "darwin":
     app = BUNDLE(
         coll,
         name=f"{APP_NAME}.app",
-        icon=str(ICON_PNG),  # PyInstaller converts to .icns via Pillow
+        icon=str(ICON_ICNS),
         bundle_identifier="com.shadowesc95.eli",
         version=APP_VERSION,
         info_plist={

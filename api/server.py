@@ -723,37 +723,17 @@ _PWA_ICON = (
     'text-anchor="middle" fill="#22d3ee">E</text>'
     '<rect x="96" y="372" width="320" height="14" rx="7" fill="#f637ec"/></svg>'
 )
-import io as _io
 from functools import lru_cache as _lru
 
 @_lru(maxsize=24)
 def _eli_icon_png(size: int, maskable: bool) -> bytes:
-    """Render ELI's launcher icon onto a square <size> canvas.
-    Transparent + minimal padding for the favicon/sidebar; dark-filled with safe-zone
-    padding for installable/maskable app icons (Android squircle-crops maskable icons).
-    The source is non-square, so we letterbox-fit it centred. Cached per (size, maskable)."""
-    from PIL import Image
-    src_path = None
-    for rel in ("packaging/desktop/Eli_Icon.png", "blueprints/Eli_Icon.png"):
-        cand = _os.path.join(_REPO_ROOT, rel)
-        if _os.path.isfile(cand):
-            src_path = cand
-            break
-    if not src_path:
-        raise FileNotFoundError("Eli_Icon.png not found under packaging/desktop or blueprints/")
-    src = Image.open(src_path).convert("RGBA")
-    bg = (6, 20, 31, 255) if maskable else (0, 0, 0, 0)
-    pad = 0.72 if maskable else 0.92
-    canvas = Image.new("RGBA", (size, size), bg)
-    box = int(size * pad)
-    sw, sh = src.size
-    scale = min(box / sw, box / sh)
-    nw, nh = max(1, int(sw * scale)), max(1, int(sh * scale))
-    src = src.resize((nw, nh), Image.LANCZOS)
-    canvas.alpha_composite(src, ((size - nw) // 2, (size - nh) // 2))
-    buf = _io.BytesIO()
-    canvas.save(buf, "PNG")
-    return buf.getvalue()
+    """ELI's own icon as a square PNG of this size, drawn by the code the windows and launchers use."""
+    from pathlib import Path
+    from eli.gui.branding import source_icon_path, square_png_bytes
+    src = source_icon_path(Path(_REPO_ROOT))
+    if src is None:
+        raise FileNotFoundError("ELI's icon is missing from packaging/desktop")
+    return square_png_bytes(src, size, maskable=maskable)
 
 def _icon_resp(size: int, maskable: bool):
     """Serve the rendered PNG, falling back to the bundled SVG glyph if PIL/the file fails."""
@@ -814,7 +794,7 @@ def pwa_icon():
 
 @app.get("/icon.png", tags=["Root"])
 def icon_png(size: int = 64):
-    """ELI's real icon as a transparent square PNG (favicon / in-app logo)."""
+    """ELI's icon as a square PNG (favicon / in-app logo)."""
     return _icon_resp(max(16, min(512, int(size))), maskable=False)
 
 @app.get("/icon-192.png", tags=["Root"])

@@ -27,7 +27,7 @@ except ImportError:
     sys.exit("Pillow required: pip install pillow")
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE / "eli-256.png"
+SOURCE = HERE / "eli-512.png"
 
 # The exact colour of the icon tile's own face, sampled from inside its opaque
 # bounding box. It has to match to the byte: the tile is a filled rounded rectangle,

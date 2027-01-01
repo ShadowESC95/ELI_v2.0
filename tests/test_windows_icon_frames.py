@@ -95,5 +95,16 @@ def test_linux_scalable_icon_is_rendered_square():
     scalable_block = src[src.index("scalable = theme_base"):]
     scalable_block = scalable_block[: scalable_block.index("return ICON_NAME")]
 
-    assert "_square_png_bytes" in scalable_block, "scalable icon must be rendered square"
+    assert "square_png_bytes" in scalable_block, "scalable icon must be rendered square"
     assert "shutil.copy2" not in scalable_block, "raw source art is not square"
+
+
+def test_every_size_is_square_and_the_mac_has_its_own_file():
+    """Read from the files' own headers: the owner's picture is 175x157, and a launcher that got it drew it off-centre."""
+    folder = COMMITTED_ICO.parent
+    for side in (48, 128, 256, 512):
+        head = (folder / f"eli-{side}.png").read_bytes()[:24]
+        assert struct.unpack(">II", head[16:24]) == (side, side)
+    assert (folder / "Eli_Icon.icns").read_bytes()[:4] == b"icns"
+    spec = (REPO_ROOT / "ELI.spec").read_text(encoding="utf-8")
+    assert '"Eli_Icon.icns"' in spec

@@ -105,7 +105,7 @@ if [ -f "$ROOT/packaging/desktop/Eli_Icon.png" ]; then
   fi
   cp "$ROOT/packaging/desktop/Eli_Icon.png" "$STAGING/packaging/desktop/"
   cp "$ROOT/packaging/desktop/Eli_Icon.png" "$STAGING/blueprints/"
-  for _ic in Eli_Icon.ico eli-48.png eli-128.png eli-256.png; do
+  for _ic in Eli_Icon.ico Eli_Icon.icns eli-48.png eli-128.png eli-256.png eli-512.png; do
     [ -f "$ROOT/packaging/desktop/$_ic" ] && cp "$ROOT/packaging/desktop/$_ic" "$STAGING/packaging/desktop/"
   done
 fi
